@@ -91,7 +91,7 @@ class DetectNode(Node):
         "sam3_daemon": "auto", "downstream_inprocess": True, "calib_file": DEFAULT_CALIB,
         "driver_extrinsic": "recorded", "target_frame": "base_link", "side_seed": True,
         "output_root": DEFAULT_OUTPUT_ROOT, "snapshot_path": DEFAULT_SNAPSHOT,
-        "scene_config": "",     # "" = table_cell_v1 (today's values); path or shipped name e.g. dual_arm_v1
+        "scene_config": "dual_arm_v1",  # path or shipped name; "" = old single-arm table_cell_v1
         "pipeline_root": "",    # "" = <output_root>/pipeline/... (today); a fast local dir saves ~0.3 s per
                                 # request when output_root is the NTFS-3G USB drive (replay 2026-10-24)
     }

@@ -303,6 +303,9 @@ def builtin_default() -> Scene:
     return _from_mapping(copy.deepcopy(TABLE_CELL_V1), None, None)
 
 
+_SCENE_CACHE: dict = {}
+
+
 def load_scene(spec: str | os.PathLike | None = None) -> Scene:
     """The scene for ``spec`` (None / ``table_cell_v1`` without a file = the
     built-in default, no file is read)."""
@@ -311,13 +314,25 @@ def load_scene(spec: str | os.PathLike | None = None) -> Scene:
     if str(spec) == DEFAULT_SCENE_NAME and not Path(str(spec)).is_file():
         return builtin_default()
     path = resolve_scene_path(str(spec))
+    # The --serve process loads the same file for every request: the file is always read, and the
+    # parsed Scene is reused only for identical bytes (path + sha256), so an edit can never be missed;
+    # every caller gets its own deep copy.
     raw = path.read_bytes()
+    digest = hashlib.sha256(raw).hexdigest()
+    key = (str(path.resolve()), digest)
+    hit = _SCENE_CACHE.get(key)
+    if hit is not None:
+        return copy.deepcopy(hit)
     try:
         import yaml  # noqa: PLC0415
         data = yaml.safe_load(raw.decode("utf-8"))
     except Exception as error:  # noqa: BLE001
         raise SceneError(f"cannot parse scene config {path}: {error}") from error
-    return _from_mapping(data, str(path.resolve()), hashlib.sha256(raw).hexdigest())
+    scene = _from_mapping(data, str(path.resolve()), digest)
+    if len(_SCENE_CACHE) >= 4:      # a handful of scene files at most; keeps this bounded
+        _SCENE_CACHE.clear()
+    _SCENE_CACHE[key] = copy.deepcopy(scene)
+    return scene
 
 
 def scene_config(spec=None) -> tuple[Scene, dict]:

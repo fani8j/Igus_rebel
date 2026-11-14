@@ -140,6 +140,36 @@ def read_pcd_xyz(path: str | Path, max_points: int | None = None) -> tuple[np.nd
     return _copy_result(*hit)
 
 
+def prime_pcd_cache(path: str | Path, xyz: np.ndarray) -> bool:
+    """Seed the cache for a PCD this process just wrote from ``xyz`` (the cropped
+    work-area cloud), so the next :func:`read_pcd_xyz` of ``path`` does not parse
+    the file back. Only done when the cached entry is exactly what a parse of the
+    written file would return: an (N>0, 3) float32 array whose rows are all
+    finite (the parser drops non-finite rows) and an unorganized binary x y z
+    file as written by ``work_area.write_pcd_xyz``. Returns True when seeded; the
+    caller's array is copied, never kept."""
+    if _cache_disabled():
+        return False
+    try:
+        arr = np.array(xyz, dtype=np.float32, order="C", copy=True)
+        if arr.ndim != 2 or arr.shape[1] != 3 or arr.shape[0] == 0 \
+                or not np.isfinite(arr).all():
+            return False
+        key = (file_identity(path), None)
+        hash(key)
+    except (OSError, TypeError, ValueError):
+        return False
+    n = int(arr.shape[0])
+    info = {"points_total": n, "points_read": n, "points_dropped_nonfinite": 0,
+            "width": n, "height": 1, "organized": False,
+            "fields": ["x", "y", "z"], "data": "binary"}
+    arr.setflags(write=False)
+    _PCD_CACHE[key] = (arr, info)
+    while len(_PCD_CACHE) > _CACHE_MAX:
+        _PCD_CACHE.pop(next(iter(_PCD_CACHE)))
+    return True
+
+
 def read_pcd_xyz_uncached(path: str | Path, max_points: int | None = None
                           ) -> tuple[np.ndarray, dict]:
     """Uncached :func:`read_pcd_xyz`."""

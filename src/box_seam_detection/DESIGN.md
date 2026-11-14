@@ -435,3 +435,33 @@ between the R2 rewrite and the SAM3 outline: the generic selection `max(d_t) <= 
 but never fires on the replay set (211 of the 238 rewrite captures are generic boxes, which need both evaluations).
 Replay harness and results: `My Passport/igus_nvidia/bsd_speed/bench_20261102` (run.sh, bench_prof.py, compare_strict.py,
 *.jsonl; reads the original captures under `outputs/`, baseline code via `git archive 5344f73`).
+
+## Exact (bit-identical) speedups, round 2 (2026-11-14)
+
+Only reductions that return the same bits as before (np.array_equal in `test/core/test_fit_speedups_r2.py`, old code kept as
+private `_*_r1` / `_iter_hypotheses`); no thresholds, RNG draws or tie order touched. 259-capture replay vs the previous
+source: 0 outcome / reason / cut-permission / seam / attempt differences, and every record, planner snapshot and geometry json
+identical at full precision (865 files; only the git revision and scene path in the provenance differ).
+- `pbd/plane_fit._hypotheses_fast` (+ one-entry memo): the RANSAC triplet hypotheses for the pruned scan. Same `rng.choice`
+  draws in the same order; the cross products are the elementwise ops `np.cross` does, vectorised; the BLAS `dot` calls stay
+  per hypothesis. NOTE: OpenBLAS `ddot` is alignment dependent (the last bit of ~6 % of 3-vector norms differs on a row that
+  is 8 bytes off a 16-byte boundary), so the cross products live in 32-byte-stride rows and `pts[i0]` is the original view.
+  The noise-adaptive second guided fit re-fits the same cloud with another band: it reuses the list (points compared with
+  `array_equal`, never assumed). `AUTOLABEL_V2_EXACT_HYPS=1` restores the generator. fit_plane_ransac_irls 40 -> 32 ms.
+- `autolabel/depth_top.sequential_planes`: the pool shrinks by an index `take` of the previous pool instead of re-gathering
+  `pts[remaining]` from the whole cloud per plane, the first pool is the input itself when it is C-contiguous and 16-byte
+  aligned, the centroid comes from the pool's inlier rows. 6 planes 182 -> 156 ms, 4 planes 125 -> 113 ms.
+- `depth_top._converge_plane_top` / `_polish_plane_top`: residual passes in scratch buffers, inlier rows gathered once
+  (15.5 -> 9 ms and 9.6 -> 7.8 ms on 0.1-1 M point clouds); `ransac_plane`: integer inlier counts through a uint8 view into
+  int32 (the default bool -> int64 sum was 2x slower).
+- NOTE (lead review 2026-11-14): the `height_grid` prep memo below is switched off (`_HG_MEMO_ENABLED = False`), and the hypothesis memo compares against a private copy and keys on the array layout.
+- `depth_top.height_grid`: the cloud-only part (rint, bounds, gather, far-to-near argsort) is memoised for the last
+  (xyz, proj, roi) held by reference with a sampled fingerprint tripwire; the top diagnostics call it twice per request
+  (with and without `return_index`) on the shared depth_ctx arrays. 32 -> ~19 ms per call over the pair.
+
+Tried and dropped: row-chunked / transposed float32 support counting in `ransac_plane` (gemm results happened to be equal on
+the test data but the tile edges are CPU dependent; the gain was 1.5 ms per call); batching the float64 hypothesis counts
+into one gemm (not bit-equal to the per-hypothesis gemv); evaluating the two candidate outlines (R2/R3 rewrite and SAM3
+outline) of `_evaluate_impl` on two threads (see the report: two guided fits run 1.55x faster in two threads, but the
+evaluations share `attempts` / `reasons` / `cand` mutation and the projected-cloud caches, and the gain per request is
+below 0.1 s).

@@ -283,6 +283,72 @@ def _iter_hypotheses(pts, rng, iters, cos_tol, align_unit):
         yield normal, float(-(normal @ p0))
 
 
+def _hypotheses_fast(pts, rng, iters, cos_tol, align_unit):
+    """The list ``list(_iter_hypotheses(pts, rng, iters, cos_tol, align_unit))``,
+    bit for bit, with the numpy per-call overhead taken out (2026-11-14).
+
+    The ``rng.choice(n, 3, replace=False)`` draws are the very same calls in the
+    very same order (the stream is untouched); the triplet differences and cross
+    products are the same elementwise multiplies/subtracts ``np.cross`` does, only
+    for all triplets at once; the BLAS ``dot`` calls (norm, offset, alignment gate)
+    stay per hypothesis on 1-D arrays exactly as before. ``np.cross`` / ``np.linalg.norm``
+    wrappers cost ~25 us per triplet, which was 40 % of the scan setup."""
+    n = pts.shape[0]
+    iters = int(iters)
+    idx = np.empty((iters, 3), dtype=np.int64)
+    for k in range(iters):
+        idx[k] = rng.choice(n, 3, replace=False)
+    p0 = pts[idx[:, 0]]
+    a = pts[idx[:, 1]] - p0
+    b = pts[idx[:, 2]] - p0
+    # 4 doubles per row (a 32-byte stride): every row is 16-byte aligned like the fresh
+    # array np.cross returned. OpenBLAS ddot is NOT alignment-independent (the last bit of
+    # ~6 % of the norms differs on 8-byte-misaligned rows), so the layout is part of the contract.
+    raw = np.zeros(iters * 4 + 2, dtype=np.float64)
+    off = ((-raw.ctypes.data) % 16) // 8
+    cross4 = raw[off:off + iters * 4].reshape(iters, 4)
+    # np.cross for 3-vectors: a1*b2 - a2*b1, a2*b0 - a0*b2, a0*b1 - a1*b0
+    cross4[:, 0] = a[:, 1] * b[:, 2] - a[:, 2] * b[:, 1]
+    cross4[:, 1] = a[:, 2] * b[:, 0] - a[:, 0] * b[:, 2]
+    cross4[:, 2] = a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0]
+    gate = cos_tol is not None and align_unit is not None
+    i0s = idx[:, 0].tolist()
+    out = []
+    for k in range(iters):
+        row = cross4[k, :3]
+        norm = float(np.sqrt(row.dot(row)))  # = float(np.linalg.norm(fresh copy of row))
+        if not np.isfinite(norm) or norm < 1e-12:
+            continue  # degenerate (collinear/coincident) triplet
+        normal = row / norm
+        if gate and abs(float(normal @ align_unit)) < cos_tol:
+            continue  # off-axis face: never ranked, however large
+        # pts[i0] itself (not a gathered copy): same address, same alignment as the original
+        out.append((normal, float(-(normal @ pts[i0s[k]]))))
+    return out
+
+
+#: last ``(pts, iters, seed, cos_tol, align bytes, hyps)``: the noise-adaptive second pass of the
+#: guided plane fit re-fits the very same cloud with another band; the hypotheses do not depend on it
+_HYP_MEMO: Optional[tuple] = None
+
+
+def _hypotheses_memo(pts, iters, seed, cos_tol, align_unit):
+    """:func:`_hypotheses_fast` for a fresh ``default_rng(seed)``, memoised on the
+    last call: the cached list is returned only when the points are element-wise
+    equal (compared, not assumed) and every other input matches."""
+    global _HYP_MEMO
+    key = (int(iters), int(seed), None if cos_tol is None else float(cos_tol),
+           None if align_unit is None else np.asarray(align_unit, dtype=np.float64).tobytes(),
+           pts.shape, pts.strides, int(pts.ctypes.data) % 16)  # layout: BLAS dot is alignment dependent
+    memo = _HYP_MEMO  # one tuple read: safe against a concurrent writer
+    # always compared against a private copy: a caller that edits ``pts`` in place can not get a stale list
+    if memo is not None and memo[1] == key and np.array_equal(memo[0], pts):
+        return memo[2]
+    hyps = _hypotheses_fast(pts, np.random.default_rng(int(seed)), iters, cos_tol, align_unit)
+    _HYP_MEMO = (pts.copy(), key, hyps)
+    return hyps
+
+
 def _scan_reference(pts, hyps, thresh_m, n):
     """The original scan: first hypothesis with the strictly largest inlier
     count wins. Returns ``(count, normal, d, mask)`` (``(0, None, 0.0, None)``
@@ -506,7 +572,12 @@ def fit_plane_ransac_irls(
         # Same hypotheses in the same order (the rng stream does not depend on
         # the scoring), scored with early abandoning; None = could not
         # guarantee the reference result, so score the reference way.
-        hyps = list(hyps)
+        if os.environ.get("AUTOLABEL_V2_EXACT_HYPS", "").strip() not in ("", "0"):
+            hyps = list(hyps)
+        else:
+            # == list(hyps) bit for bit (tests), without the np.cross/np.linalg.norm
+            # call overhead and shared between the two bands of the guided-plane fit
+            hyps = _hypotheses_memo(pts, iters, seed, cos_tol, align_unit)
         found = _best_hypothesis_pruned(pts, hyps, thresh_m)
     if found is None:
         found = _scan_reference(pts, hyps, thresh_m, n)

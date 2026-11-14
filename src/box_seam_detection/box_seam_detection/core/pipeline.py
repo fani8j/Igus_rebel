@@ -1741,9 +1741,13 @@ def stage_clock_stop() -> dict | None:
     return out
 
 
+IMAGE_HANDOFF = True    # process_capture accepts ``_image`` (see its docstring)
+
+
 def process_capture(capture_id: str, paths: dict, cfg: dict | None = None,
                     source: str = "auto", archive_dir=None,
-                    session=None, _forced: dict | None = None
+                    session=None, _forced: dict | None = None,
+                    _image: tuple | None = None
                     ) -> tuple[dict, dict]:
     """Run the full v2 pipeline for one capture.
 
@@ -1762,6 +1766,10 @@ def process_capture(capture_id: str, paths: dict, cfg: dict | None = None,
     result of the first pass, same capture/cfg/camera: reused instead of
     recomputing) and ``"bgr"`` (the first pass's decoded image: used instead
     of decoding the file again).
+
+    ``_image`` (private): ``(resolved image path, bgr)`` of an image the caller
+    already decoded from that very file; used instead of decoding it again when
+    the manifest image path resolves to the same file. The array is copied.
     """
     import sys
 
@@ -1785,6 +1793,9 @@ def process_capture(capture_id: str, paths: dict, cfg: dict | None = None,
     w, h = int(img.get("width", 0)), int(img.get("height", 0))
     image_path = img.get("path") or paths.get("image")
     bgr = (_forced.get("bgr") if _forced is not None else None)
+    if bgr is None and _image is not None and image_path \
+            and str(Path(str(image_path)).resolve()) == _image[0]:
+        bgr = _image[1].copy()
     if bgr is None:
         bgr = cv2.imread(str(image_path), cv2.IMREAD_COLOR) if image_path else None
     if bgr is None:

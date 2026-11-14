@@ -3064,7 +3064,10 @@ def run_request(args, sam3) -> dict:
                 clock_start()
             try:
                 record, debug = pipeline.process_capture(
-                    capture_id, paths, cfg, source="sam3_live", session=session)
+                    capture_id, paths, cfg, source="sam3_live", session=session,
+                    # hand over the image decoded above (absent in test fakes -> decoded again)
+                    **({"_image": (str(image_path), probe)}
+                       if getattr(pipeline, "IMAGE_HANDOFF", False) else {}))
             finally:
                 stages = clock_stop() if clock_stop is not None else None
             if stages:

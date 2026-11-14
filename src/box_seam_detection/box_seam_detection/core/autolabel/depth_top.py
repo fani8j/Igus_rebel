@@ -309,7 +309,9 @@ def ransac_plane(points: np.ndarray, *, thresh: float, iters: int,
         dist = W32 @ normals[s:e].T
         dist += offs[s:e]
         np.abs(dist, out=dist)
-        counts = (dist < thresh).sum(axis=0)
+        # integer inlier counts (<= downsample): the uint8 view summed into int32 is 2x faster
+        # than the default bool -> int64 sum and yields the same integers
+        counts = np.add.reduce((dist < thresh).view(np.uint8), axis=0, dtype=np.int32)
         counts[~block_ok] = 0
         j = int(np.argmax(counts))
         if int(counts[j]) > best_count:
@@ -349,13 +351,23 @@ def sequential_planes(points: np.ndarray, dcfg: dict) -> list[dict]:
     Each entry: ``n, d, n_inliers, rms, centroid`` plus ``mask`` over the
     input (disjoint across planes). Stops at ``max_planes`` or when the
     remainder cannot qualify as a top face.
-    """
+
+    Bit-identical to :func:`_sequential_planes_r1` (the pre-2026-11-14 loop), which
+    re-gathered ``pts[remaining]`` from the whole cloud for every plane and the
+    centroid from ``pts[mask]``: here the pool shrinks by an index ``take`` of the
+    previous pool (same rows, same order), the first pool is the input itself when it
+    is already a C-contiguous 16-byte-aligned float64 array (what the copy would be),
+    and the centroid is taken from the pool's inlier rows (the very rows of
+    ``pts[mask]``, in the same order)."""
     pts = np.asarray(points, dtype=np.float64)
     thresh = float(dcfg["ransac_thresh"])
     planes: list[dict] = []
-    remaining = np.ones(pts.shape[0], dtype=bool)
+    if pts.flags["C_CONTIGUOUS"] and pts.ctypes.data % 16 == 0:
+        pool = pts          # == pts[all True] (a copy would have the same layout)
+    else:
+        pool = pts.copy()
+    rows = None             # row of ``pts`` for each pool row; None = all rows in order
     for k in range(int(dcfg["max_planes"])):
-        pool = pts[remaining]
         if pool.shape[0] < int(dcfg["top_min_inliers"]):
             break
         try:
@@ -365,16 +377,19 @@ def sequential_planes(points: np.ndarray, dcfg: dict) -> list[dict]:
                 downsample=int(dcfg["ransac_downsample"]))
         except ValueError:
             break
-        if int(inl.sum()) < int(dcfg["top_min_inliers"]):
+        n_in = int(np.count_nonzero(inl))
+        if n_in < int(dcfg["top_min_inliers"]):
             break
-        idx = np.flatnonzero(remaining)[inl]
+        idx = np.flatnonzero(inl) if rows is None else rows[inl]
         mask = np.zeros(pts.shape[0], dtype=bool)
         mask[idx] = True
         planes.append({
-            "n": normal, "d": float(dist), "n_inliers": int(inl.sum()),
-            "rms": float(rms), "centroid": pts[mask].mean(axis=0), "mask": mask,
+            "n": normal, "d": float(dist), "n_inliers": n_in,
+            "rms": float(rms), "centroid": pool[inl].mean(axis=0), "mask": mask,
         })
-        remaining[idx] = False
+        keep = np.flatnonzero(~inl)
+        pool = pool.take(keep, axis=0)
+        rows = keep if rows is None else rows[keep]
     return planes
 
 
@@ -512,13 +527,19 @@ def _polish_plane_top(cropped: np.ndarray, top: dict, thresh: float) -> dict:
         core = pts[np.abs(pts @ n_new + d_new) < core_band]
         if core.shape[0] < 100 or moved < 1e-6:
             break
-    mask = np.abs(cropped @ top["n"] + top["d"]) < thresh
-    if int(mask.sum()) < 3:
+    resid = np.empty(cropped.shape[0], dtype=np.float64)
+    np.matmul(cropped, top["n"], out=resid)   # == cropped @ n + d, abs, < thresh, in scratch
+    resid += top["d"]
+    np.abs(resid, out=resid)
+    mask = np.less(resid, thresh)
+    n_in = int(np.count_nonzero(mask))
+    if n_in < 3:
         return polished
-    rms = float(np.sqrt(np.mean((cropped[mask] @ top["n"] + top["d"]) ** 2)))
+    sub = cropped[mask]
+    rms = float(np.sqrt(np.mean((sub @ top["n"] + top["d"]) ** 2)))
     polished.update({"n": top["n"], "d": float(top["d"]), "mask": mask,
-                     "n_inliers": int(mask.sum()), "rms": rms,
-                     "centroid": cropped[mask].mean(axis=0),
+                     "n_inliers": n_in, "rms": rms,
+                     "centroid": sub.mean(axis=0),
                      "polish_rms_mm": round(rms * 1000.0, 2), "polished": True})
     return polished
 
@@ -536,11 +557,26 @@ def _converge_plane_top(cropped: np.ndarray, top: dict, thresh: float, iters: in
     the band empties."""
     n, d = np.asarray(top["n"], dtype=np.float64), float(top["d"])
     steps = 0
+    # scratch for the full-cloud residual passes (same gemv / in-place add / abs / compare as
+    # ``abs(cropped @ n + d) < thresh``, bit-identical, no ~N x 8 B temporaries per pass)
+    resid = np.empty(cropped.shape[0], dtype=np.float64)
+    m = np.empty(cropped.shape[0], dtype=np.bool_)
+
+    def band(nv, dv, out):
+        np.matmul(cropped, nv, out=resid)
+        resid.__iadd__(dv)
+        np.abs(resid, out=resid)
+        return np.less(resid, thresh, out=out)
+
     for _ in range(int(iters)):
-        m = np.abs(cropped @ n + d) < thresh
-        if int(m.sum()) < 100:
+        band(n, d, m)
+        if int(np.count_nonzero(m)) < 100:
             break
-        n_new, d_new = _fit_plane_svd(cropped[m])
+        # == _fit_plane_svd(cropped[m]): the same stride subset, gathered by index
+        sel = np.flatnonzero(m)
+        if sel.size > _REFIT_MAX:
+            sel = sel[::int(-(-sel.size // _REFIT_MAX))]
+        n_new, d_new = _fit_plane_svd(cropped[sel])
         if float(n_new @ n) < 0:
             n_new, d_new = -n_new, -d_new
         moved = float(np.degrees(np.arccos(min(1.0, float(n_new @ n)))))
@@ -548,13 +584,15 @@ def _converge_plane_top(cropped: np.ndarray, top: dict, thresh: float, iters: in
         steps += 1
         if moved < float(tol_deg):
             break
-    mask = np.abs(cropped @ n + d) < thresh
-    if steps == 0 or int(mask.sum()) < 3:
+    mask = band(n, d, np.empty(cropped.shape[0], dtype=np.bool_))
+    n_in = int(np.count_nonzero(mask))
+    if steps == 0 or n_in < 3:
         return top
-    rms = float(np.sqrt(np.mean((cropped[mask] @ n + d) ** 2)))
+    sub = cropped[mask]
+    rms = float(np.sqrt(np.mean((sub @ n + d) ** 2)))
     out = dict(top)
-    out.update({"n": n, "d": d, "mask": mask, "n_inliers": int(mask.sum()), "rms": rms,
-                "centroid": cropped[mask].mean(axis=0), "refit_steps": steps})
+    out.update({"n": n, "d": d, "mask": mask, "n_inliers": n_in, "rms": rms,
+                "centroid": sub.mean(axis=0), "refit_steps": steps})
     return out
 
 
@@ -1301,19 +1339,67 @@ def height_grid(xyz: np.ndarray, proj: tuple, n: np.ndarray, d: float,
     rows = (np.full(grid.shape, -1, dtype=np.int64) if return_index else None)
     if w <= 0 or h <= 0 or idx is None or len(idx) == 0:
         return (grid, rows) if return_index else grid
+    prep = _height_grid_prep(xyz, idx, uv, x0, y0, x1, y1)
+    if prep is None:
+        return (grid, rows) if return_index else grid
+    pts, order, gy, gx, rows_src = prep
+    hh = (pts @ np.asarray(n, dtype=np.float64) + float(d)) * 1000.0
+    grid[gy, gx] = hh[order].astype(np.float32)
+    if return_index:
+        rows[gy, gx] = rows_src()
+        return grid, rows
+    return grid
+
+
+#: last :func:`_height_grid_prep`: ``(xyz, idx, uv, roi, sample fingerprint, prep)``
+_HG_PREP_MEMO: tuple | None = None
+_HG_MEMO_ENABLED = False
+
+
+def _hg_fingerprint(xyz, idx, uv) -> tuple:
+    """Cheap tripwire for the prep memo: shapes plus ~1000 sampled elements of each array."""
+    return (np.shape(xyz), np.shape(idx), np.shape(uv),
+            np.asarray(uv)[::max(1, len(uv) // 1000)].tobytes(),
+            np.asarray(idx)[::max(1, len(idx) // 1000)].tobytes(),
+            np.asarray(xyz)[::max(1, len(xyz) // 1000)].tobytes())
+
+
+def _height_grid_prep(xyz, idx, uv, x0, y0, x1, y1):
+    """The part of :func:`height_grid` that depends only on the cloud, its projection and
+    the roi (not on the plane): selected points, far-to-near order, target pixels. The
+    edge check of the truncation recovery and the top diagnostics call ``height_grid`` on
+    the same ``xyz`` / ``proj`` / roi back to back, so the last result is kept (the
+    arrays are the shared, read-only ``depth_ctx`` ones; held by reference so an id can
+    not be recycled). Returns ``(pts, order, gy, gx, rows_src)`` or None when no point
+    lands in the roi."""
+    global _HG_PREP_MEMO
+    roi = (x0, y0, x1, y1)
+    memo = _HG_PREP_MEMO  # one tuple read: safe against a concurrent writer
+    # Memo lookup disabled (lead review 2026-11-14): identity + a sampled fingerprint can not see an
+    # in-place edit of the shared arrays, and the saving was only ~13 ms. The prep is recomputed.
+    if _HG_MEMO_ENABLED and (memo is not None and memo[0] is xyz and memo[1] is idx and memo[2] is uv
+                             and memo[3] == roi and memo[4] == _hg_fingerprint(xyz, idx, uv)):
+        return memo[5]
     pu = np.rint(uv[:, 0]).astype(np.int64)
     pv = np.rint(uv[:, 1]).astype(np.int64)
     sel = (pu >= x0) & (pu < x1) & (pv >= y0) & (pv < y1)
     if not np.any(sel):
-        return (grid, rows) if return_index else grid
-    pts = np.asarray(xyz, dtype=np.float64)[idx[sel]]
-    hh = (pts @ np.asarray(n, dtype=np.float64) + float(d)) * 1000.0
-    order = np.argsort(-pts[:, 2], kind="stable")      # far first, near last wins
-    grid[pv[sel][order] - y0, pu[sel][order] - x0] = hh[order].astype(np.float32)
-    if return_index:
-        rows[pv[sel][order] - y0, pu[sel][order] - x0] = idx[sel][order]
-        return grid, rows
-    return grid
+        prep = None
+    else:
+        pts = np.asarray(xyz, dtype=np.float64)[idx[sel]]
+        order = np.argsort(-pts[:, 2], kind="stable")      # far first, near last wins
+        gy = pv[sel][order] - y0
+        gx = pu[sel][order] - x0
+        cache: list = []
+
+        def rows_src(sel=sel, order=order, idx=idx, cache=cache):
+            if not cache:
+                cache.append(idx[sel][order])
+            return cache[0]
+        prep = (pts, order, gy, gx, rows_src)
+    if _HG_MEMO_ENABLED:
+        _HG_PREP_MEMO = (xyz, idx, uv, roi, _hg_fingerprint(xyz, idx, uv), prep)
+    return prep
 
 
 def height_band_components(grid: np.ndarray, roi: list, cam: dict,
@@ -1370,3 +1456,222 @@ def height_band_components(grid: np.ndarray, roi: list, cam: dict,
                       "centroid_px": [cx_, cy_]})
     comps.sort(key=lambda c: -c["area_mm2"])
     return {"labels": labels, "components": comps, "px_area_mm2_model": "z3/(fx fy |n.P|)"}
+
+
+# ---- pre-2026-11-14 reference implementations (kept for the bit-equality tests; not used) ----
+
+def _ransac_plane_r1(points: np.ndarray, *, thresh: float, iters: int,
+                 seed: int, downsample: int) -> tuple[np.ndarray, float, np.ndarray, float]:
+    """Fit one plane with seeded RANSAC. Deterministic for fixed inputs.
+    Triplets are drawn voxel-guided (same 5cm cell, dense cells preferred)
+    so pure faces are hypothesized within a few hundred trials; support is
+    then counted vectorized over the ``downsample`` subset in column blocks
+    and the winner refit (SVD) on FULL-resolution inliers. Returns
+    ``(normal, d, inliers, rms)`` with ``n.p + d = 0`` residuals and
+    ``inliers`` masking ``points``.
+    """
+    pts = np.asarray(points, dtype=np.float64)
+    rng = np.random.default_rng(int(seed))
+    n_pts = pts.shape[0]
+    if n_pts > downsample:
+        work = pts[rng.choice(n_pts, int(downsample), replace=False)]
+    else:
+        work = pts
+    best_n, best_d, best_count = None, 0.0, 0
+    trials = int(iters)
+    # One seeded draw for all hypotheses; support counted in column blocks
+    # so a single (downsample x _COUNT_BLOCK) float32 scratch matrix bounds
+    # memory (~20MB at defaults) regardless of the iteration budget.
+    # float32 is ample for 5mm inlier tests; the final refit stays float64.
+    idx = _guided_triplets(work, rng, trials)
+    W32 = np.ascontiguousarray(work, dtype=np.float32)
+    t0, t1, t2 = W32[idx[:, 0]], W32[idx[:, 1]], W32[idx[:, 2]]
+    normals = np.cross(t1 - t0, t2 - t0)
+    norms = np.linalg.norm(normals, axis=1)
+    valid = (norms > 1e-6) & np.isfinite(norms)
+    normals[valid] /= norms[valid, None]
+    offs = -np.einsum("ij,ij->i", t0, normals).astype(np.float32)
+    for s in range(0, trials, _COUNT_BLOCK):
+        e = min(s + _COUNT_BLOCK, trials)
+        block_ok = valid[s:e]
+        if not block_ok.any():
+            continue
+        # in place: the same float32 values as abs(W32 @ n.T + offs) without
+        # two (downsample x block) temporaries
+        dist = W32 @ normals[s:e].T
+        dist += offs[s:e]
+        np.abs(dist, out=dist)
+        counts = (dist < thresh).sum(axis=0)
+        counts[~block_ok] = 0
+        j = int(np.argmax(counts))
+        if int(counts[j]) > best_count:
+            best_count = int(counts[j])
+            best_n = normals[s + j].astype(np.float64)
+            best_d = float(offs[s + j])
+    if best_n is None or best_count < 3:
+        raise ValueError(
+            f"RANSAC found no plane (best support {best_count}); "
+            "workspace may be empty or downsample too small"
+        )
+    normal, dist = best_n, best_d
+    resid = pts @ normal + dist
+    inliers = np.abs(resid) < thresh
+    # Least-squares refit on full-resolution inliers, orientation pinned.
+    for _ in range(2):
+        sel = np.flatnonzero(inliers)
+        if sel.size < 3:
+            break
+        if sel.size > _REFIT_MAX:
+            # the same stride subset _fit_plane_svd would take of pts[inliers],
+            # gathered without copying every inlier first
+            sel = sel[::int(-(-sel.size // _REFIT_MAX))]
+        refit_n, refit_d = _fit_plane_svd(pts[sel])
+        if float(refit_n @ normal) < 0:
+            refit_n, refit_d = -refit_n, -refit_d
+        normal, dist = refit_n, refit_d
+        resid = pts @ normal + dist
+        inliers = np.abs(resid) < thresh
+    rms = float(np.sqrt(np.mean(resid[inliers] ** 2)))
+    return normal, dist, inliers, rms
+
+
+def _sequential_planes_r1(points: np.ndarray, dcfg: dict) -> list[dict]:
+    """Strip planes one at a time (seed + plane index). Bounded runtime.
+
+    Each entry: ``n, d, n_inliers, rms, centroid`` plus ``mask`` over the
+    input (disjoint across planes). Stops at ``max_planes`` or when the
+    remainder cannot qualify as a top face.
+    """
+    pts = np.asarray(points, dtype=np.float64)
+    thresh = float(dcfg["ransac_thresh"])
+    planes: list[dict] = []
+    remaining = np.ones(pts.shape[0], dtype=bool)
+    for k in range(int(dcfg["max_planes"])):
+        pool = pts[remaining]
+        if pool.shape[0] < int(dcfg["top_min_inliers"]):
+            break
+        try:
+            normal, dist, inl, rms = ransac_plane(
+                pool, thresh=thresh, iters=int(dcfg["ransac_iters"]),
+                seed=int(dcfg["ransac_seed"]) + k,
+                downsample=int(dcfg["ransac_downsample"]))
+        except ValueError:
+            break
+        if int(inl.sum()) < int(dcfg["top_min_inliers"]):
+            break
+        idx = np.flatnonzero(remaining)[inl]
+        mask = np.zeros(pts.shape[0], dtype=bool)
+        mask[idx] = True
+        planes.append({
+            "n": normal, "d": float(dist), "n_inliers": int(inl.sum()),
+            "rms": float(rms), "centroid": pts[mask].mean(axis=0), "mask": mask,
+        })
+        remaining[idx] = False
+    return planes
+
+
+def _polish_plane_top_r1(cropped: np.ndarray, top: dict, thresh: float) -> dict:
+    """LO-RANSAC-style core polish for the top candidate (deterministic).
+
+    Sequential RANSAC can lock onto a crease-bridge plane (tilted through
+    the top into a neighboring face): high support but higher RMS. Refitting
+    on the tight core (60% band) drops the wedges and converges toward the
+    dominant face; the mask/RMS/count are then re-expanded at full thresh.
+    A pure plane is unaffected (sub-mm motion). Falls back to the input
+    when the core is too small; records both RMS values.
+    """
+    core_band = 0.6 * float(thresh)
+    pts = cropped[top["mask"]]
+    core = pts[np.abs(pts @ top["n"] + top["d"]) < core_band]
+    polished = dict(top)
+    polished["polish_rms_mm"] = round(top["rms"] * 1000.0, 2)
+    polished["polished"] = False
+    if core.shape[0] < 100:
+        return polished
+    for _ in range(3):
+        n_new, d_new = _fit_plane_svd(core)
+        if float(n_new @ top["n"]) < 0:
+            n_new, d_new = -n_new, -d_new
+        moved = float(abs((core @ n_new + d_new).mean() - (core @ top["n"] + top["d"]).mean()))
+        top = {"n": n_new, "d": float(d_new), **{k: v for k, v in top.items()
+                                                if k not in ("n", "d")}}
+        core = pts[np.abs(pts @ n_new + d_new) < core_band]
+        if core.shape[0] < 100 or moved < 1e-6:
+            break
+    mask = np.abs(cropped @ top["n"] + top["d"]) < thresh
+    if int(mask.sum()) < 3:
+        return polished
+    rms = float(np.sqrt(np.mean((cropped[mask] @ top["n"] + top["d"]) ** 2)))
+    polished.update({"n": top["n"], "d": float(top["d"]), "mask": mask,
+                     "n_inliers": int(mask.sum()), "rms": rms,
+                     "centroid": cropped[mask].mean(axis=0),
+                     "polish_rms_mm": round(rms * 1000.0, 2), "polished": True})
+    return polished
+
+
+def _converge_plane_top_r1(cropped: np.ndarray, top: dict, thresh: float, iters: int,
+                        tol_deg: float) -> dict:
+    """Start-independent top plane (deterministic): refit the plane on its own ``thresh``-band inliers,
+    at most ``iters`` times, until the normal moves less than ``tol_deg``.
+
+    The seeded RANSAC (+ core polish) leaves the plane tilted by up to a few tenths of a degree off the true
+    top, so a band of ``thresh`` cuts part of the far corners out of the inliers and the support hull / quad
+    changes with the seed or tiny data changes. The band refit pulls every start to the same plane (a box
+    top has ~3 mm noise, so the band holds ~98 % of it); the result is re-expanded at ``thresh`` exactly like
+    :func:`_polish_plane_top` and gated by the same ``top_rms_max`` afterwards. Falls back to the input when
+    the band empties."""
+    n, d = np.asarray(top["n"], dtype=np.float64), float(top["d"])
+    steps = 0
+    for _ in range(int(iters)):
+        m = np.abs(cropped @ n + d) < thresh
+        if int(m.sum()) < 100:
+            break
+        n_new, d_new = _fit_plane_svd(cropped[m])
+        if float(n_new @ n) < 0:
+            n_new, d_new = -n_new, -d_new
+        moved = float(np.degrees(np.arccos(min(1.0, float(n_new @ n)))))
+        n, d = n_new, float(d_new)
+        steps += 1
+        if moved < float(tol_deg):
+            break
+    mask = np.abs(cropped @ n + d) < thresh
+    if steps == 0 or int(mask.sum()) < 3:
+        return top
+    rms = float(np.sqrt(np.mean((cropped[mask] @ n + d) ** 2)))
+    out = dict(top)
+    out.update({"n": n, "d": d, "mask": mask, "n_inliers": int(mask.sum()), "rms": rms,
+                "centroid": cropped[mask].mean(axis=0), "refit_steps": steps})
+    return out
+
+
+def _height_grid_r1(xyz: np.ndarray, proj: tuple, n: np.ndarray, d: float,
+                roi: list, return_index: bool = False):
+    """Signed height (mm) of the cloud above the plane ``n.x + d = 0`` (n unit,
+    camera on the + side, so the support/background is NEGATIVE) on the pixel
+    grid of ``roi`` = [x0, y0, x1, y1] (half-open). NaN where no cloud point
+    lands; where several points share a pixel the nearest to the camera wins.
+    ``proj`` = ``(row indices into xyz, Nx2 pixel projections)``. With
+    ``return_index`` the result is ``(grid, rows)`` where ``rows`` (int64, -1 =
+    empty) holds the row of ``xyz`` that produced each pixel.
+    """
+    x0, y0, x1, y1 = (int(v) for v in roi)
+    idx, uv = proj
+    w, h = x1 - x0, y1 - y0
+    grid = np.full((max(h, 0), max(w, 0)), np.nan, dtype=np.float32)
+    rows = (np.full(grid.shape, -1, dtype=np.int64) if return_index else None)
+    if w <= 0 or h <= 0 or idx is None or len(idx) == 0:
+        return (grid, rows) if return_index else grid
+    pu = np.rint(uv[:, 0]).astype(np.int64)
+    pv = np.rint(uv[:, 1]).astype(np.int64)
+    sel = (pu >= x0) & (pu < x1) & (pv >= y0) & (pv < y1)
+    if not np.any(sel):
+        return (grid, rows) if return_index else grid
+    pts = np.asarray(xyz, dtype=np.float64)[idx[sel]]
+    hh = (pts @ np.asarray(n, dtype=np.float64) + float(d)) * 1000.0
+    order = np.argsort(-pts[:, 2], kind="stable")      # far first, near last wins
+    grid[pv[sel][order] - y0, pu[sel][order] - x0] = hh[order].astype(np.float32)
+    if return_index:
+        rows[pv[sel][order] - y0, pu[sel][order] - x0] = idx[sel][order]
+        return grid, rows
+    return grid
+

@@ -301,7 +301,12 @@ def crop_capture(cloud_xyz: np.ndarray, c2b, wa: dict, manifest: dict, work_dir,
     keep, stats = crop_mask(cloud_xyz, c2b, wa)
     pcd_path = Path(work_dir) / f"{capture_id}_work_area.pcd"
     man_path = Path(work_dir) / f"{capture_id}_work_area_capture.json"
-    write_pcd_xyz(pcd_path, cloud_xyz[keep])
+    cropped = cloud_xyz[keep]
+    write_pcd_xyz(pcd_path, cropped)
+    # the pipeline / depth-edge fix read this file next: hand them the array in memory
+    # (identical to a parse of the file, see prime_pcd_cache) instead of a re-parse
+    from .autolabel.pcd import prime_pcd_cache  # noqa: PLC0415
+    prime_pcd_cache(pcd_path, cropped)
     doc = cropped_manifest(manifest, pcd_path, stats["points_kept"], stats)
     fd, tmp = tempfile.mkstemp(dir=man_path.parent, prefix=f".{man_path.name}.", suffix=".tmp")
     try:
