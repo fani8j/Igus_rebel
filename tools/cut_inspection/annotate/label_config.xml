@@ -1,0 +1,10 @@
+<View>
+  <Header value="Tape line inspection: mark every stretch of the tape line as cut or uncut"/>
+  <Text name="truth" value="$truth_summary"/>
+  <Text name="info" value="$info"/>
+  <Image name="image" value="$image" zoom="true" zoomControl="true" rotateControl="false"/>
+  <PolygonLabels name="label" toName="image" strokeWidth="2" pointSize="small" opacity="0.35">
+    <Label value="cut" background="#1faa00"/>
+    <Label value="uncut" background="#e02020"/>
+  </PolygonLabels>
+</View>
