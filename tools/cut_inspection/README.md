@@ -192,6 +192,9 @@ python3 annotate/make_tasks.py --root "/media/farhan/My Passport/igus_nvidia/cut
 # annotate, Export -> JSON  ->  ls_export.json
 python3 annotate/check_labels.py   --export ls_export.json --root "<root>"          # annotated uncut fraction vs truth.json per line
 python3 annotate/export_yolo_seg.py --export ls_export.json --root "<root>" --out yolo_cut_inspection    # cut=0, uncut=1
+# truth as overlays on the photos (red = uncut, green = cut; read-only on the dataset; --out outside it):
+python3 annotate/make_overlays.py --root "<root>" --out "<derived>/overlays" [--box box_...]   # <box>/{left_face,right_face,top}[_mask].jpg, overview.jpg, index.json, contact_sheet.jpg
+# geometry (one implementation, also used by the UI drawing tool): cin_mask.py - 12 mm band along the real line (face: depth-detected edge, else plan; top: snapshot seam snapped onto the slit when consistent)
 ```
 
 The task text shows the physical truth of the line and the stretch the image covers, so the annotator knows what to expect.

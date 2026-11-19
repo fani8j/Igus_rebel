@@ -1,0 +1,219 @@
+"""cin_mask.py (accurate masks, mm <-> px, painted mask -> mm) and annotate/make_overlays.py on a small synthetic box."""
+import hashlib
+import json
+import os
+
+import cv2
+import numpy as np
+import pytest
+
+import cin_mask as M
+import make_overlays as MO
+
+K = [[1000.0, 0.0, 480.0], [0.0, 1000.0, 270.0], [0.0, 0.0, 1.0]]
+SIZE = [960, 540]
+
+
+def face_view(ppm=3.0):
+    """A diagonal line, 25 samples over 0..300 mm (sample 0 = the reference end), ~2.8 px per mm (ppm = the band conversion used)."""
+    pts = [[30.0 + 34.0 * i, 100.0 + 8.0 * i] for i in range(25)]      # 34.9 px per 12.5 mm = 2.8 px/mm
+    return {"view": "left_face", "line": "left_face", "kind": "face", "size_wh": SIZE, "span_mm": [0.0, 300.0], "line_px": pts,
+            "px_per_mm": [ppm] * 25, "source": "predicted"}
+
+
+def test_mm_px_roundtrip_is_exact_on_the_line():
+    v = face_view()
+    for mm in (0.0, 7.5, 100.0, 160.0, 299.0, 300.0):
+        x, y = M.mm_to_px(v, mm)
+        assert M.px_to_mm(v, x, y) == pytest.approx(mm, abs=1e-6)
+    assert M.mm_to_px(v, 301.0) is None and M.mm_to_px(v, -1.0) is None
+    v["line_px"][3] = None                                   # out of view: no mapping next to the missing sample
+    assert M.mm_to_px(v, 3 * 12.5 - 1) is None and M.mm_to_px(v, 3 * 12.5 + 1) is None and M.mm_to_px(v, 5 * 12.5 + 1) is not None
+    # arc length convention of the UI: sample i is at span[0] + (span[1] - span[0]) * i / (n - 1)
+    assert M.mm_to_px(v, 12.5 * 10) == pytest.approx(tuple(v["line_px"][10]))
+
+
+def test_rendered_mask_reads_back_as_the_same_intervals():
+    v = face_view()
+    for iv in ([[160.0, 182.0]], [[0.0, 45.0], [200.0, 300.0]], [[100.0, 103.0]]):
+        m = M.render_mask(v, iv)
+        got = M.mask_to_intervals(v, m, 300.0)
+        assert len(got) == len(iv)
+        for (a, b), (c, d) in zip(iv, got):
+            assert abs(a - c) <= 1.5 and abs(b - d) <= 1.5, (iv, got)
+
+
+def test_mask_to_intervals_has_the_ui_semantics():
+    v = face_view()
+    m = np.zeros((SIZE[1], SIZE[0]), np.uint8)
+    m |= M.render_mask(v, [[50.0, 80.0]])
+    m |= M.render_mask(v, [[82.0, 100.0]])                   # gap 2 mm < 3 -> merged
+    x, y = M.mm_to_px(v, 150.0)
+    m[int(y), int(x)] = 255                                  # a single pixel (< 2 mm) -> dropped
+    m |= M.render_mask(v, [[200.0, 230.0]])
+    got = M.mask_to_intervals(v, m, 300.0)
+    assert len(got) == 2 and abs(got[0][0] - 50) <= 1.5 and abs(got[0][1] - 100) <= 1.5 and abs(got[1][0] - 200) <= 1.5
+    far = np.zeros_like(m)
+    cv2.circle(far, (700, 500), 30, 255, -1)                 # more than 25 px from the line: nothing
+    assert M.mask_to_intervals(v, far, 300.0) == []
+    assert M.mask_to_intervals(v, m, 220.0)[-1][1] <= 220.0  # clamped to the line length
+
+
+def test_band_width_is_in_mm_not_pixels():
+    near, far = face_view(4.0), face_view(2.0)
+    wn = int((M.render_mask(near, [[100.0, 200.0]])[:, 400] > 0).sum())
+    wf = int((M.render_mask(far, [[100.0, 200.0]])[:, 400] > 0).sum())
+    assert wn == pytest.approx(M.BAND_MM * 4.0, rel=0.15) and wf == pytest.approx(M.BAND_MM * 2.0, rel=0.15)
+    wide = int((M.render_mask(near, [[100.0, 200.0]], band_mm=24.0)[:, 400] > 0).sum())
+    assert wide == pytest.approx(2 * wn, rel=0.1)
+
+
+def test_interval_iou_and_truth_direction():
+    assert M.interval_iou([[0, 10]], [[5, 15]]) == pytest.approx(1 / 3, abs=1e-3)
+    assert M.interval_iou([], []) is None and M.interval_iou([[0, 5]], []) == 0.0
+    assert M.truth_intervals({"fully_cut": True, "uncut_mm": []}) == []
+    assert M.truth_intervals({"fully_cut": False, "uncut_mm": [[1, 2]]}) == [[1.0, 2.0]]
+    assert M.truth_intervals(None) is None
+
+
+def test_face_visible_range_trims_the_line_where_the_carton_ends():
+    v = face_view(2.8)                                       # line from x = 30 (mm 0) to x = 846 (mm 300), going down to the right
+    dep = np.zeros((SIZE[1], SIZE[0]), np.uint16)
+    dep[:, :500] = 250                                       # carton up to x = 500 (<-> mm ~ 168), background (no depth) beyond
+    lo, hi = M.face_visible_range(v, dep)
+    assert lo == 0.0 and 150.0 <= hi <= 185.0
+    dep[:, :] = 250
+    assert M.face_visible_range(v, dep) == [0.0, 300.0]
+    dep[:, 600:] = 900                                       # far background with depth: also off the face
+    assert M.face_visible_range(v, dep)[1] < 250.0
+    assert M.face_visible_range(v, None) is None
+    assert v["line_px"][0] == [30.0, 100.0]                  # the mm <-> px mapping is untouched
+
+
+def seam_box(tmp_path, with_snapshot=True):
+    """Scene looking straight down at a horizontal seam: seam_start left (px x = 380), seam_end right (px x = 580); tape stripe drawn at the seam."""
+    adir = tmp_path / "box_syn" / "after"
+    adir.mkdir(parents=True)
+    img = np.full((SIZE[1], SIZE[0], 3), (90, 140, 190), np.uint8)
+    cv2.rectangle(img, (360, 252), (600, 289), (200, 200, 200), -1)          # tape
+    cv2.line(img, (360, 272), (600, 272), (20, 20, 20), 3)                   # slit, 2 px below the projected seam at y = 270
+    cv2.imwrite(str(adir / "scene_color.png"), img)
+    meta = {"camera_info": {"K": K, "D": [0.0] * 8, "size_wh": SIZE}, "T_world_camera": np.eye(4).tolist()}
+    (adir / "scene_meta.json").write_text(json.dumps(meta))
+    if with_snapshot:                                       # z = 5 m; 1 m world = 200 px -> 0.2 m seam = 40 px ... use 1000 mm so ppm = 0.2 px/mm
+        snap = {"seam_start": {"x": -0.5, "y": 0.0, "z": 5.0}, "seam_end": {"x": 0.5, "y": 0.0, "z": 5.0}}
+        (adir / "snapshot.json").write_text(json.dumps(snap))
+    return adir
+
+
+def test_scene_line_is_projected_from_seam_start_and_snapped_onto_the_slit(tmp_path):
+    adir = seam_box(tmp_path)
+    v = M.resolve_view(str(adir), "scene")
+    assert v["line"] == "top_seam" and v["span_mm"] == pytest.approx([0.0, 1000.0], abs=1e-6) and len(v["line_px"]) == 25
+    # direction: sample 0 / mm 0 is seam_start (world x = -0.5 -> u = 480 - 100 = 380), the end is seam_end
+    assert v["line_px"][0][0] < v["line_px"][-1][0] and v["line_px"][0][0] == pytest.approx(380.0, abs=3.0)
+    assert v["source"] in ("projected", "refined")
+    # the same scene without the slit contrast stays projected; with it the line is within 1 px of the slit (y = 272)
+    ys = [p[1] for p in v["line_px"]]
+    if v["source"] == "refined":
+        assert np.mean(ys) == pytest.approx(272.0, abs=1.0)
+    m = M.render_mask(v, [[0.0, 200.0]])                     # top_seam counts from seam_start: the mask is at the LEFT end
+    xs = np.nonzero(m)[1]
+    assert xs.max() < 480 and xs.min() >= 370
+    m2 = M.render_mask(v, [[800.0, 1000.0]])
+    assert np.nonzero(m2)[1].min() > 480
+    # band: 12 mm at 5 m / 1000 px = 0.2 px per mm -> ~2.4 px
+    assert v["px_per_mm"][0] == pytest.approx(0.2, rel=1e-3)
+
+
+def test_scene_without_snapshot_gives_no_view(tmp_path):
+    adir = seam_box(tmp_path, with_snapshot=False)
+    assert M.resolve_view(str(adir), "scene") is None
+
+
+def face_box(root, name, with_truth=True, painted=True):
+    adir = root / name / "after"
+    adir.mkdir(parents=True)
+    img = np.full((SIZE[1], SIZE[0], 3), (80, 120, 170), np.uint8)
+    cv2.imwrite(str(adir / "left_face_color.png"), img)
+    pts = [[100.0 + 30.0 * i, 200.0 + 2.0 * i] for i in range(25)]
+    meta = {"line": "left_face", "kind": "face", "arm": "left", "span_mm": [0.0, 300.0], "line_len_mm": 300.0,
+            "camera_info": {"K": K, "D": [0.0] * 8, "size_wh": SIZE}, "predicted": {"line_px": pts, "depth_m": [0.25] * 25}}
+    (adir / "left_face_meta.json").write_text(json.dumps(meta))
+    s = seam_box(root, True)
+    os.rename(s.parent, root / (name + "_tmp"))
+    for f in ("scene_color.png", "scene_meta.json", "snapshot.json"):
+        os.replace(root / (name + "_tmp") / "after" / f, adir / f)
+    os.rmdir(root / (name + "_tmp") / "after")
+    os.rmdir(root / (name + "_tmp"))
+    if with_truth:
+        (root / name / "truth.json").write_text(json.dumps({"schema": "cut_inspection_truth/v1", "box_id": name, "lines": {
+            "left_face": {"fully_cut": False, "uncut_mm": [[160.0, 182.0]], "length_mm": 300.0, "uncut_fraction": 0.0733, "reference": "x", "note": ""},
+            "top_seam": {"fully_cut": True, "uncut_mm": [], "length_mm": 1000.0, "uncut_fraction": 0.0, "reference": "x", "note": ""}}}))
+    if painted:                                              # a crude brush blob on the right place
+        blob = np.zeros((SIZE[1], SIZE[0]), np.uint8)
+        x, y = M.mm_to_px(face_of(adir), 171.0)
+        cv2.circle(blob, (int(x), int(y)), 20, 255, -1)
+        cv2.imwrite(str(adir / "left_face_uncut_mask.png"), blob)
+    return adir
+
+
+def face_of(adir):
+    return M.resolve_view(str(adir), "left_face")
+
+
+def tree_hash(root):
+    h = hashlib.sha256()
+    for dp, dn, fn in sorted(os.walk(root)):
+        dn.sort()
+        for f in sorted(fn):
+            p = os.path.join(dp, f)
+            h.update(p.encode())
+            h.update(open(p, "rb").read())
+    return h.hexdigest()
+
+
+def test_face_view_uses_the_predicted_line_and_depth_band(tmp_path):
+    adir = face_box(tmp_path, "box_a", painted=False)
+    v = face_of(adir)
+    assert v["source"] == "predicted" and v["px_per_mm"][0] == pytest.approx(4.0)       # 1000 / (0.25 m * 1000)
+    assert not (adir / "left_face_edge.json").exists()                                   # default: no cache written
+
+
+def test_make_overlays_on_a_synthetic_box(tmp_path):
+    root, out = tmp_path / "ds", tmp_path / "derived" / "overlays"
+    root.mkdir()
+    face_box(root, "box_a")
+    face_box(root, "box_b", with_truth=False, painted=False)                              # no truth at all
+    before = tree_hash(root)
+    assert MO.main(["--root", str(root), "--out", str(out)]) == 0
+    assert tree_hash(root) == before                                                      # the dataset is untouched
+    for b in ("box_a", "box_b"):
+        for f in ("left_face.jpg", "left_face_mask.jpg", "top.jpg", "top_mask.jpg", "top_zoom.jpg", "top_mask_zoom.jpg", "overview.jpg", "index.json"):
+            assert (out / b / f).is_file(), (b, f)
+        assert not (out / b / "right_face.jpg").exists()                                  # no right camera in the synthetic box
+    assert (out / "contact_sheet.jpg").is_file()
+    assert cv2.imread(str(out / "box_a" / "top_mask_zoom.jpg")).shape[1] <= 1280
+    a = json.loads((out / "box_a" / "index.json").read_text())
+    lf = a["lines"]["left_face"]
+    assert lf["status"] == "ok" and lf["source"] == "predicted" and a["band_mm"] == M.BAND_MM and lf["truth_uncut_mm"] == [[160.0, 182.0]]
+    assert "uncut 160-182 mm" in lf["truth"] and lf["painted_vs_truth_interval_iou"] is not None and lf["painted_vs_truth_interval_iou"] > 0.2
+    assert a["lines"]["top_seam"]["truth"].startswith("fully cut") and a["lines"]["top_seam"]["source"] in ("projected", "refined")
+    b = json.loads((out / "box_b" / "index.json").read_text())
+    assert b["lines"]["left_face"]["truth"] == "no truth" and b["lines"]["left_face"]["truth_uncut_mm"] is None
+    # red at the truth stretch, green elsewhere: look at the pixels of the masked photo next to the line points
+    raw, masked = cv2.imread(str(out / "box_a" / "left_face.jpg")), cv2.imread(str(out / "box_a" / "left_face_mask.jpg"))
+    v = face_of(root / "box_a" / "after")
+    x, y = M.mm_to_px(v, 171.0)
+    xg, yg = M.mm_to_px(v, 50.0)
+    pr, pg = masked[int(y), int(x)].astype(int), masked[int(yg), int(xg)].astype(int)
+    assert pr[2] > pr[1] + 40 and pg[1] > pg[2] + 20                                       # BGR: red resp. green
+    rb = cv2.imread(str(out / "box_b" / "left_face_mask.jpg"))
+    assert np.abs(rb[int(y) + 5:int(y) + 15, int(x):int(x) + 40].astype(int) - cv2.imread(str(out / "box_b" / "left_face.jpg"))[int(y) + 5:int(y) + 15, int(x):int(x) + 40].astype(int)).max() < 8   # nothing drawn without truth
+
+
+def test_make_overlays_refuses_an_output_inside_the_dataset(tmp_path):
+    root = tmp_path / "ds"
+    root.mkdir()
+    with pytest.raises(SystemExit):
+        MO.main(["--root", str(root), "--out", str(root / "overlays")])
