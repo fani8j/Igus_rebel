@@ -194,6 +194,13 @@ python3 annotate/check_labels.py   --export ls_export.json --root "<root>"      
 python3 annotate/export_yolo_seg.py --export ls_export.json --root "<root>" --out yolo_cut_inspection    # cut=0, uncut=1
 # truth as overlays on the photos (red = uncut, green = cut; read-only on the dataset; --out outside it):
 python3 annotate/make_overlays.py --root "<root>" --out "<derived>/overlays" [--box box_...]   # <box>/{left_face,right_face,top}[_mask].jpg, overview.jpg, index.json, contact_sheet.jpg
+* **Tape window (2026-11-20)**: on the side faces the tape only crosses the top edge near the middle, so only that part is labelled. Crossing = projection of the
+  seam end onto the face's top edge (`cin_mask.tape_window_mm`; left: `back_left`->`front_left` with `seam_start`; right: `back_right`->`front_right` with
+  `seam_end`; `after/snapshot.json`), window = crossing +-60 mm (`--tape-half-mm`, `cin_mask.TAPE_HALF_MM`) clipped to the edge. Labels = `truth.json` uncut
+  intersected with the window (cut = window minus uncut); everything else on the face is "ignore" (grey dashed band "ignored (no tape)" in the overlay, no label).
+  The top seam keeps its full length. A face with no snapshot / missing points is `no_tape_window` (skipped, nothing guessed). Output `<out>/labels_tape.json`
+  (`cut_inspection_labels_tape/v1`: per box / line `length_mm`, `tape_window_mm` (faces) or `label_span_mm` (top), `uncut_mm`, `cut_mm`, `ignore_mm`,
+  `truth_uncut_clipped_mm` = truth uncut dropped outside the window) and the same under `lines.<line>.labels_tape` in each `index.json`.
 # geometry (one implementation, also used by the UI drawing tool): cin_mask.py - 12 mm band along the real line (face: depth-detected edge, else plan; top: snapshot seam snapped onto the slit when consistent)
 ```
 

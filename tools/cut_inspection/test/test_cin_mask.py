@@ -101,7 +101,8 @@ def seam_box(tmp_path, with_snapshot=True):
     meta = {"camera_info": {"K": K, "D": [0.0] * 8, "size_wh": SIZE}, "T_world_camera": np.eye(4).tolist()}
     (adir / "scene_meta.json").write_text(json.dumps(meta))
     if with_snapshot:                                       # z = 5 m; 1 m world = 200 px -> 0.2 m seam = 40 px ... use 1000 mm so ppm = 0.2 px/mm
-        snap = {"seam_start": {"x": -0.5, "y": 0.0, "z": 5.0}, "seam_end": {"x": 0.5, "y": 0.0, "z": 5.0}}
+        snap = {"seam_start": {"x": -0.5, "y": 0.0, "z": 5.0}, "seam_end": {"x": 0.5, "y": 0.0, "z": 5.0},
+                "back_left": {"x": -0.67, "y": 0.0, "z": 5.0}, "front_left": {"x": -0.37, "y": 0.0, "z": 5.0}}   # left crossing = 170 mm
         (adir / "snapshot.json").write_text(json.dumps(snap))
     return adir
 
@@ -205,7 +206,7 @@ def test_make_overlays_on_a_synthetic_box(tmp_path):
     raw, masked = cv2.imread(str(out / "box_a" / "left_face.jpg")), cv2.imread(str(out / "box_a" / "left_face_mask.jpg"))
     v = face_of(root / "box_a" / "after")
     x, y = M.mm_to_px(v, 171.0)
-    xg, yg = M.mm_to_px(v, 50.0)
+    xg, yg = M.mm_to_px(v, 130.0)                               # inside the tape window 110-230 (crossing 170); mm 50 is ignored (no label)
     pr, pg = masked[int(y), int(x)].astype(int), masked[int(yg), int(xg)].astype(int)
     assert pr[2] > pr[1] + 40 and pg[1] > pg[2] + 20                                       # BGR: red resp. green
     rb = cv2.imread(str(out / "box_b" / "left_face_mask.jpg"))
@@ -217,3 +218,90 @@ def test_make_overlays_refuses_an_output_inside_the_dataset(tmp_path):
     root.mkdir()
     with pytest.raises(SystemExit):
         MO.main(["--root", str(root), "--out", str(root / "overlays")])
+
+
+# ---------------------------------------------------------------------------------------------------------- tape window
+def snap_faces(sx=-0.5, ex=0.5):
+    """Left edge 0.30 m along +x from back_left; right edge 0.30 m along -y; the seam ends are given."""
+    return {"seam_start": {"x": sx, "y": 0.0, "z": 5.0}, "seam_end": {"x": ex, "y": 0.0, "z": 5.0},
+            "back_left": {"x": -0.67, "y": 0.0, "z": 5.0}, "front_left": {"x": -0.37, "y": 0.0, "z": 5.0},
+            "back_right": {"x": 0.5, "y": 0.25, "z": 5.0}, "front_right": {"x": 0.5, "y": -0.05, "z": 5.0}}
+
+
+def test_tape_window_left_and_right_crossing():
+    s = snap_faces()
+    assert M.tape_crossing_mm(s, "left_face") == pytest.approx(170.0)
+    assert M.tape_window_mm(s, "left_face", 300.0) == [110.0, 230.0]
+    assert M.tape_window_mm(s, {"line": "left_face"}, 300.0, half_mm=30.0) == [140.0, 200.0]     # half width is a parameter
+    # right: S = seam_end (0.5, 0); B = (0.5, 0.25), F direction -y: dot = 0.25 m
+    assert M.tape_crossing_mm(s, "right_face") == pytest.approx(250.0)
+    assert M.tape_window_mm(s, "right_face", 300.0) == [190.0, 300.0]                          # clipped at the front end
+
+
+def test_tape_window_clipped_at_both_ends():
+    s = snap_faces(sx=-0.62)                                                                  # crossing 50 mm
+    assert M.tape_window_mm(s, "left_face", 300.0) == [0.0, 110.0]
+    assert M.tape_window_mm(s, "left_face", 80.0) == [0.0, 80.0]
+
+
+def test_tape_window_missing_points_is_none():
+    s = snap_faces()
+    for k in ("back_left", "front_left", "seam_start"):
+        t = {a: b for a, b in s.items() if a != k}
+        assert M.tape_window_mm(t, "left_face", 300.0) is None
+    t = dict(s, seam_start={"x": 0.0, "y": 0.0})                                              # a coordinate missing
+    assert M.tape_window_mm(t, "left_face", 300.0) is None
+    assert M.tape_window_mm(None, "left_face", 300.0) is None
+    assert M.tape_window_mm({}, "left_face", 300.0) is None
+    assert M.tape_window_mm(s, "top_seam", 300.0) is None                                     # the seam has no window
+    assert M.tape_window_mm(dict(s, front_left=s["back_left"]), "left_face", 300.0) is None   # degenerate edge
+    assert M.tape_window_mm(s, "left_face", None) is None
+
+
+def test_split_labels_partial_full_and_outside():
+    w = [110.0, 230.0]
+    sp = M.split_labels([[161.0, 217.0]], w, 306.0)
+    assert sp["uncut_mm"] == [[161.0, 217.0]] and sp["cut_mm"] == [[110.0, 161.0], [217.0, 230.0]]
+    assert sp["ignore_mm"] == [[0.0, 110.0], [230.0, 306.0]] and sp["clipped_uncut_mm"] == []
+    sp = M.split_labels([[0.0, 306.0]], w, 306.0)                                              # whole face uncut -> the window only
+    assert sp["uncut_mm"] == [[110.0, 230.0]] and sp["cut_mm"] == []
+    assert sp["clipped_uncut_mm"] == [[0.0, 110.0], [230.0, 306.0]]
+    sp = M.split_labels([[100.0, 120.0], [225.0, 260.0]], w, 306.0)                            # straddling the window ends
+    assert sp["uncut_mm"] == [[110.0, 120.0], [225.0, 230.0]] and sp["clipped_uncut_mm"] == [[100.0, 110.0], [230.0, 260.0]]
+    sp = M.split_labels([], w, 306.0)                                                          # fully cut
+    assert sp["uncut_mm"] == [] and sp["cut_mm"] == [[110.0, 230.0]]
+    assert M.split_labels([[10.0, 50.0]], w, 306.0)["uncut_mm"] == []                          # uncut only outside -> nothing inside
+    assert M.subtract_intervals([0.0, 10.0], [[2.0, 4.0], [3.0, 6.0]]) == [[0.0, 2.0], [6.0, 10.0]]
+
+
+def test_resolve_view_carries_the_window_and_overlays_write_labels(tmp_path):
+    root, out = tmp_path / "ds", tmp_path / "derived" / "overlays"
+    root.mkdir()
+    face_box(root, "box_a")
+    v = face_of(root / "box_a" / "after")
+    assert v["tape_window_mm"] == [110.0, 230.0]
+    assert MO.main(["--root", str(root), "--out", str(out), "--box", "box_a"]) == 0
+    lab = json.loads((out / "labels_tape.json").read_text())
+    assert lab["schema"] == "cut_inspection_labels_tape/v1" and lab["tape_half_mm"] == 60.0
+    lf = lab["boxes"]["box_a"]["left_face"]
+    assert lf["tape_window_mm"] == [110.0, 230.0] and lf["uncut_mm"] == [[160.0, 182.0]] and lf["ignore_mm"] == [[0.0, 110.0], [230.0, 300.0]]
+    assert lf["cut_mm"] == [[110.0, 160.0], [182.0, 230.0]] and lf["source"] == "truth.json ∩ tape window"
+    ts = lab["boxes"]["box_a"]["top_seam"]
+    assert ts["label_span_mm"] == [0.0, 1000.0] and ts["ignore_mm"] == [] and ts["cut_mm"] == [[0.0, 1000.0]]
+    idx = json.loads((out / "box_a" / "index.json").read_text())
+    assert idx["lines"]["left_face"]["labels_tape"] == lf
+    # --tape-half-mm
+    assert MO.main(["--root", str(root), "--out", str(out), "--box", "box_a", "--tape-half-mm", "10"]) == 0
+    assert json.loads((out / "labels_tape.json").read_text())["boxes"]["box_a"]["left_face"]["tape_window_mm"] == [160.0, 180.0]
+
+
+def test_face_without_snapshot_points_is_no_tape_window(tmp_path):
+    root, out = tmp_path / "ds", tmp_path / "derived" / "overlays"
+    root.mkdir()
+    adir = face_box(root, "box_a")
+    snap = json.loads((adir / "snapshot.json").read_text())
+    del snap["back_left"]
+    (adir / "snapshot.json").write_text(json.dumps(snap))
+    assert MO.main(["--root", str(root), "--out", str(out)]) == 0
+    lf = json.loads((out / "labels_tape.json").read_text())["boxes"]["box_a"]["left_face"]
+    assert lf["status"] == "no_tape_window" and "uncut_mm" not in lf

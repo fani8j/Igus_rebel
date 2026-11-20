@@ -29,6 +29,7 @@ BAND_MM = 12.0                # full width of the mask band across the line
 NEAR_PX = 25.0                # painted pixel -> line: nearest segment within this many pixels (app.js DRAW_NEAR_PX)
 GAP_MM = 3.0                  # intervals closer than this are merged (app.js DRAW_GAP_MM)
 MIN_MM = 2.0                  # intervals shorter than this are dropped (app.js DRAW_MIN_MM)
+TAPE_HALF_MM = 60.0           # half width of the tape window around the point where the tape crosses a face's top edge (labels only there)
 STEP_MM = 2.0                 # polygon sampling step along the line
 MAX_EDGE_SHIFT_PX = {"left": 60.0, "right": 150.0}   # a detected face edge farther than this from the predicted line is wrong (it locked
                                                     # onto floor / print / another plane); the right wrist camera is uncalibrated -> larger
@@ -207,6 +208,77 @@ def truth_intervals(rec: Optional[dict]) -> Optional[List[List[float]]]:
     if rec.get("fully_cut"):
         return []
     return [[float(a), float(b)] for a, b in rec.get("uncut_mm") or []]
+
+
+# ============================================================================================================ tape window
+_FACE_CORNERS = {"left_face": ("back_left", "front_left", "seam_start"), "right_face": ("back_right", "front_right", "seam_end")}
+
+
+def tape_crossing_mm(snapshot: Optional[dict], line: str) -> Optional[float]:
+    """mm from the BACK end of the top edge where the tape crosses it (unclipped), None if not determinable.
+    crossing = dot(S - B, unit(F - B)) * 1000 with left_face: B = back_left, F = front_left, S = seam_start; right_face: back_right,
+    front_right, seam_end."""
+    if line not in _FACE_CORNERS or not isinstance(snapshot, dict):
+        return None
+    try:
+        kb, kf, ks = _FACE_CORNERS[line]
+        B, F, S = [np.array([float(snapshot[k][a]) for a in ("x", "y", "z")], float) for k in (kb, kf, ks)]
+    except (KeyError, TypeError, ValueError):
+        return None
+    d = F - B
+    n = float(np.linalg.norm(d))
+    if not np.isfinite([n]).all() or n < 1e-6 or not np.isfinite(S).all():
+        return None
+    return float(np.dot(S - B, d / n)) * 1000.0
+
+
+def tape_window_mm(snapshot: Optional[dict], view, length_mm: Optional[float], half_mm: float = TAPE_HALF_MM) -> Optional[List[float]]:
+    """[lo, hi] mm (from the BACK end of the top edge) of the part of a face's top edge that carries tape: [crossing - half, crossing +
+    half] clipped to [0, length_mm] (crossing: tape_crossing_mm).  None = not determinable (no snapshot / a point missing / not a face /
+    empty after clipping): the caller must skip the face, nothing is guessed.  `view` = a view dict (key "line") or the line name."""
+    line = view.get("line") if isinstance(view, dict) else view
+    c = tape_crossing_mm(snapshot, line)
+    try:
+        length = float(length_mm)
+    except (TypeError, ValueError):
+        return None
+    if c is None or not np.isfinite(length) or length <= 0:
+        return None
+    lo, hi = max(0.0, c - half_mm), min(length, c + half_mm)
+    if hi <= lo:
+        return None
+    return [round(lo, 1), round(hi, 1)]
+
+
+def intersect_intervals(iv: Sequence[Sequence[float]], lo: float, hi: float) -> List[List[float]]:
+    """The parts of the mm intervals inside [lo, hi] (empty pieces dropped)."""
+    return [[max(float(a), lo), min(float(b), hi)] for a, b in iv if min(float(b), hi) > max(float(a), lo)]
+
+
+def subtract_intervals(span: Sequence[float], iv: Sequence[Sequence[float]]) -> List[List[float]]:
+    """span = [lo, hi] minus the (possibly overlapping) intervals iv."""
+    out, cur = [], float(span[0])
+    for a, b in sorted([float(p[0]), float(p[1])] for p in iv):
+        if b <= cur:
+            continue
+        if a > cur:
+            out.append([cur, min(a, float(span[1]))])
+        cur = max(cur, b)
+        if cur >= span[1]:
+            break
+    if cur < span[1]:
+        out.append([cur, float(span[1])])
+    return [p for p in out if p[1] - p[0] > 1e-9]
+
+
+def split_labels(uncut: Optional[Sequence[Sequence[float]]], window: Sequence[float], length_mm: float) -> dict:
+    """Labels inside the tape window: uncut = truth uncut ∩ window, cut = window - uncut, ignore = [0, length] - window,
+    clipped_uncut = the truth uncut parts that lie OUTSIDE the window (dropped)."""
+    lo, hi = float(window[0]), float(window[1])
+    unc = _clean(intersect_intervals(uncut or [], lo, hi), 0.0, 0.0)
+    clipped = subtract_intervals([0.0, float(length_mm)], [[lo, hi]])
+    return {"uncut_mm": unc, "cut_mm": subtract_intervals([lo, hi], unc), "ignore_mm": clipped,
+            "clipped_uncut_mm": [p for q in clipped for p in intersect_intervals(uncut or [], q[0], q[1])]}
 
 
 # ============================================================================================================ lines
@@ -444,7 +516,8 @@ def face_visible_range(view: dict, depth_mm: Optional[np.ndarray]) -> Optional[L
 
 
 def resolve_view(adir: str, view: str, truth_lines: Sequence[str] = ("top_seam", "left_face", "right_face"), write_cache: bool = False,
-                 scene_image: Optional[str] = None, refine: bool = True) -> Optional[dict]:
+                 scene_image: Optional[str] = None, refine: bool = True,
+                 tape_half_mm: float = TAPE_HALF_MM) -> Optional[dict]:
     """The line of one after photo with the best available geometry, or None (no meta / no line / unusable).  `scene_image` = a
     replacement colour photo for the scene refinement (e.g. person removed; same size)."""
     import cv2
@@ -497,8 +570,13 @@ def resolve_view(adir: str, view: str, truth_lines: Sequence[str] = ("top_seam",
         vis[0] = span[0]                                      # a few mm are sampling noise (4 mm steps), not a trim
     if vis and span[1] - vis[1] < 8.0:
         vis[1] = span[1]
+    try:
+        snap_f = _read_json(os.path.join(adir, "snapshot.json"))
+    except (OSError, ValueError):
+        snap_f = None
     return {"view": view, "line": line, "kind": "face", "image": image_rel, "size_wh": size, "span_mm": span, "line_px": pts,
-            "px_per_mm": ppm, "source": source, "line_source": src, "refine": info, "meta": meta, "visible_mm": vis}
+            "px_per_mm": ppm, "source": source, "line_source": src, "refine": info, "meta": meta, "visible_mm": vis,
+            "tape_window_mm": tape_window_mm(snap_f, line, span[1], tape_half_mm)}
 
 
 def view_public(v: dict) -> dict:

@@ -11,6 +11,10 @@ view's line_px (cin_mask.py).  A line without truth draws nothing ("no truth" in
 (after/<view>_uncut_mask.png) are not drawn; their agreement with the truth is written to index.json.  Line geometry: cin_mask.resolve_view
 (faces: depth-detected edge, else predicted; top: projected seam, refined onto the slit when consistent).  The dataset is never written (the
 edge caches are not written either); the person-removed scene (<derived>/person_removed/<box>/scene_color.png) is used for the top view if present.
+Tape window: on the side faces only the part of the top edge within +-60 mm (--tape-half-mm) of the tape crossing (cin_mask.tape_window_mm,
+from after/snapshot.json) is labelled; the rest is "ignored (no tape)" (thin grey dashed band, no label); the top seam keeps its full length.
+Writes <out>/labels_tape.json (cut_inspection_labels_tape/v1: per box / line length_mm, tape_window_mm or label_span_mm, uncut_mm, cut_mm,
+ignore_mm) and the same fields under lines.<line>.labels_tape in each index.json.  Faces without snapshot points: "no_tape_window", skipped.
 Also writes <out>/contact_sheet.jpg when more than one box was processed.
 """
 from __future__ import annotations
@@ -70,15 +74,43 @@ def clip_intervals(iv, lo, hi):
     return ins, out
 
 
-def draw_band(img, view, uncut, length_mm, band_mm, visible=None):
+GREY = (150, 150, 150)
+DASH_MM = 8.0
+
+
+def draw_ignored(out, view, pieces, band_mm):
+    """Thin dashed grey band + 'ignored (no tape)' over the given mm pieces (labels stop there)."""
+    s0, s1 = view["span_mm"]
+    for a, b in pieces:
+        a, b = max(a, s0), min(b, s1)
+        if b - a < 1.0:
+            continue
+        dashes = [[x, min(x + DASH_MM, b)] for x in np.arange(a, b, 2 * DASH_MM)]
+        m = M.render_mask(view, dashes, view["size_wh"], band_mm * 0.35)
+        lay = out.copy()
+        lay[m > 0] = GREY
+        out[:] = cv2.addWeighted(lay, 0.6, out, 0.4, 0)
+        if b - a >= 25.0:
+            p = M.mm_to_px(view, 0.5 * (a + b))
+            if p:
+                cv2.putText(out, "ignored (no tape)", (int(p[0]) + 6, int(p[1]) - 14), cv2.FONT_HERSHEY_SIMPLEX, 0.5, GREY, 1, cv2.LINE_AA)
+
+
+def draw_band(img, view, uncut, length_mm, band_mm, visible=None, window=None):
     """img with the band of the whole line: red where uncut, green where cut (uncut None -> nothing drawn).  `visible` = [lo, hi] mm that are
-    drawn at all (the carton in view); returns (image, uncut mm outside the drawn range)."""
+    drawn at all (the carton in view); `window` = [lo, hi] tape window: colours only there, a grey dashed band marks the rest (ignored).
+    `uncut` must already be limited to the window.  Returns (image, uncut mm outside the drawn range)."""
     out = img.copy()
     hidden = []
     if uncut is not None:
         s0, s1 = view["span_mm"]
         L = min(float(length_mm or s1), s1)
         lo, hi = (max(s0, visible[0]), min(L, visible[1])) if visible else (s0, L)
+        if window:
+            draw_ignored(out, view, [q for p in M.subtract_intervals([s0, L], [window]) for q in M.intersect_intervals([p], lo, hi)], band_mm)
+            lo, hi = max(lo, window[0]), min(hi, window[1])
+            if hi <= lo:
+                return out, []
         uncut, hidden = clip_intervals(uncut, lo, hi)
         whole = M.render_mask(view, [[lo, hi]], view["size_wh"], band_mm)
         red = M.render_mask(view, uncut, view["size_wh"], band_mm)
@@ -138,13 +170,22 @@ def _fit(img, w, h):
     return c
 
 
-def process_box(root, out_root, box, band_mm=M.BAND_MM, derived=None):
+def _fmt(iv):
+    return ", ".join(f"{a:.0f}-{b:.0f}" for a, b in iv) or "none"
+
+
+def process_box(root, out_root, box, band_mm=M.BAND_MM, derived=None, tape_half_mm=M.TAPE_HALF_MM):
     bdir, adir = os.path.join(root, box), os.path.join(root, box, "after")
     truth = _read(os.path.join(bdir, "truth.json")) or {}
-    tl = truth.get("lines") or {}
+    tl = dict(truth.get("lines") or {})
+    # operator answers that fill in / override truth.json without touching the dataset: <derived>/truth_corrections.json
+    corr = ((_read(os.path.join(derived or "", "truth_corrections.json")) or {}).get("boxes") or {}).get(box) or {}
+    for ln, crec in corr.items():
+        tl[ln] = dict(crec, corrected=True)
     odir = os.path.join(out_root, box)
     os.makedirs(odir, exist_ok=True)
-    rec = {"box": box, "band_mm": band_mm, "truth_file": bool(truth), "lines": {}}
+    snap = _read(os.path.join(adir, "snapshot.json"))
+    rec = {"box": box, "band_mm": band_mm, "tape_half_mm": tape_half_mm, "truth_file": bool(truth), "lines": {}}
     tiles = {}
     for vname, stem, line in LAYOUT:
         pr = os.path.join(derived or "", "person_removed", box, "scene_color.png") if vname == "scene" else ""
@@ -165,6 +206,26 @@ def process_box(root, out_root, box, band_mm=M.BAND_MM, derived=None):
         r = tl.get(line)
         unc = M.truth_intervals(r)
         length = r["length_mm"] if r else v["span_mm"][1]
+        window, lab, unc_w = None, None, unc
+        if r:
+            if v["kind"] == "face":
+                window = M.tape_window_mm(snap, line, length, tape_half_mm)
+                entry["tape_crossing_mm"] = None if M.tape_crossing_mm(snap, line) is None else round(M.tape_crossing_mm(snap, line), 1)
+            else:
+                window = [0.0, float(length)]                 # the tape runs along the whole seam
+            if window is None:
+                lab = {"length_mm": length, "status": "no_tape_window", "source": "truth.json ∩ tape window"}
+                unc_w = None                                  # no labels without a window
+            else:
+                sp = M.split_labels(unc, window, length)
+                lab = {"length_mm": length, ("tape_window_mm" if v["kind"] == "face" else "label_span_mm"): [round(x, 1) for x in window],
+                       "uncut_mm": [[round(a, 1), round(b, 1)] for a, b in sp["uncut_mm"]],
+                       "cut_mm": [[round(a, 1), round(b, 1)] for a, b in sp["cut_mm"]],
+                       "ignore_mm": [[round(a, 1), round(b, 1)] for a, b in sp["ignore_mm"]],
+                       "truth_uncut_clipped_mm": [[round(a, 1), round(b, 1)] for a, b in sp["clipped_uncut_mm"]],
+                       "source": "truth.json ∩ tape window"}
+                unc_w = sp["uncut_mm"]
+            entry["labels_tape"] = lab
         entry.update(status="ok", source=v["source"], line_source=v.get("line_source"), span_mm=v["span_mm"], truth=_summary(r),
                      truth_uncut_mm=unc, band_px_median=round(float(np.median([p * band_mm for p in v["px_per_mm"]])), 1),
                      refine={k: x for k, x in (v.get("refine") or {}).items()})
@@ -194,23 +255,28 @@ def process_box(root, out_root, box, band_mm=M.BAND_MM, derived=None):
         raw = img
         vis = v.get("visible_mm") if v["kind"] == "face" else None
         summ = _summary(r) if r else "no truth"
+        if lab and lab.get("status") == "no_tape_window":
+            summ = "no_tape_window: face skipped (snapshot / points missing)"
+            title += "  NO LABELS"
+        elif lab and v["kind"] == "face":
+            summ = f"tape window {window[0]:.0f}-{window[1]:.0f} mm: uncut {_fmt(lab['uncut_mm'])}; rest ignored (no tape)"
         if vis and (vis[0] > v["span_mm"][0] or vis[1] < v["span_mm"][1]):
             entry["visible_mm"] = [round(vis[0], 1), round(vis[1], 1)]
             entry["trimmed_mm"] = {"start": round(vis[0] - v["span_mm"][0], 1), "end": round(v["span_mm"][1] - vis[1], 1)}
             title += f"  carton in view {vis[0]:.0f}-{vis[1]:.0f} mm"
-        band_img, hidden = draw_band(img, v, unc, length, band_mm, vis)
+        band_img, hidden = draw_band(img, v, unc_w, length, band_mm, vis, window if v['kind'] == 'face' else None)
         if hidden:
             entry["uncut_outside_view_mm"] = [[round(a, 1), round(b, 1)] for a, b in hidden]
             summ += "  [" + ", ".join(f"{a:.0f}-{b:.0f}" for a, b in hidden) + " mm uncut OUT OF VIEW]"
         masked = band_img.copy()
-        _legend(masked, [(title, WHITE), (summ, RED if unc else GREEN if unc == [] else WHITE)])
+        _legend(masked, [(title, WHITE), (summ, RED if unc_w else GREEN if unc_w == [] else WHITE)])
         cv2.imwrite(os.path.join(odir, stem + ".jpg"), raw, [cv2.IMWRITE_JPEG_QUALITY, 92])
         cv2.imwrite(os.path.join(odir, stem + "_mask.jpg"), masked, [cv2.IMWRITE_JPEG_QUALITY, 92])
         tiles[stem] = (raw, masked, v)
         if vname == "scene":
             box_px = _carton_box(v, adir, raw.shape)
             zr, zb = _zoom(raw, box_px), _zoom(band_img, box_px)
-            _legend(zb, [(title + "  (zoom)", WHITE), (summ, RED if unc else GREEN if unc == [] else WHITE)])
+            _legend(zb, [(title + "  (zoom)", WHITE), (summ, RED if unc_w else GREEN if unc_w == [] else WHITE)])
             cv2.imwrite(os.path.join(odir, "top_zoom.jpg"), zr, [cv2.IMWRITE_JPEG_QUALITY, 92])
             cv2.imwrite(os.path.join(odir, "top_mask_zoom.jpg"), zb, [cv2.IMWRITE_JPEG_QUALITY, 92])
             entry["zoom_crop_xyxy"] = [int(x) for x in box_px]
@@ -230,6 +296,7 @@ def process_box(root, out_root, box, band_mm=M.BAND_MM, derived=None):
         row2 = [np.zeros((100, 960, 3), np.uint8)] * 2
     if tiles:
         cv2.imwrite(os.path.join(odir, "overview.jpg"), np.vstack([np.hstack(row1), np.hstack(row2)]), [cv2.IMWRITE_JPEG_QUALITY, 90])
+    rec["schema_labels"] = "cut_inspection_labels_tape/v1"
     with open(os.path.join(odir, "index.json"), "w") as f:
         json.dump(rec, f, indent=1)
     return rec
@@ -262,6 +329,7 @@ def main(argv=None):
     ap.add_argument("--out", required=True)
     ap.add_argument("--box", action="append", help="box id (repeatable); default all box_* folders")
     ap.add_argument("--band-mm", type=float, default=M.BAND_MM)
+    ap.add_argument("--tape-half-mm", type=float, default=M.TAPE_HALF_MM, help="half width of the tape window around the tape crossing on the faces")
     ap.add_argument("--derived", help="folder holding person_removed/<box>/scene_color.png (default: the parent of --out)")
     a = ap.parse_args(argv)
     cv2.setNumThreads(2)
@@ -272,9 +340,13 @@ def main(argv=None):
     derived = a.derived or os.path.dirname(out)
     boxes = a.box or [os.path.basename(p) for p in sorted(glob.glob(os.path.join(root, "box_*"))) if os.path.isdir(p)]
     os.makedirs(out, exist_ok=True)
+    labels = {"schema": "cut_inspection_labels_tape/v1", "tape_half_mm": a.tape_half_mm, "boxes": {}}
     for b in boxes:
-        r = process_box(root, out, b, a.band_mm, derived)
+        r = process_box(root, out, b, a.band_mm, derived, a.tape_half_mm)
+        labels["boxes"][b] = {ln: e["labels_tape"] for ln, e in r["lines"].items() if "labels_tape" in e}
         print(b, {k: (v.get("source"), v.get("truth")) for k, v in r["lines"].items()})
+    with open(os.path.join(out, "labels_tape.json"), "w") as f:
+        json.dump(labels, f, indent=1, ensure_ascii=False)
     if len(boxes) > 1:
         print("contact sheet:", contact_sheet(out, boxes))
     return 0
