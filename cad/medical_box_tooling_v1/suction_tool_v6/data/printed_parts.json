@@ -1,0 +1,17 @@
+[
+ {
+  "part": "tool_body",
+  "volume_cm3": 57.81913942681353,
+  "mass_g": 62.44467058095861,
+  "bbox_mm": [
+   -75.00000010000002,
+   75.00000010000002,
+   -52.700000100000025,
+   28.000000100000005,
+   52.69129699602286,
+   133.50360558879055
+  ],
+  "watertight": true,
+  "orient": "v6: scanner cradle + decoder tray add overhangs on the -y / +x sides (see data/verify.json printability). Build with the bar front face (z = 133.5, hex-pocket side) on the bed, stem growing up, flange face on top (see data/verify.json printability); 12 hub gussets + 2 cheek walls make the hub plate and the collector ledges self-supporting; no supports needed except a few cm3 under the cheek ends"
+ }
+]

@@ -26,6 +26,7 @@ REPO = OUT.parent.parent
 CAD = REPO / 'cad' / 'medical_box_tooling_v1'
 SUCTION_NAME = os.environ.get('SUCTION_TOOL', 'suction_tool_v5')      # canonical left tool; 'suction_tool' = v3
 SUCTION = CAD / SUCTION_NAME
+USD_SUFFIX = os.environ.get('USD_SUFFIX', '')                         # '' (default) = the committed file names; e.g. '_v6' writes d200_dual_arm_medical_v6.usda etc.
 GRIPPER = CAD / 'gripper_tool'
 BOX_USD = REPO / 'sim_assets' / 'medical_boxes' / 'usd'
 sys.path.insert(0, str(CAD / 'common'))
@@ -231,7 +232,7 @@ def suction_category(stem):
         return 'fitting'
     if stem.startswith(('tube_', 'trunk_', 'input_tube')):
         return 'tube'
-    if stem.startswith('camera_gemini'):
+    if stem.startswith(('camera_gemini', 'scanner_', 'decoder_')):
         return 'camera'
     return 'printed'
 
@@ -803,7 +804,7 @@ def build_scene(dynamic=False, shelf_only=False):
 REBEL_USD = Path(os.environ.get('REBEL_USD', '/home/farhan/robot_remote/igus_rebel_sim/rebel_6dof.usd'))       # single ReBeL, Isaac 5.1 URDF import (other session)
 RIG_USD = Path(os.environ.get('DUAL_ARM_RIG_USD', '/media/farhan/My Passport/igus_nvidia/scratch_usd/dual_arm_stand_20261006/dual_arm_stand_isaac_usd/dual_arm_rig_v2.usda'))
 TOOL_FILES = {'left_suction_tool': 'left_suction_tool.usda', 'right_gripper_tool': 'right_gripper_tool.usda'}
-D200_TOOL_FILES = {'left_suction_tool': 'left_suction_tool_arm_left.usda', 'right_gripper_tool': 'right_gripper_tool_arm_right.usda'}      # joint names prefixed like the URDF
+D200_TOOL_FILES = {'left_suction_tool': f'left_suction_tool_arm_left{USD_SUFFIX}.usda', 'right_gripper_tool': 'right_gripper_tool_arm_right.usda'}      # joint names prefixed like the URDF
 
 
 def attach_tool(stage, tool, tool_path, body0_path, joint_path, files=None):
@@ -957,7 +958,7 @@ def build_d200_medical():
     if not D200_USD.exists():
         print('no D200 asset dir, skipping:', D200_USD)
         return None
-    path = OUT / 'usd' / 'd200_dual_arm_medical.usda'
+    path = OUT / 'usd' / f'd200_dual_arm_medical{USD_SUFFIX}.usda'
     path.unlink(missing_ok=True)
     src = Usd.Stage.Open(str(D200_USD))
     U = '/D200/UpperAssembly/dual_arm_rig'
@@ -1039,7 +1040,7 @@ def build_d200_scene():
     gp.CreateDisplayColorAttr([Gf.Vec3f(0.35, 0.37, 0.40)])
     UsdPhysics.CollisionAPI.Apply(gp.GetPrim())
     rb = stage.DefinePrim('/World/D200', 'Xform')
-    rb.GetReferences().AddReference('./d200_dual_arm_medical.usda')
+    rb.GetReferences().AddReference(f'./d200_dual_arm_medical{USD_SUFFIX}.usda')
     stage.GetRootLayer().Save()
     return str(path)
 
@@ -1118,10 +1119,10 @@ def build_cabinet_robot_scene():
     """cabinet_robot_test_scene.usda: the stocked medicine cabinet (same scene-layer shelf-lip fix as cabinet_grasp_test_scene) + the medical D200 dual-arm rig (referenced, static AMR) at /World/D200.
     The cabinet stays at the origin (cabinet frame: X across, Y into, Z up); tests/test_cabinet_grasp_robot.py places the ROBOT per target (xform of /World/D200 + world_fix joint pose)."""
     src = REPO / 'sim_assets' / 'medical_boxes' / 'usd' / 'medicine_cabinet_filled.usda'
-    if not src.exists() or not (OUT / 'usd' / 'd200_dual_arm_medical.usda').exists():
+    if not src.exists() or not (OUT / 'usd' / f'd200_dual_arm_medical{USD_SUFFIX}.usda').exists():
         print('missing cabinet or D200 medical rig, skipping')
         return None
-    path = OUT / 'usd' / 'cabinet_robot_test_scene.usda'
+    path = OUT / 'usd' / f'cabinet_robot_test_scene{USD_SUFFIX}.usda'
     path.unlink(missing_ok=True)
     stage, world = new_stage(path, 'World', 'Stocked medicine cabinet (referenced, read only) + the medical D200 dual-arm robot (static AMR placeholder) for tests/test_cabinet_grasp_robot.py. '
                                             'The cabinet is at the origin; the test moves the robot (xform of /World/D200 and the world_fix joint) to the parking pose of each target. '
@@ -1135,7 +1136,7 @@ def build_cabinet_robot_scene():
         ops[0].Set(Gf.Vec3d(tr[0], (y0 + y1) / 2, tr[2]))
         ops[1].Set(Gf.Vec3d(sc[0], y1 - y0, sc[2]))
     rb = stage.DefinePrim('/World/D200', 'Xform')
-    rb.GetReferences().AddReference('./d200_dual_arm_medical.usda')
+    rb.GetReferences().AddReference(f'./d200_dual_arm_medical{USD_SUFFIX}.usda')
     stage.GetRootLayer().Save()
     return str(path)
 

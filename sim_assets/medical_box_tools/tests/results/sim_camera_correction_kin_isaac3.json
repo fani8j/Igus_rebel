@@ -1,0 +1,110 @@
+{
+ "bias": {
+  "lateral": 0.0,
+  "depth": 0.0,
+  "height": 0.0,
+  "yaw": 0.0
+ },
+ "rows": [
+  {
+   "label": "calL5",
+   "inject": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "cal": [
+    5,
+    0
+   ],
+   "pad_mm": 0.0,
+   "est_src": "noise",
+   "truth_mm": {
+    "lat": 0.0,
+    "lat_wrapped": 0.0,
+    "depth": 0.0,
+    "height": 0.0,
+    "yaw_deg": 0.0
+   },
+   "est_mm": {
+    "lat": 8.737341726227122e-05,
+    "depth": 0.10232417976612616,
+    "height": -0.041889278537075886,
+    "yaw_deg": -0.04819833365152887
+   },
+   "alias_pitches": 0,
+   "est_compute_s": 4.506111145019531e-05,
+   "correction_compute_s": 0.00849294662475586,
+   "status": "PASS",
+   "first_violation": null,
+   "violated": [],
+   "min_clearance_mm": {
+    "X.arm_arm": 22.2,
+    "X.tool_tool": 23.2,
+    "R.tool_carton": 3.5,
+    "L.tool_neighbours": 6.1,
+    "R.tool_neighbours": 51.4,
+    "L.tool_cabinet": 26.4,
+    "R.tool_cabinet": 42.9
+   },
+   "residual_grasp_lat_mm": 4.926480665681594,
+   "residual_grasp_depth_mm": 0.10235513947124547,
+   "cycle_s": 17.791407943719747,
+   "left_home_s": 19.68899194134361,
+   "capture_stop_s": 0.6,
+   "n_ik": 143,
+   "plan_file": "topdown_T2_v7_single130_parallel_tol_cam_calL5.json"
+  },
+  {
+   "label": "calL6",
+   "inject": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "cal": [
+    6,
+    0
+   ],
+   "pad_mm": 0.0,
+   "est_src": "noise",
+   "truth_mm": {
+    "lat": 0.0,
+    "lat_wrapped": 0.0,
+    "depth": 0.0,
+    "height": 0.0,
+    "yaw_deg": 0.0
+   },
+   "est_mm": {
+    "lat": -0.03229364858302729,
+    "depth": -0.33965166878866243,
+    "height": 0.00919016499234833,
+    "yaw_deg": 0.07253170168305172
+   },
+   "alias_pitches": 0,
+   "est_compute_s": 6.175041198730469e-05,
+   "correction_compute_s": 0.00835871696472168,
+   "status": "PASS",
+   "first_violation": null,
+   "violated": [],
+   "min_clearance_mm": {
+    "X.arm_arm": 22.6,
+    "X.tool_tool": 22.9,
+    "R.tool_carton": 3.5,
+    "L.tool_neighbours": 6.1,
+    "R.tool_neighbours": 51.8,
+    "L.tool_cabinet": 26.4,
+    "R.tool_cabinet": 43.3
+   },
+   "residual_grasp_lat_mm": 6.078474059895731,
+   "residual_grasp_depth_mm": -0.3395815574162783,
+   "cycle_s": 17.73946407914031,
+   "left_home_s": 19.65066588864345,
+   "capture_stop_s": 0.6,
+   "n_ik": 142,
+   "plan_file": "topdown_T2_v7_single130_parallel_tol_cam_calL6.json"
+  }
+ ]
+}

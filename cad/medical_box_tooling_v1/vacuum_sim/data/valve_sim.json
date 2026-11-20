@@ -1,0 +1,1514 @@
+{
+ "valves": {
+  "none (v7)": null,
+  "ZP2V-W4-05 (0.5 mm)": {
+   "open": 1.76,
+   "closed": 0.19,
+   "q2": 5.0
+  },
+  "ZP2V-W4-07 (0.7 mm)": {
+   "open": 1.95,
+   "closed": 0.38,
+   "q2": 8.0
+  },
+  "fixed orifice 0.8 mm (S 0.40)": {
+   "fixed": 0.4021238596594936
+  },
+  "fixed orifice 1.0 mm (S 0.63)": {
+   "fixed": 0.6283185307179586
+  }
+ },
+ "qc_line_lpm": 25.7,
+ "results": {
+  "none (v7)": {
+   "3 sealed (1 L/min each)": {
+    "states": [
+     "-",
+     "-",
+     "-"
+    ],
+    "pad_vac_kpa": [
+     78.6,
+     78.6,
+     78.6
+    ],
+    "branch_lpm": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "collector_vac_kpa": 78.6,
+    "switch_vac_kpa": 80.0,
+    "total_lpm": 3.0,
+    "needed_kpa": {
+     "loose": 16.7,
+     "packed": 21.3,
+     "tight": 30.5,
+     "jammed": 44.3
+    },
+    "holds": {
+     "loose": true,
+     "packed": true,
+     "tight": true,
+     "jammed": true
+    }
+   },
+   "3 rough carton (4 L/min each)": {
+    "states": [
+     "-",
+     "-",
+     "-"
+    ],
+    "pad_vac_kpa": [
+     46.6,
+     46.6,
+     46.6
+    ],
+    "branch_lpm": [
+     3.99,
+     3.99,
+     3.99
+    ],
+    "collector_vac_kpa": 46.6,
+    "switch_vac_kpa": 52.5,
+    "total_lpm": 11.98,
+    "needed_kpa": {
+     "loose": 16.7,
+     "packed": 21.3,
+     "tight": 30.5,
+     "jammed": 44.3
+    },
+    "holds": {
+     "loose": true,
+     "packed": true,
+     "tight": true,
+     "jammed": true
+    }
+   },
+   "bottom pad lost, 2 sealed": {
+    "states": [
+     "-",
+     "-",
+     "-"
+    ],
+    "pad_vac_kpa": [
+     18.3,
+     18.3,
+     18.3
+    ],
+    "branch_lpm": [
+     20.31,
+     0.79,
+     0.79
+    ],
+    "collector_vac_kpa": 18.3,
+    "switch_vac_kpa": 29.7,
+    "total_lpm": 21.89,
+    "needed_kpa": {
+     "loose": 38.5,
+     "packed": 52.3,
+     "tight": 79.9,
+     "jammed": 121.3
+    },
+    "holds": {
+     "loose": false,
+     "packed": false,
+     "tight": false,
+     "jammed": false
+    }
+   },
+   "top pad lost, 2 sealed": {
+    "states": [
+     "-",
+     "-",
+     "-"
+    ],
+    "pad_vac_kpa": [
+     18.3,
+     18.3,
+     18.3
+    ],
+    "branch_lpm": [
+     0.79,
+     0.79,
+     20.31
+    ],
+    "collector_vac_kpa": 18.3,
+    "switch_vac_kpa": 29.7,
+    "total_lpm": 21.89,
+    "needed_kpa": {
+     "loose": 23.3,
+     "packed": 23.3,
+     "tight": 33.4,
+     "jammed": 74.8
+    },
+    "holds": {
+     "loose": false,
+     "packed": false,
+     "tight": false,
+     "jammed": false
+    }
+   },
+   "middle pad lost, 2 sealed": {
+    "states": [
+     "-",
+     "-",
+     "-"
+    ],
+    "pad_vac_kpa": [
+     18.3,
+     18.3,
+     18.3
+    ],
+    "branch_lpm": [
+     0.79,
+     20.31,
+     0.79
+    ],
+    "collector_vac_kpa": 18.3,
+    "switch_vac_kpa": 29.7,
+    "total_lpm": 21.89,
+    "needed_kpa": {
+     "loose": 19.3,
+     "packed": 26.2,
+     "tight": 40.0,
+     "jammed": 60.6
+    },
+    "holds": {
+     "loose": false,
+     "packed": false,
+     "tight": false,
+     "jammed": false
+    }
+   },
+   "bottom pad lost, 2 rough (4 L/min)": {
+    "states": [
+     "-",
+     "-",
+     "-"
+    ],
+    "pad_vac_kpa": [
+     13.2,
+     13.2,
+     13.2
+    ],
+    "branch_lpm": [
+     18.03,
+     2.81,
+     2.81
+    ],
+    "collector_vac_kpa": 13.2,
+    "switch_vac_kpa": 25.5,
+    "total_lpm": 23.64,
+    "needed_kpa": {
+     "loose": 38.5,
+     "packed": 52.3,
+     "tight": 79.9,
+     "jammed": 121.3
+    },
+    "holds": {
+     "loose": false,
+     "packed": false,
+     "tight": false,
+     "jammed": false
+    }
+   },
+   "bottom pad 1 mm2 leak, 2 sealed": {
+    "states": [
+     "-",
+     "-",
+     "-"
+    ],
+    "pad_vac_kpa": [
+     48.0,
+     48.0,
+     48.0
+    ],
+    "branch_lpm": [
+     9.52,
+     1.0,
+     1.0
+    ],
+    "collector_vac_kpa": 48.0,
+    "switch_vac_kpa": 53.7,
+    "total_lpm": 11.52,
+    "needed_kpa": {
+     "loose": 38.5,
+     "packed": 52.3,
+     "tight": 79.9,
+     "jammed": 121.3
+    },
+    "holds": {
+     "loose": true,
+     "packed": false,
+     "tight": false,
+     "jammed": false
+    }
+   },
+   "bottom pad 0.5 mm2 leak, 2 sealed": {
+    "states": [
+     "-",
+     "-",
+     "-"
+    ],
+    "pad_vac_kpa": [
+     63.2,
+     63.2,
+     63.2
+    ],
+    "branch_lpm": [
+     4.76,
+     1.0,
+     1.0
+    ],
+    "collector_vac_kpa": 63.2,
+    "switch_vac_kpa": 66.4,
+    "total_lpm": 6.76,
+    "needed_kpa": {
+     "loose": 38.5,
+     "packed": 52.3,
+     "tight": 79.9,
+     "jammed": 121.3
+    },
+    "holds": {
+     "loose": true,
+     "packed": true,
+     "tight": false,
+     "jammed": false
+    }
+   },
+   "2 pads lost, middle sealed": {
+    "states": [
+     "-",
+     "-",
+     "-"
+    ],
+    "pad_vac_kpa": [
+     5.5,
+     5.5,
+     5.5
+    ],
+    "branch_lpm": [
+     12.91,
+     0.5,
+     12.91
+    ],
+    "collector_vac_kpa": 5.5,
+    "switch_vac_kpa": 19.2,
+    "total_lpm": 26.32
+   },
+   "nothing attached (3 pads in free air)": {
+    "states": [
+     "-",
+     "-",
+     "-"
+    ],
+    "pad_vac_kpa": [
+     2.0,
+     2.0,
+     2.0
+    ],
+    "branch_lpm": [
+     9.17,
+     9.17,
+     9.17
+    ],
+    "collector_vac_kpa": 2.0,
+    "switch_vac_kpa": 16.2,
+    "total_lpm": 27.51
+   }
+  },
+  "ZP2V-W4-05 (0.5 mm)": {
+   "3 sealed (1 L/min each)": {
+    "states": [
+     "open",
+     "open",
+     "open"
+    ],
+    "pad_vac_kpa": [
+     78.3,
+     78.3,
+     78.3
+    ],
+    "branch_lpm": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "collector_vac_kpa": 78.6,
+    "switch_vac_kpa": 80.0,
+    "total_lpm": 3.0,
+    "needed_kpa": {
+     "loose": 16.7,
+     "packed": 21.3,
+     "tight": 30.5,
+     "jammed": 44.3
+    },
+    "holds": {
+     "loose": true,
+     "packed": true,
+     "tight": true,
+     "jammed": true
+    }
+   },
+   "3 rough carton (4 L/min each)": {
+    "states": [
+     "open",
+     "open",
+     "open"
+    ],
+    "pad_vac_kpa": [
+     44.9,
+     44.9,
+     44.9
+    ],
+    "branch_lpm": [
+     3.98,
+     3.98,
+     3.98
+    ],
+    "collector_vac_kpa": 46.6,
+    "switch_vac_kpa": 52.6,
+    "total_lpm": 11.95,
+    "needed_kpa": {
+     "loose": 16.7,
+     "packed": 21.3,
+     "tight": 30.5,
+     "jammed": 44.3
+    },
+    "holds": {
+     "loose": true,
+     "packed": true,
+     "tight": true,
+     "jammed": true
+    }
+   },
+   "bottom pad lost, 2 sealed": {
+    "states": [
+     "CLOSED",
+     "open",
+     "open"
+    ],
+    "pad_vac_kpa": [
+     -1.1,
+     73.2,
+     73.2
+    ],
+    "branch_lpm": [
+     2.26,
+     1.0,
+     1.0
+    ],
+    "collector_vac_kpa": 73.4,
+    "switch_vac_kpa": 75.0,
+    "total_lpm": 4.26,
+    "needed_kpa": {
+     "loose": 38.5,
+     "packed": 52.3,
+     "tight": 79.9,
+     "jammed": 121.3
+    },
+    "holds": {
+     "loose": true,
+     "packed": true,
+     "tight": false,
+     "jammed": false
+    }
+   },
+   "top pad lost, 2 sealed": {
+    "states": [
+     "open",
+     "open",
+     "CLOSED"
+    ],
+    "pad_vac_kpa": [
+     73.2,
+     73.2,
+     -1.1
+    ],
+    "branch_lpm": [
+     1.0,
+     1.0,
+     2.26
+    ],
+    "collector_vac_kpa": 73.4,
+    "switch_vac_kpa": 75.0,
+    "total_lpm": 4.26,
+    "needed_kpa": {
+     "loose": 23.3,
+     "packed": 23.3,
+     "tight": 33.4,
+     "jammed": 74.8
+    },
+    "holds": {
+     "loose": true,
+     "packed": true,
+     "tight": true,
+     "jammed": false
+    }
+   },
+   "middle pad lost, 2 sealed": {
+    "states": [
+     "open",
+     "CLOSED",
+     "open"
+    ],
+    "pad_vac_kpa": [
+     73.2,
+     -1.1,
+     73.2
+    ],
+    "branch_lpm": [
+     1.0,
+     2.26,
+     1.0
+    ],
+    "collector_vac_kpa": 73.4,
+    "switch_vac_kpa": 75.0,
+    "total_lpm": 4.26,
+    "needed_kpa": {
+     "loose": 19.3,
+     "packed": 26.2,
+     "tight": 40.0,
+     "jammed": 60.6
+    },
+    "holds": {
+     "loose": true,
+     "packed": true,
+     "tight": true,
+     "jammed": true
+    }
+   },
+   "bottom pad lost, 2 rough (4 L/min)": {
+    "states": [
+     "CLOSED",
+     "open",
+     "open"
+    ],
+    "pad_vac_kpa": [
+     -1.1,
+     49.9,
+     49.9
+    ],
+    "branch_lpm": [
+     2.26,
+     4.0,
+     4.0
+    ],
+    "collector_vac_kpa": 51.8,
+    "switch_vac_kpa": 56.9,
+    "total_lpm": 10.26,
+    "needed_kpa": {
+     "loose": 38.5,
+     "packed": 52.3,
+     "tight": 79.9,
+     "jammed": 121.3
+    },
+    "holds": {
+     "loose": true,
+     "packed": false,
+     "tight": false,
+     "jammed": false
+    }
+   },
+   "bottom pad 1 mm2 leak, 2 sealed": {
+    "states": [
+     "CLOSED",
+     "open",
+     "open"
+    ],
+    "pad_vac_kpa": [
+     0.1,
+     73.3,
+     73.3
+    ],
+    "branch_lpm": [
+     2.23,
+     1.0,
+     1.0
+    ],
+    "collector_vac_kpa": 73.5,
+    "switch_vac_kpa": 75.1,
+    "total_lpm": 4.23,
+    "needed_kpa": {
+     "loose": 38.5,
+     "packed": 52.3,
+     "tight": 79.9,
+     "jammed": 121.3
+    },
+    "holds": {
+     "loose": true,
+     "packed": true,
+     "tight": false,
+     "jammed": false
+    }
+   },
+   "bottom pad 0.5 mm2 leak, 2 sealed": {
+    "states": [
+     "open",
+     "open",
+     "open"
+    ],
+    "pad_vac_kpa": [
+     59.6,
+     63.1,
+     63.1
+    ],
+    "branch_lpm": [
+     4.76,
+     1.0,
+     1.0
+    ],
+    "collector_vac_kpa": 63.2,
+    "switch_vac_kpa": 66.4,
+    "total_lpm": 6.76,
+    "needed_kpa": {
+     "loose": 38.5,
+     "packed": 52.3,
+     "tight": 79.9,
+     "jammed": 121.3
+    },
+    "holds": {
+     "loose": true,
+     "packed": true,
+     "tight": false,
+     "jammed": false
+    }
+   },
+   "2 pads lost, middle sealed": {
+    "states": [
+     "CLOSED",
+     "open",
+     "CLOSED"
+    ],
+    "pad_vac_kpa": [
+     -1.1,
+     68.0,
+     -1.1
+    ],
+    "branch_lpm": [
+     2.26,
+     1.0,
+     2.26
+    ],
+    "collector_vac_kpa": 68.2,
+    "switch_vac_kpa": 70.0,
+    "total_lpm": 5.51
+   },
+   "nothing attached (3 pads in free air)": {
+    "states": [
+     "CLOSED",
+     "CLOSED",
+     "CLOSED"
+    ],
+    "pad_vac_kpa": [
+     -1.1,
+     -1.1,
+     -1.1
+    ],
+    "branch_lpm": [
+     2.26,
+     2.26,
+     2.26
+    ],
+    "collector_vac_kpa": 63.2,
+    "switch_vac_kpa": 66.4,
+    "total_lpm": 6.77
+   }
+  },
+  "ZP2V-W4-07 (0.7 mm)": {
+   "3 sealed (1 L/min each)": {
+    "states": [
+     "open",
+     "open",
+     "open"
+    ],
+    "pad_vac_kpa": [
+     78.4,
+     78.4,
+     78.4
+    ],
+    "branch_lpm": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "collector_vac_kpa": 78.6,
+    "switch_vac_kpa": 80.0,
+    "total_lpm": 3.0,
+    "needed_kpa": {
+     "loose": 16.7,
+     "packed": 21.3,
+     "tight": 30.5,
+     "jammed": 44.3
+    },
+    "holds": {
+     "loose": true,
+     "packed": true,
+     "tight": true,
+     "jammed": true
+    }
+   },
+   "3 rough carton (4 L/min each)": {
+    "states": [
+     "open",
+     "open",
+     "open"
+    ],
+    "pad_vac_kpa": [
+     45.2,
+     45.2,
+     45.2
+    ],
+    "branch_lpm": [
+     3.99,
+     3.99,
+     3.99
+    ],
+    "collector_vac_kpa": 46.6,
+    "switch_vac_kpa": 52.6,
+    "total_lpm": 11.96,
+    "needed_kpa": {
+     "loose": 16.7,
+     "packed": 21.3,
+     "tight": 30.5,
+     "jammed": 44.3
+    },
+    "holds": {
+     "loose": true,
+     "packed": true,
+     "tight": true,
+     "jammed": true
+    }
+   },
+   "bottom pad lost, 2 sealed": {
+    "states": [
+     "CLOSED",
+     "open",
+     "open"
+    ],
+    "pad_vac_kpa": [
+     -0.5,
+     65.2,
+     65.2
+    ],
+    "branch_lpm": [
+     4.49,
+     1.0,
+     1.0
+    ],
+    "collector_vac_kpa": 65.3,
+    "switch_vac_kpa": 67.2,
+    "total_lpm": 6.49,
+    "needed_kpa": {
+     "loose": 38.5,
+     "packed": 52.3,
+     "tight": 79.9,
+     "jammed": 121.3
+    },
+    "holds": {
+     "loose": true,
+     "packed": true,
+     "tight": false,
+     "jammed": false
+    }
+   },
+   "top pad lost, 2 sealed": {
+    "states": [
+     "open",
+     "open",
+     "CLOSED"
+    ],
+    "pad_vac_kpa": [
+     65.2,
+     65.2,
+     -0.5
+    ],
+    "branch_lpm": [
+     1.0,
+     1.0,
+     4.49
+    ],
+    "collector_vac_kpa": 65.3,
+    "switch_vac_kpa": 67.2,
+    "total_lpm": 6.49,
+    "needed_kpa": {
+     "loose": 23.3,
+     "packed": 23.3,
+     "tight": 33.4,
+     "jammed": 74.8
+    },
+    "holds": {
+     "loose": true,
+     "packed": true,
+     "tight": true,
+     "jammed": false
+    }
+   },
+   "middle pad lost, 2 sealed": {
+    "states": [
+     "open",
+     "CLOSED",
+     "open"
+    ],
+    "pad_vac_kpa": [
+     65.2,
+     -0.5,
+     65.2
+    ],
+    "branch_lpm": [
+     1.0,
+     4.49,
+     1.0
+    ],
+    "collector_vac_kpa": 65.3,
+    "switch_vac_kpa": 67.2,
+    "total_lpm": 6.49,
+    "needed_kpa": {
+     "loose": 19.3,
+     "packed": 26.2,
+     "tight": 40.0,
+     "jammed": 60.6
+    },
+    "holds": {
+     "loose": true,
+     "packed": true,
+     "tight": true,
+     "jammed": true
+    }
+   },
+   "bottom pad lost, 2 rough (4 L/min)": {
+    "states": [
+     "CLOSED",
+     "open",
+     "open"
+    ],
+    "pad_vac_kpa": [
+     -0.6,
+     43.8,
+     43.8
+    ],
+    "branch_lpm": [
+     4.47,
+     3.98,
+     3.98
+    ],
+    "collector_vac_kpa": 45.2,
+    "switch_vac_kpa": 51.4,
+    "total_lpm": 12.42,
+    "needed_kpa": {
+     "loose": 38.5,
+     "packed": 52.3,
+     "tight": 79.9,
+     "jammed": 121.3
+    },
+    "holds": {
+     "loose": true,
+     "packed": false,
+     "tight": false,
+     "jammed": false
+    }
+   },
+   "bottom pad 1 mm2 leak, 2 sealed": {
+    "states": [
+     "CLOSED",
+     "open",
+     "open"
+    ],
+    "pad_vac_kpa": [
+     4.1,
+     65.8,
+     65.8
+    ],
+    "branch_lpm": [
+     4.28,
+     1.0,
+     1.0
+    ],
+    "collector_vac_kpa": 65.9,
+    "switch_vac_kpa": 67.8,
+    "total_lpm": 6.28,
+    "needed_kpa": {
+     "loose": 38.5,
+     "packed": 52.3,
+     "tight": 79.9,
+     "jammed": 121.3
+    },
+    "holds": {
+     "loose": true,
+     "packed": true,
+     "tight": false,
+     "jammed": false
+    }
+   },
+   "bottom pad 0.5 mm2 leak, 2 sealed": {
+    "states": [
+     "open",
+     "open",
+     "open"
+    ],
+    "pad_vac_kpa": [
+     60.3,
+     63.1,
+     63.1
+    ],
+    "branch_lpm": [
+     4.76,
+     1.0,
+     1.0
+    ],
+    "collector_vac_kpa": 63.2,
+    "switch_vac_kpa": 66.4,
+    "total_lpm": 6.76,
+    "needed_kpa": {
+     "loose": 38.5,
+     "packed": 52.3,
+     "tight": 79.9,
+     "jammed": 121.3
+    },
+    "holds": {
+     "loose": true,
+     "packed": true,
+     "tight": false,
+     "jammed": false
+    }
+   },
+   "2 pads lost, middle sealed": {
+    "states": [
+     "CLOSED",
+     "open",
+     "CLOSED"
+    ],
+    "pad_vac_kpa": [
+     -0.5,
+     52.6,
+     -0.5
+    ],
+    "branch_lpm": [
+     4.49,
+     1.0,
+     4.49
+    ],
+    "collector_vac_kpa": 52.7,
+    "switch_vac_kpa": 57.6,
+    "total_lpm": 9.97
+   },
+   "nothing attached (3 pads in free air)": {
+    "states": [
+     "CLOSED",
+     "CLOSED",
+     "CLOSED"
+    ],
+    "pad_vac_kpa": [
+     -0.6,
+     -0.6,
+     -0.6
+    ],
+    "branch_lpm": [
+     4.44,
+     4.44,
+     4.44
+    ],
+    "collector_vac_kpa": 42.5,
+    "switch_vac_kpa": 49.3,
+    "total_lpm": 13.33
+   }
+  },
+  "fixed orifice 0.8 mm (S 0.40)": {
+   "3 sealed (1 L/min each)": {
+    "states": [
+     "fixed",
+     "fixed",
+     "fixed"
+    ],
+    "pad_vac_kpa": [
+     73.4,
+     73.4,
+     73.4
+    ],
+    "branch_lpm": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "collector_vac_kpa": 78.6,
+    "switch_vac_kpa": 80.0,
+    "total_lpm": 3.0,
+    "needed_kpa": {
+     "loose": 16.7,
+     "packed": 21.3,
+     "tight": 30.5,
+     "jammed": 44.3
+    },
+    "holds": {
+     "loose": true,
+     "packed": true,
+     "tight": true,
+     "jammed": true
+    }
+   },
+   "3 rough carton (4 L/min each)": {
+    "states": [
+     "fixed",
+     "fixed",
+     "fixed"
+    ],
+    "pad_vac_kpa": [
+     23.9,
+     23.9,
+     23.9
+    ],
+    "branch_lpm": [
+     3.46,
+     3.46,
+     3.46
+    ],
+    "collector_vac_kpa": 51.5,
+    "switch_vac_kpa": 56.6,
+    "total_lpm": 10.37,
+    "needed_kpa": {
+     "loose": 16.7,
+     "packed": 21.3,
+     "tight": 30.5,
+     "jammed": 44.3
+    },
+    "holds": {
+     "loose": true,
+     "packed": true,
+     "tight": false,
+     "jammed": false
+    }
+   },
+   "bottom pad lost, 2 sealed": {
+    "states": [
+     "fixed",
+     "fixed",
+     "fixed"
+    ],
+    "pad_vac_kpa": [
+     -0.5,
+     60.2,
+     60.2
+    ],
+    "branch_lpm": [
+     4.74,
+     1.0,
+     1.0
+    ],
+    "collector_vac_kpa": 63.3,
+    "switch_vac_kpa": 66.4,
+    "total_lpm": 6.74,
+    "needed_kpa": {
+     "loose": 38.5,
+     "packed": 52.3,
+     "tight": 79.9,
+     "jammed": 121.3
+    },
+    "holds": {
+     "loose": true,
+     "packed": true,
+     "tight": false,
+     "jammed": false
+    }
+   },
+   "top pad lost, 2 sealed": {
+    "states": [
+     "fixed",
+     "fixed",
+     "fixed"
+    ],
+    "pad_vac_kpa": [
+     60.2,
+     60.2,
+     -0.5
+    ],
+    "branch_lpm": [
+     1.0,
+     1.0,
+     4.74
+    ],
+    "collector_vac_kpa": 63.3,
+    "switch_vac_kpa": 66.4,
+    "total_lpm": 6.74,
+    "needed_kpa": {
+     "loose": 23.3,
+     "packed": 23.3,
+     "tight": 33.4,
+     "jammed": 74.8
+    },
+    "holds": {
+     "loose": true,
+     "packed": true,
+     "tight": true,
+     "jammed": false
+    }
+   },
+   "middle pad lost, 2 sealed": {
+    "states": [
+     "fixed",
+     "fixed",
+     "fixed"
+    ],
+    "pad_vac_kpa": [
+     60.2,
+     -0.5,
+     60.2
+    ],
+    "branch_lpm": [
+     1.0,
+     4.74,
+     1.0
+    ],
+    "collector_vac_kpa": 63.3,
+    "switch_vac_kpa": 66.4,
+    "total_lpm": 6.74,
+    "needed_kpa": {
+     "loose": 19.3,
+     "packed": 26.2,
+     "tight": 40.0,
+     "jammed": 60.6
+    },
+    "holds": {
+     "loose": true,
+     "packed": true,
+     "tight": true,
+     "jammed": false
+    }
+   },
+   "bottom pad lost, 2 rough (4 L/min)": {
+    "states": [
+     "fixed",
+     "fixed",
+     "fixed"
+    ],
+    "pad_vac_kpa": [
+     -0.5,
+     22.9,
+     22.9
+    ],
+    "branch_lpm": [
+     4.74,
+     3.41,
+     3.41
+    ],
+    "collector_vac_kpa": 47.8,
+    "switch_vac_kpa": 53.6,
+    "total_lpm": 11.56,
+    "needed_kpa": {
+     "loose": 38.5,
+     "packed": 52.3,
+     "tight": 79.9,
+     "jammed": 121.3
+    },
+    "holds": {
+     "loose": false,
+     "packed": false,
+     "tight": false,
+     "jammed": false
+    }
+   },
+   "bottom pad 1 mm2 leak, 2 sealed": {
+    "states": [
+     "fixed",
+     "fixed",
+     "fixed"
+    ],
+    "pad_vac_kpa": [
+     4.7,
+     62.0,
+     62.0
+    ],
+    "branch_lpm": [
+     4.5,
+     1.0,
+     1.0
+    ],
+    "collector_vac_kpa": 65.3,
+    "switch_vac_kpa": 67.1,
+    "total_lpm": 6.5,
+    "needed_kpa": {
+     "loose": 38.5,
+     "packed": 52.3,
+     "tight": 79.9,
+     "jammed": 121.3
+    },
+    "holds": {
+     "loose": true,
+     "packed": true,
+     "tight": false,
+     "jammed": false
+    }
+   },
+   "bottom pad 0.5 mm2 leak, 2 sealed": {
+    "states": [
+     "fixed",
+     "fixed",
+     "fixed"
+    ],
+    "pad_vac_kpa": [
+     19.1,
+     63.9,
+     63.9
+    ],
+    "branch_lpm": [
+     3.82,
+     1.0,
+     1.0
+    ],
+    "collector_vac_kpa": 67.3,
+    "switch_vac_kpa": 69.1,
+    "total_lpm": 5.82,
+    "needed_kpa": {
+     "loose": 38.5,
+     "packed": 52.3,
+     "tight": 79.9,
+     "jammed": 121.3
+    },
+    "holds": {
+     "loose": true,
+     "packed": true,
+     "tight": false,
+     "jammed": false
+    }
+   },
+   "2 pads lost, middle sealed": {
+    "states": [
+     "fixed",
+     "fixed",
+     "fixed"
+    ],
+    "pad_vac_kpa": [
+     -0.5,
+     48.8,
+     -0.5
+    ],
+    "branch_lpm": [
+     4.74,
+     1.0,
+     4.74
+    ],
+    "collector_vac_kpa": 51.1,
+    "switch_vac_kpa": 56.3,
+    "total_lpm": 10.49
+   },
+   "nothing attached (3 pads in free air)": {
+    "states": [
+     "fixed",
+     "fixed",
+     "fixed"
+    ],
+    "pad_vac_kpa": [
+     -0.5,
+     -0.5,
+     -0.5
+    ],
+    "branch_lpm": [
+     4.67,
+     4.67,
+     4.67
+    ],
+    "collector_vac_kpa": 40.7,
+    "switch_vac_kpa": 47.8,
+    "total_lpm": 14.0
+   }
+  },
+  "fixed orifice 1.0 mm (S 0.63)": {
+   "3 sealed (1 L/min each)": {
+    "states": [
+     "fixed",
+     "fixed",
+     "fixed"
+    ],
+    "pad_vac_kpa": [
+     76.4,
+     76.4,
+     76.4
+    ],
+    "branch_lpm": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "collector_vac_kpa": 78.6,
+    "switch_vac_kpa": 80.0,
+    "total_lpm": 3.0,
+    "needed_kpa": {
+     "loose": 16.7,
+     "packed": 21.3,
+     "tight": 30.5,
+     "jammed": 44.3
+    },
+    "holds": {
+     "loose": true,
+     "packed": true,
+     "tight": true,
+     "jammed": true
+    }
+   },
+   "3 rough carton (4 L/min each)": {
+    "states": [
+     "fixed",
+     "fixed",
+     "fixed"
+    ],
+    "pad_vac_kpa": [
+     35.0,
+     35.0,
+     35.0
+    ],
+    "branch_lpm": [
+     3.84,
+     3.84,
+     3.84
+    ],
+    "collector_vac_kpa": 48.0,
+    "switch_vac_kpa": 53.7,
+    "total_lpm": 11.51,
+    "needed_kpa": {
+     "loose": 16.7,
+     "packed": 21.3,
+     "tight": 30.5,
+     "jammed": 44.3
+    },
+    "holds": {
+     "loose": true,
+     "packed": true,
+     "tight": true,
+     "jammed": false
+    }
+   },
+   "bottom pad lost, 2 sealed": {
+    "states": [
+     "fixed",
+     "fixed",
+     "fixed"
+    ],
+    "pad_vac_kpa": [
+     0.8,
+     53.7,
+     53.7
+    ],
+    "branch_lpm": [
+     7.32,
+     1.0,
+     1.0
+    ],
+    "collector_vac_kpa": 54.7,
+    "switch_vac_kpa": 59.2,
+    "total_lpm": 9.32,
+    "needed_kpa": {
+     "loose": 38.5,
+     "packed": 52.3,
+     "tight": 79.9,
+     "jammed": 121.3
+    },
+    "holds": {
+     "loose": true,
+     "packed": true,
+     "tight": false,
+     "jammed": false
+    }
+   },
+   "top pad lost, 2 sealed": {
+    "states": [
+     "fixed",
+     "fixed",
+     "fixed"
+    ],
+    "pad_vac_kpa": [
+     53.7,
+     53.7,
+     0.8
+    ],
+    "branch_lpm": [
+     1.0,
+     1.0,
+     7.32
+    ],
+    "collector_vac_kpa": 54.7,
+    "switch_vac_kpa": 59.2,
+    "total_lpm": 9.32,
+    "needed_kpa": {
+     "loose": 23.3,
+     "packed": 23.3,
+     "tight": 33.4,
+     "jammed": 74.8
+    },
+    "holds": {
+     "loose": true,
+     "packed": true,
+     "tight": true,
+     "jammed": false
+    }
+   },
+   "middle pad lost, 2 sealed": {
+    "states": [
+     "fixed",
+     "fixed",
+     "fixed"
+    ],
+    "pad_vac_kpa": [
+     53.7,
+     0.8,
+     53.7
+    ],
+    "branch_lpm": [
+     1.0,
+     7.32,
+     1.0
+    ],
+    "collector_vac_kpa": 54.7,
+    "switch_vac_kpa": 59.2,
+    "total_lpm": 9.32,
+    "needed_kpa": {
+     "loose": 19.3,
+     "packed": 26.2,
+     "tight": 40.0,
+     "jammed": 60.6
+    },
+    "holds": {
+     "loose": true,
+     "packed": true,
+     "tight": true,
+     "jammed": false
+    }
+   },
+   "bottom pad lost, 2 rough (4 L/min)": {
+    "states": [
+     "fixed",
+     "fixed",
+     "fixed"
+    ],
+    "pad_vac_kpa": [
+     0.7,
+     29.1,
+     29.1
+    ],
+    "branch_lpm": [
+     7.15,
+     3.67,
+     3.67
+    ],
+    "collector_vac_kpa": 39.3,
+    "switch_vac_kpa": 46.7,
+    "total_lpm": 14.48,
+    "needed_kpa": {
+     "loose": 38.5,
+     "packed": 52.3,
+     "tight": 79.9,
+     "jammed": 121.3
+    },
+    "holds": {
+     "loose": false,
+     "packed": false,
+     "tight": false,
+     "jammed": false
+    }
+   },
+   "bottom pad 1 mm2 leak, 2 sealed": {
+    "states": [
+     "fixed",
+     "fixed",
+     "fixed"
+    ],
+    "pad_vac_kpa": [
+     12.2,
+     56.3,
+     56.3
+    ],
+    "branch_lpm": [
+     6.48,
+     1.0,
+     1.0
+    ],
+    "collector_vac_kpa": 57.4,
+    "switch_vac_kpa": 61.5,
+    "total_lpm": 8.48,
+    "needed_kpa": {
+     "loose": 38.5,
+     "packed": 52.3,
+     "tight": 79.9,
+     "jammed": 121.3
+    },
+    "holds": {
+     "loose": true,
+     "packed": true,
+     "tight": false,
+     "jammed": false
+    }
+   },
+   "bottom pad 0.5 mm2 leak, 2 sealed": {
+    "states": [
+     "fixed",
+     "fixed",
+     "fixed"
+    ],
+    "pad_vac_kpa": [
+     36.8,
+     62.5,
+     62.5
+    ],
+    "branch_lpm": [
+     4.61,
+     1.0,
+     1.0
+    ],
+    "collector_vac_kpa": 63.7,
+    "switch_vac_kpa": 66.8,
+    "total_lpm": 6.61,
+    "needed_kpa": {
+     "loose": 38.5,
+     "packed": 52.3,
+     "tight": 79.9,
+     "jammed": 121.3
+    },
+    "holds": {
+     "loose": true,
+     "packed": true,
+     "tight": false,
+     "jammed": false
+    }
+   },
+   "2 pads lost, middle sealed": {
+    "states": [
+     "fixed",
+     "fixed",
+     "fixed"
+    ],
+    "pad_vac_kpa": [
+     0.6,
+     36.8,
+     0.6
+    ],
+    "branch_lpm": [
+     7.08,
+     0.97,
+     7.08
+    ],
+    "collector_vac_kpa": 37.5,
+    "switch_vac_kpa": 45.3,
+    "total_lpm": 15.14
+   },
+   "nothing attached (3 pads in free air)": {
+    "states": [
+     "fixed",
+     "fixed",
+     "fixed"
+    ],
+    "pad_vac_kpa": [
+     0.3,
+     0.3,
+     0.3
+    ],
+    "branch_lpm": [
+     6.42,
+     6.42,
+     6.42
+    ],
+    "collector_vac_kpa": 25.8,
+    "switch_vac_kpa": 35.8,
+    "total_lpm": 19.27
+   }
+  }
+ }
+}

@@ -1,0 +1,17 @@
+[
+ {
+  "part": "tool_body",
+  "volume_cm3": 55.71645182366673,
+  "mass_g": 60.17376796956007,
+  "bbox_mm": [
+   -28.008703003977164,
+   98.27119007315643,
+   -52.70000010000013,
+   28.000000100000005,
+   52.691296996022864,
+   159.85418088981467
+  ],
+  "watertight": true,
+  "orient": "v7: see data/verify.json printability (best build direction from the voxel support model); the hub is flat on the flange, the pad bar is tilted 40 deg to it"
+ }
+]

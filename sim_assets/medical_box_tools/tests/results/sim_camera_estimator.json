@@ -1,0 +1,10 @@
+{
+ "sigma": {
+  "lateral": 7.102644294779232e-05,
+  "depth": 0.00034251283088446177,
+  "height": 0.0001528036997361335,
+  "yaw": 0.00094456245789069
+ },
+ "n": 29,
+ "note": "rms of (estimate - truth) over the rendered capture set; lateral/depth/height in m, yaw in rad; depth noise model sigma_z = 0.2 mm + 0.2 % z"
+}

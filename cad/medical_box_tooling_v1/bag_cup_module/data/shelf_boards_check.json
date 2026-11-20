@@ -1,0 +1,815 @@
+{
+ "info": {
+  "frame": "pad frame P; +x_P = up (as the v7 render); module x_P range -95.1 .. -15.5",
+  "module_bbox_P_mm": [
+   [
+    -95.1,
+    -18.0,
+    24.7
+   ],
+   [
+    -15.5,
+    68.0,
+    112.0
+   ]
+  ],
+  "tool_bbox_P_mm": [
+   [
+    -75.4,
+    -52.7,
+    44.1
+   ],
+   [
+    75.4,
+    53.7,
+    159.0
+   ]
+  ],
+  "z0": 154.0
+ },
+ "targets": {
+  "T1": {
+   "shelf": 1,
+   "box": "ultimaster_nagomi",
+   "which": "mid",
+   "carton_h": 250.0,
+   "carton_t": 16.0,
+   "clear_height_mm": 300.0,
+   "gap_above_carton_mm": 49.0,
+   "carton_centre_x_cab_mm": -4.0,
+   "wall_to_carton_edge_mm": [
+    460.0,
+    468.0
+   ],
+   "lower_board": [
+    85.41,
+    "bag_cup"
+   ],
+   "upper_board": [
+    190.77,
+    "v8_pad_left"
+   ],
+   "carton_and_neighbours": [
+    27.0,
+    "receiver"
+   ],
+   "trim_walls": {
+    "trim_L_s+1": [
+     450.15,
+     "receiver"
+    ],
+    "wall_L_s+1": [
+     468.15,
+     "receiver"
+    ],
+    "trim_R_s+1": [
+     408.88,
+     "tube_stub"
+    ],
+    "wall_R_s+1": [
+     426.84,
+     "tube_stub"
+    ],
+    "trim_L_s-1": [
+     400.89,
+     "tube_stub"
+    ],
+    "wall_L_s-1": [
+     418.86,
+     "tube_stub"
+    ],
+    "trim_R_s-1": [
+     458.15,
+     "receiver"
+    ],
+    "wall_R_s-1": [
+     476.14,
+     "receiver"
+    ]
+   },
+   "tool_alone": {
+    "lower_board": 50.6,
+    "upper_board": 98.6,
+    "carton_and_neighbours": 0.0,
+    "min_trim_wall": 414.32
+   },
+   "min_trim_wall": [
+    400.89,
+    "tube_stub"
+   ],
+   "min_board_overall": [
+    85.41,
+    "bag_cup"
+   ],
+   "min_all": [
+    27.0,
+    "receiver"
+   ]
+  },
+  "T2": {
+   "shelf": 2,
+   "box": "accuforce",
+   "which": "mid",
+   "carton_h": 220.0,
+   "carton_t": 16.0,
+   "clear_height_mm": 230.0,
+   "gap_above_carton_mm": 9.0,
+   "carton_centre_x_cab_mm": -4.0,
+   "wall_to_carton_edge_mm": [
+    460.0,
+    468.0
+   ],
+   "lower_board": [
+    79.28,
+    "bag_cup"
+   ],
+   "upper_board": [
+    136.29,
+    "v8_pad_left"
+   ],
+   "carton_and_neighbours": [
+    27.0,
+    "receiver"
+   ],
+   "trim_walls": {
+    "trim_L_s+1": [
+     450.15,
+     "receiver"
+    ],
+    "wall_L_s+1": [
+     468.15,
+     "receiver"
+    ],
+    "trim_R_s+1": [
+     408.88,
+     "tube_stub"
+    ],
+    "wall_R_s+1": [
+     426.84,
+     "tube_stub"
+    ],
+    "trim_L_s-1": [
+     400.89,
+     "tube_stub"
+    ],
+    "wall_L_s-1": [
+     418.86,
+     "tube_stub"
+    ],
+    "trim_R_s-1": [
+     458.15,
+     "receiver"
+    ],
+    "wall_R_s-1": [
+     476.14,
+     "receiver"
+    ]
+   },
+   "tool_alone": {
+    "lower_board": 35.6,
+    "upper_board": 43.6,
+    "carton_and_neighbours": 0.0,
+    "min_trim_wall": 414.32
+   },
+   "min_trim_wall": [
+    400.89,
+    "tube_stub"
+   ],
+   "min_board_overall": [
+    79.28,
+    "bag_cup"
+   ],
+   "min_all": [
+    27.0,
+    "receiver"
+   ]
+  },
+  "T3": {
+   "shelf": 3,
+   "box": "agent_monorail",
+   "which": "mid",
+   "carton_h": 230.0,
+   "carton_t": 15.0,
+   "clear_height_mm": 260.0,
+   "gap_above_carton_mm": 29.0,
+   "carton_centre_x_cab_mm": -240.5,
+   "wall_to_carton_edge_mm": [
+    224.0,
+    705.0
+   ],
+   "lower_board": [
+    81.07,
+    "bag_cup"
+   ],
+   "upper_board": [
+    161.01,
+    "v8_pad_left"
+   ],
+   "carton_and_neighbours": [
+    27.0,
+    "receiver"
+   ],
+   "trim_walls": {
+    "trim_L_s+1": [
+     213.82,
+     "receiver"
+    ],
+    "wall_L_s+1": [
+     231.79,
+     "receiver"
+    ],
+    "trim_R_s+1": [
+     645.06,
+     "tube_stub"
+    ],
+    "wall_R_s+1": [
+     663.04,
+     "tube_stub"
+    ],
+    "trim_L_s-1": [
+     165.67,
+     "tube_stub"
+    ],
+    "wall_L_s-1": [
+     183.46,
+     "tube_stub"
+    ],
+    "trim_R_s-1": [
+     694.6,
+     "receiver"
+    ],
+    "wall_R_s-1": [
+     712.6,
+     "receiver"
+    ]
+   },
+   "tool_alone": {
+    "lower_board": 40.6,
+    "upper_board": 68.6,
+    "carton_and_neighbours": 0.0,
+    "min_trim_wall": 177.82
+   },
+   "min_trim_wall": [
+    165.67,
+    "tube_stub"
+   ],
+   "min_board_overall": [
+    81.07,
+    "bag_cup"
+   ],
+   "min_all": [
+    27.0,
+    "receiver"
+   ]
+  },
+  "T4": {
+   "shelf": 3,
+   "box": "conqueror_nc_pro",
+   "which": "mid",
+   "carton_h": 230.0,
+   "carton_t": 12.0,
+   "clear_height_mm": 260.0,
+   "gap_above_carton_mm": 29.0,
+   "carton_centre_x_cab_mm": 240.0,
+   "wall_to_carton_edge_mm": [
+    706.0,
+    226.0
+   ],
+   "lower_board": [
+    81.07,
+    "bag_cup"
+   ],
+   "upper_board": [
+    161.01,
+    "v8_pad_left"
+   ],
+   "carton_and_neighbours": [
+    27.0,
+    "receiver"
+   ],
+   "trim_walls": {
+    "trim_L_s+1": [
+     694.1,
+     "receiver"
+    ],
+    "wall_L_s+1": [
+     712.1,
+     "receiver"
+    ],
+    "trim_R_s+1": [
+     166.17,
+     "tube_stub"
+    ],
+    "wall_R_s+1": [
+     183.96,
+     "tube_stub"
+    ],
+    "trim_L_s-1": [
+     644.56,
+     "tube_stub"
+    ],
+    "wall_L_s-1": [
+     662.54,
+     "tube_stub"
+    ],
+    "trim_R_s-1": [
+     214.32,
+     "receiver"
+    ],
+    "wall_R_s-1": [
+     232.29,
+     "receiver"
+    ]
+   },
+   "tool_alone": {
+    "lower_board": 40.6,
+    "upper_board": 68.6,
+    "carton_and_neighbours": 0.0,
+    "min_trim_wall": 178.32
+   },
+   "min_trim_wall": [
+    166.17,
+    "tube_stub"
+   ],
+   "min_board_overall": [
+    81.07,
+    "bag_cup"
+   ],
+   "min_all": [
+    27.0,
+    "receiver"
+   ]
+  },
+  "T5": {
+   "shelf": 4,
+   "box": "angiolite",
+   "which": "mid",
+   "carton_h": 240.0,
+   "carton_t": 16.0,
+   "clear_height_mm": 310.0,
+   "gap_above_carton_mm": 69.0,
+   "carton_centre_x_cab_mm": -4.0,
+   "wall_to_carton_edge_mm": [
+    460.0,
+    468.0
+   ],
+   "lower_board": [
+    83.11,
+    "bag_cup"
+   ],
+   "upper_board": [
+    205.68,
+    "v8_pad_left"
+   ],
+   "carton_and_neighbours": [
+    27.0,
+    "receiver"
+   ],
+   "trim_walls": {
+    "trim_L_s+1": [
+     450.15,
+     "receiver"
+    ],
+    "wall_L_s+1": [
+     468.15,
+     "receiver"
+    ],
+    "trim_R_s+1": [
+     408.88,
+     "tube_stub"
+    ],
+    "wall_R_s+1": [
+     426.84,
+     "tube_stub"
+    ],
+    "trim_L_s-1": [
+     400.89,
+     "tube_stub"
+    ],
+    "wall_L_s-1": [
+     418.86,
+     "tube_stub"
+    ],
+    "trim_R_s-1": [
+     458.15,
+     "receiver"
+    ],
+    "wall_R_s-1": [
+     476.14,
+     "receiver"
+    ]
+   },
+   "tool_alone": {
+    "lower_board": 45.6,
+    "upper_board": 113.6,
+    "carton_and_neighbours": 0.0,
+    "min_trim_wall": 414.32
+   },
+   "min_trim_wall": [
+    400.89,
+    "tube_stub"
+   ],
+   "min_board_overall": [
+    83.11,
+    "bag_cup"
+   ],
+   "min_all": [
+    27.0,
+    "receiver"
+   ]
+  },
+  "T6": {
+   "shelf": 5,
+   "box": "agent_monorail",
+   "which": "mid",
+   "carton_h": 230.0,
+   "carton_t": 15.0,
+   "clear_height_mm": 290.0,
+   "gap_above_carton_mm": 59.0,
+   "carton_centre_x_cab_mm": -0.5,
+   "wall_to_carton_edge_mm": [
+    464.0,
+    465.0
+   ],
+   "lower_board": [
+    81.07,
+    "bag_cup"
+   ],
+   "upper_board": [
+    190.77,
+    "v8_pad_left"
+   ],
+   "carton_and_neighbours": [
+    27.0,
+    "receiver"
+   ],
+   "trim_walls": {
+    "trim_L_s+1": [
+     453.65,
+     "receiver"
+    ],
+    "wall_L_s+1": [
+     471.64,
+     "receiver"
+    ],
+    "trim_R_s+1": [
+     405.38,
+     "tube_stub"
+    ],
+    "wall_R_s+1": [
+     423.35,
+     "tube_stub"
+    ],
+    "trim_L_s-1": [
+     404.39,
+     "tube_stub"
+    ],
+    "wall_L_s-1": [
+     422.35,
+     "tube_stub"
+    ],
+    "trim_R_s-1": [
+     454.65,
+     "receiver"
+    ],
+    "wall_R_s-1": [
+     472.64,
+     "receiver"
+    ]
+   },
+   "tool_alone": {
+    "lower_board": 40.6,
+    "upper_board": 98.6,
+    "carton_and_neighbours": 0.0,
+    "min_trim_wall": 417.82
+   },
+   "min_trim_wall": [
+    404.39,
+    "tube_stub"
+   ],
+   "min_board_overall": [
+    81.07,
+    "bag_cup"
+   ],
+   "min_all": [
+    27.0,
+    "receiver"
+   ]
+  },
+  "T7": {
+   "shelf": 6,
+   "box": "accuforce",
+   "which": "mid",
+   "carton_h": 220.0,
+   "carton_t": 16.0,
+   "clear_height_mm": 280.0,
+   "gap_above_carton_mm": 59.0,
+   "carton_centre_x_cab_mm": 4.8,
+   "wall_to_carton_edge_mm": [
+    468.8,
+    459.2
+   ],
+   "lower_board": [
+    79.28,
+    "bag_cup"
+   ],
+   "upper_board": [
+    185.81,
+    "v8_pad_left"
+   ],
+   "carton_and_neighbours": [
+    27.0,
+    "receiver"
+   ],
+   "trim_walls": {
+    "trim_L_s+1": [
+     458.99,
+     "receiver"
+    ],
+    "wall_L_s+1": [
+     476.98,
+     "receiver"
+    ],
+    "trim_R_s+1": [
+     400.06,
+     "tube_stub"
+    ],
+    "wall_R_s+1": [
+     418.02,
+     "tube_stub"
+    ],
+    "trim_L_s-1": [
+     409.71,
+     "tube_stub"
+    ],
+    "wall_L_s-1": [
+     427.68,
+     "tube_stub"
+    ],
+    "trim_R_s-1": [
+     449.31,
+     "receiver"
+    ],
+    "wall_R_s-1": [
+     467.31,
+     "receiver"
+    ]
+   },
+   "tool_alone": {
+    "lower_board": 35.6,
+    "upper_board": 93.6,
+    "carton_and_neighbours": 0.0,
+    "min_trim_wall": 413.48
+   },
+   "min_trim_wall": [
+    400.06,
+    "tube_stub"
+   ],
+   "min_board_overall": [
+    79.28,
+    "bag_cup"
+   ],
+   "min_all": [
+    27.0,
+    "receiver"
+   ]
+  },
+  "T8": {
+   "shelf": 6,
+   "box": "conqueror_nc_pro",
+   "which": "mid",
+   "carton_h": 230.0,
+   "carton_t": 12.0,
+   "clear_height_mm": 280.0,
+   "gap_above_carton_mm": 49.0,
+   "carton_centre_x_cab_mm": 327.9,
+   "wall_to_carton_edge_mm": [
+    793.9,
+    138.1
+   ],
+   "lower_board": [
+    81.07,
+    "bag_cup"
+   ],
+   "upper_board": [
+    180.84,
+    "v8_pad_left"
+   ],
+   "carton_and_neighbours": [
+    27.0,
+    "receiver"
+   ],
+   "trim_walls": {
+    "trim_L_s+1": [
+     782.01,
+     "receiver"
+    ],
+    "wall_L_s+1": [
+     800.0,
+     "receiver"
+    ],
+    "trim_R_s+1": [
+     80.65,
+     "tube_stub"
+    ],
+    "wall_R_s+1": [
+     97.81,
+     "tube_stub"
+    ],
+    "trim_L_s-1": [
+     732.41,
+     "tube_stub"
+    ],
+    "wall_L_s-1": [
+     750.4,
+     "tube_stub"
+    ],
+    "trim_R_s-1": [
+     126.62,
+     "receiver"
+    ],
+    "wall_R_s-1": [
+     144.55,
+     "receiver"
+    ]
+   },
+   "tool_alone": {
+    "lower_board": 40.6,
+    "upper_board": 88.6,
+    "carton_and_neighbours": 0.0,
+    "min_trim_wall": 90.41
+   },
+   "min_trim_wall": [
+    80.65,
+    "tube_stub"
+   ],
+   "min_board_overall": [
+    81.07,
+    "bag_cup"
+   ],
+   "min_all": [
+    27.0,
+    "receiver"
+   ]
+  },
+  "E1": {
+   "shelf": 3,
+   "box": "agent_monorail",
+   "which": "last",
+   "carton_h": 230.0,
+   "carton_t": 15.0,
+   "clear_height_mm": 260.0,
+   "gap_above_carton_mm": 29.0,
+   "carton_centre_x_cab_mm": -16.5,
+   "wall_to_carton_edge_mm": [
+    448.0,
+    481.0
+   ],
+   "lower_board": [
+    81.07,
+    "bag_cup"
+   ],
+   "upper_board": [
+    161.01,
+    "v8_pad_left"
+   ],
+   "carton_and_neighbours": [
+    27.0,
+    "receiver"
+   ],
+   "trim_walls": {
+    "trim_L_s+1": [
+     437.66,
+     "receiver"
+    ],
+    "wall_L_s+1": [
+     455.65,
+     "receiver"
+    ],
+    "trim_R_s+1": [
+     421.35,
+     "tube_stub"
+    ],
+    "wall_R_s+1": [
+     439.32,
+     "tube_stub"
+    ],
+    "trim_L_s-1": [
+     388.42,
+     "tube_stub"
+    ],
+    "wall_L_s-1": [
+     406.38,
+     "tube_stub"
+    ],
+    "trim_R_s-1": [
+     470.64,
+     "receiver"
+    ],
+    "wall_R_s-1": [
+     488.64,
+     "receiver"
+    ]
+   },
+   "tool_alone": {
+    "lower_board": 40.6,
+    "upper_board": 68.6,
+    "carton_and_neighbours": 0.0,
+    "min_trim_wall": 401.82
+   },
+   "min_trim_wall": [
+    388.42,
+    "tube_stub"
+   ],
+   "min_board_overall": [
+    81.07,
+    "bag_cup"
+   ],
+   "min_all": [
+    27.0,
+    "receiver"
+   ]
+  },
+  "E2": {
+   "shelf": 6,
+   "box": "angiolite",
+   "which": "first",
+   "carton_h": 240.0,
+   "carton_t": 16.0,
+   "clear_height_mm": 280.0,
+   "gap_above_carton_mm": 39.0,
+   "carton_centre_x_cab_mm": -480.0,
+   "wall_to_carton_edge_mm": [
+    -16.0,
+    944.0
+   ],
+   "lower_board": [
+    83.11,
+    "bag_cup"
+   ],
+   "upper_board": [
+    175.88,
+    "v8_pad_left"
+   ],
+   "carton_and_neighbours": [
+    27.0,
+    "receiver"
+   ],
+   "trim_walls": {
+    "trim_L_s+1": [
+     0.0,
+     "receiver"
+    ],
+    "wall_L_s+1": [
+     0.0,
+     "receiver"
+    ],
+    "trim_R_s+1": [
+     884.4,
+     "tube_stub"
+    ],
+    "wall_R_s+1": [
+     902.4,
+     "tube_stub"
+    ],
+    "trim_L_s-1": [
+     0.0,
+     "receiver"
+    ],
+    "wall_L_s-1": [
+     0.0,
+     "receiver"
+    ],
+    "trim_R_s-1": [
+     934.07,
+     "receiver"
+    ],
+    "wall_R_s-1": [
+     952.07,
+     "receiver"
+    ]
+   },
+   "tool_alone": {
+    "lower_board": 45.6,
+    "upper_board": 83.6,
+    "carton_and_neighbours": 0.0,
+    "min_trim_wall": 0.0
+   },
+   "min_trim_wall": [
+    0.0,
+    "receiver"
+   ],
+   "min_board_overall": [
+    83.11,
+    "bag_cup"
+   ],
+   "min_all": [
+    0.0,
+    "receiver"
+   ]
+  }
+ },
+ "min_lower_board_mm": 79.28,
+ "min_upper_board_mm": 136.29,
+ "min_over_all_mm": 0.0
+}

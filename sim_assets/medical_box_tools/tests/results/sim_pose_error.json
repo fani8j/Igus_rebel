@@ -1,0 +1,2533 @@
+{
+ "plan": "fast_v_pull0.065_v_ext0.1_pull_slow_mm30",
+ "kin": {
+  "plan": "topdown_T2_v7_single130_parallel_fast_v_pull0.065_v_ext0.1_pull_slow_mm30.json",
+  "params": {
+   "vj": 1.0,
+   "aj": 1.0,
+   "v_high": 0.12,
+   "v_app_fast": 0.06,
+   "v_pull": 0.065,
+   "v_ret": 0.1,
+   "v_aside": 0.15,
+   "v_ext": 0.1,
+   "lift_T": 0.8,
+   "v_desc_fast": 0.06,
+   "ret_mode": "aside-",
+   "pull_settle": 0.15,
+   "pull_slow_mm": 30.0,
+   "up_mm": 25.0,
+   "desc_off": 0.5,
+   "ext_delay": 0.6
+  },
+  "dt": 0.02,
+  "cases": [
+   {
+    "lat_mm": 0,
+    "depth_mm": 0,
+    "yaw_deg": 0,
+    "height_mm": 0,
+    "rule_pass": true,
+    "n_viol": 0,
+    "first_violation": null,
+    "first_step": null,
+    "violated_rules": [],
+    "min_clearance_mm": {
+     "X.arm_arm": 22.6,
+     "X.tool_tool": 13.5,
+     "R.tool_carton": 3.5,
+     "L.tool_neighbours": 6.0,
+     "R.tool_neighbours": 51.5,
+     "L.arm_cabinet": 86.5,
+     "R.arm_cabinet": 66.9,
+     "L.tool_cabinet": 26.4,
+     "R.tool_cabinet": 43.0,
+     "R.robot_stand": 47.9,
+     "L.robot_stand": 42.7,
+     "C.carton_static": 0.5
+    },
+    "in_contact": {}
+   },
+   {
+    "lat_mm": 2,
+    "depth_mm": 0,
+    "yaw_deg": 0,
+    "height_mm": 0,
+    "rule_pass": false,
+    "n_viol": 78,
+    "first_violation": [
+     8.28,
+     "R.tool_carton",
+     2.7,
+     3.0,
+     "L3 pull",
+     "R1 descent to grasp pose"
+    ],
+    "first_step": "pad seating / pull",
+    "violated_rules": [
+     "R.tool_carton"
+    ],
+    "min_clearance_mm": {
+     "X.arm_arm": 22.6,
+     "X.tool_tool": 13.5,
+     "R.tool_carton": 1.5,
+     "L.tool_neighbours": 4.4,
+     "R.tool_neighbours": 51.5,
+     "L.arm_cabinet": 86.4,
+     "R.arm_cabinet": 66.9,
+     "L.tool_cabinet": 26.4,
+     "R.tool_cabinet": 43.0,
+     "R.robot_stand": 47.9,
+     "L.robot_stand": 42.7,
+     "C.carton_static": 0.5
+    },
+    "in_contact": {}
+   },
+   {
+    "lat_mm": -2,
+    "depth_mm": 0,
+    "yaw_deg": 0,
+    "height_mm": 0,
+    "rule_pass": false,
+    "n_viol": 79,
+    "first_violation": [
+     8.26,
+     "R.tool_carton",
+     2.3,
+     3.0,
+     "L3 pull",
+     "R1 descent to grasp pose"
+    ],
+    "first_step": "pad seating / pull",
+    "violated_rules": [
+     "R.tool_carton"
+    ],
+    "min_clearance_mm": {
+     "X.arm_arm": 22.6,
+     "X.tool_tool": 13.5,
+     "R.tool_carton": 1.5,
+     "L.tool_neighbours": 4.0,
+     "R.tool_neighbours": 51.5,
+     "L.arm_cabinet": 86.5,
+     "R.arm_cabinet": 66.9,
+     "L.tool_cabinet": 26.4,
+     "R.tool_cabinet": 43.0,
+     "R.robot_stand": 47.9,
+     "L.robot_stand": 42.7,
+     "C.carton_static": 0.5
+    },
+    "in_contact": {}
+   },
+   {
+    "lat_mm": 5,
+    "depth_mm": 0,
+    "yaw_deg": 0,
+    "height_mm": 0,
+    "rule_pass": false,
+    "n_viol": 160,
+    "first_violation": [
+     5.36,
+     "L.tool_neighbours",
+     2.7,
+     3.0,
+     "L1 approach",
+     "idle"
+    ],
+    "first_step": "left approach / press",
+    "violated_rules": [
+     "L.tool_neighbours",
+     "R.tool_carton"
+    ],
+    "min_clearance_mm": {
+     "X.arm_arm": 22.6,
+     "X.tool_tool": 13.5,
+     "R.tool_carton": 0.0,
+     "L.tool_neighbours": 1.4,
+     "R.tool_neighbours": 51.5,
+     "L.arm_cabinet": 86.4,
+     "R.arm_cabinet": 66.9,
+     "L.tool_cabinet": 26.4,
+     "R.tool_cabinet": 43.0,
+     "R.robot_stand": 47.9,
+     "L.robot_stand": 42.7,
+     "C.carton_static": 0.5
+    },
+    "in_contact": {
+     "R.tool_carton": [
+      0.0,
+      8.32
+     ]
+    }
+   },
+   {
+    "lat_mm": -5,
+    "depth_mm": 0,
+    "yaw_deg": 0,
+    "height_mm": 0,
+    "rule_pass": false,
+    "n_viol": 158,
+    "first_violation": [
+     5.34,
+     "L.tool_neighbours",
+     2.9,
+     3.0,
+     "L1 approach",
+     "idle"
+    ],
+    "first_step": "left approach / press",
+    "violated_rules": [
+     "L.tool_neighbours",
+     "R.tool_carton"
+    ],
+    "min_clearance_mm": {
+     "X.arm_arm": 22.6,
+     "X.tool_tool": 13.5,
+     "R.tool_carton": 0.0,
+     "L.tool_neighbours": 1.0,
+     "R.tool_neighbours": 51.5,
+     "L.arm_cabinet": 86.7,
+     "R.arm_cabinet": 66.9,
+     "L.tool_cabinet": 26.4,
+     "R.tool_cabinet": 43.0,
+     "R.robot_stand": 47.9,
+     "L.robot_stand": 42.7,
+     "C.carton_static": 0.5
+    },
+    "in_contact": {
+     "R.tool_carton": [
+      0.0,
+      8.3
+     ]
+    }
+   },
+   {
+    "lat_mm": 0,
+    "depth_mm": 2,
+    "yaw_deg": 0,
+    "height_mm": 0,
+    "rule_pass": true,
+    "n_viol": 0,
+    "first_violation": null,
+    "first_step": null,
+    "violated_rules": [],
+    "min_clearance_mm": {
+     "X.arm_arm": 22.6,
+     "X.tool_tool": 13.5,
+     "R.tool_carton": 3.5,
+     "L.tool_neighbours": 6.0,
+     "R.tool_neighbours": 53.5,
+     "L.arm_cabinet": 88.5,
+     "R.arm_cabinet": 68.8,
+     "L.tool_cabinet": 28.4,
+     "R.tool_cabinet": 44.9,
+     "R.robot_stand": 47.9,
+     "L.robot_stand": 42.7,
+     "C.carton_static": 0.5
+    },
+    "in_contact": {}
+   },
+   {
+    "lat_mm": 0,
+    "depth_mm": -2,
+    "yaw_deg": 0,
+    "height_mm": 0,
+    "rule_pass": true,
+    "n_viol": 0,
+    "first_violation": null,
+    "first_step": null,
+    "violated_rules": [],
+    "min_clearance_mm": {
+     "X.arm_arm": 22.6,
+     "X.tool_tool": 13.5,
+     "R.tool_carton": 3.5,
+     "L.tool_neighbours": 6.0,
+     "R.tool_neighbours": 49.5,
+     "L.arm_cabinet": 84.5,
+     "R.arm_cabinet": 64.9,
+     "L.tool_cabinet": 24.4,
+     "R.tool_cabinet": 41.1,
+     "R.robot_stand": 47.9,
+     "L.robot_stand": 42.7,
+     "C.carton_static": 0.5
+    },
+    "in_contact": {}
+   },
+   {
+    "lat_mm": 0,
+    "depth_mm": 5,
+    "yaw_deg": 0,
+    "height_mm": 0,
+    "rule_pass": true,
+    "n_viol": 0,
+    "first_violation": null,
+    "first_step": null,
+    "violated_rules": [],
+    "min_clearance_mm": {
+     "X.arm_arm": 22.6,
+     "X.tool_tool": 13.5,
+     "R.tool_carton": 3.5,
+     "L.tool_neighbours": 6.1,
+     "R.tool_neighbours": 56.5,
+     "L.arm_cabinet": 91.5,
+     "R.arm_cabinet": 71.7,
+     "L.tool_cabinet": 31.4,
+     "R.tool_cabinet": 47.8,
+     "R.robot_stand": 47.9,
+     "L.robot_stand": 42.7,
+     "C.carton_static": 0.5
+    },
+    "in_contact": {}
+   },
+   {
+    "lat_mm": 0,
+    "depth_mm": -5,
+    "yaw_deg": 0,
+    "height_mm": 0,
+    "rule_pass": true,
+    "n_viol": 0,
+    "first_violation": null,
+    "first_step": null,
+    "violated_rules": [],
+    "min_clearance_mm": {
+     "X.arm_arm": 22.6,
+     "X.tool_tool": 13.5,
+     "R.tool_carton": 3.5,
+     "L.tool_neighbours": 6.0,
+     "R.tool_neighbours": 46.5,
+     "L.arm_cabinet": 81.5,
+     "R.arm_cabinet": 62.0,
+     "L.tool_cabinet": 21.4,
+     "R.tool_cabinet": 38.2,
+     "R.robot_stand": 47.9,
+     "L.robot_stand": 42.7,
+     "C.carton_static": 0.5
+    },
+    "in_contact": {}
+   },
+   {
+    "lat_mm": 0,
+    "depth_mm": 0,
+    "yaw_deg": 1,
+    "height_mm": 0,
+    "rule_pass": false,
+    "n_viol": 174,
+    "first_violation": [
+     5.26,
+     "L.tool_neighbours",
+     2.9,
+     3.0,
+     "L1 approach",
+     "idle"
+    ],
+    "first_step": "left approach / press",
+    "violated_rules": [
+     "L.tool_carton",
+     "L.tool_neighbours",
+     "R.tool_carton"
+    ],
+    "min_clearance_mm": {
+     "X.arm_arm": 22.6,
+     "X.tool_tool": 13.5,
+     "R.tool_carton": 0.0,
+     "L.tool_neighbours": 0.0,
+     "R.tool_neighbours": 50.1,
+     "L.arm_cabinet": 77.3,
+     "R.arm_cabinet": 65.9,
+     "L.tool_cabinet": 21.7,
+     "R.tool_cabinet": 41.4,
+     "R.robot_stand": 47.9,
+     "L.robot_stand": 42.7,
+     "C.carton_static": 0.5
+    },
+    "in_contact": {
+     "L.tool_neighbours": [
+      0.0,
+      5.42
+     ],
+     "R.tool_carton": [
+      0.0,
+      8.18
+     ]
+    }
+   },
+   {
+    "lat_mm": 0,
+    "depth_mm": 0,
+    "yaw_deg": -1,
+    "height_mm": 0,
+    "rule_pass": false,
+    "n_viol": 158,
+    "first_violation": [
+     5.42,
+     "L.tool_neighbours",
+     2.7,
+     3.0,
+     "L1 approach",
+     "idle"
+    ],
+    "first_step": "left approach / press",
+    "violated_rules": [
+     "L.tool_neighbours",
+     "R.tool_carton"
+    ],
+    "min_clearance_mm": {
+     "X.arm_arm": 22.6,
+     "X.tool_tool": 13.5,
+     "R.tool_carton": 0.0,
+     "L.tool_neighbours": 0.0,
+     "R.tool_neighbours": 52.9,
+     "L.arm_cabinet": 91.8,
+     "R.arm_cabinet": 68.1,
+     "L.tool_cabinet": 22.8,
+     "R.tool_cabinet": 44.1,
+     "R.robot_stand": 47.9,
+     "L.robot_stand": 42.7,
+     "C.carton_static": 0.5
+    },
+    "in_contact": {
+     "L.tool_neighbours": [
+      0.0,
+      5.68
+     ],
+     "R.tool_carton": [
+      0.0,
+      8.18
+     ]
+    }
+   },
+   {
+    "lat_mm": 0,
+    "depth_mm": 0,
+    "yaw_deg": 2,
+    "height_mm": 0,
+    "rule_pass": false,
+    "n_viol": 190,
+    "first_violation": [
+     5.2,
+     "L.tool_neighbours",
+     3.0,
+     3.0,
+     "L1 approach",
+     "idle"
+    ],
+    "first_step": "left approach / press",
+    "violated_rules": [
+     "L.tool_cabinet",
+     "L.tool_carton",
+     "L.tool_neighbours",
+     "R.tool_carton"
+    ],
+    "min_clearance_mm": {
+     "X.arm_arm": 22.6,
+     "X.tool_tool": 13.5,
+     "R.tool_carton": 0.0,
+     "L.tool_neighbours": 0.0,
+     "R.tool_neighbours": 48.6,
+     "L.arm_cabinet": 68.8,
+     "R.arm_cabinet": 65.2,
+     "L.tool_cabinet": 10.3,
+     "R.tool_cabinet": 40.1,
+     "R.robot_stand": 47.9,
+     "L.robot_stand": 42.7,
+     "C.carton_static": 0.5
+    },
+    "in_contact": {
+     "L.tool_neighbours": [
+      0.0,
+      5.38
+     ],
+     "R.tool_carton": [
+      0.0,
+      8.2
+     ]
+    }
+   },
+   {
+    "lat_mm": 0,
+    "depth_mm": 0,
+    "yaw_deg": -2,
+    "height_mm": 0,
+    "rule_pass": false,
+    "n_viol": 150,
+    "first_violation": [
+     5.52,
+     "L.tool_neighbours",
+     3.0,
+     3.0,
+     "L1 approach",
+     "idle"
+    ],
+    "first_step": "left approach / press",
+    "violated_rules": [
+     "L.tool_neighbours",
+     "R.tool_carton"
+    ],
+    "min_clearance_mm": {
+     "X.arm_arm": 22.6,
+     "X.tool_tool": 13.5,
+     "R.tool_carton": 0.0,
+     "L.tool_neighbours": 0.0,
+     "R.tool_neighbours": 54.2,
+     "L.arm_cabinet": 93.5,
+     "R.arm_cabinet": 69.6,
+     "L.tool_cabinet": 19.6,
+     "R.tool_cabinet": 45.5,
+     "R.robot_stand": 47.9,
+     "L.robot_stand": 42.7,
+     "C.carton_static": 0.5
+    },
+    "in_contact": {
+     "L.tool_neighbours": [
+      0.0,
+      5.88
+     ],
+     "R.tool_carton": [
+      0.0,
+      8.34
+     ]
+    }
+   },
+   {
+    "lat_mm": 0,
+    "depth_mm": 0,
+    "yaw_deg": 0,
+    "height_mm": 2,
+    "rule_pass": true,
+    "n_viol": 0,
+    "first_violation": null,
+    "first_step": null,
+    "violated_rules": [],
+    "min_clearance_mm": {
+     "X.arm_arm": 22.6,
+     "X.tool_tool": 13.5,
+     "R.tool_carton": 3.5,
+     "L.tool_neighbours": 6.0,
+     "R.tool_neighbours": 51.5,
+     "L.arm_cabinet": 86.5,
+     "R.arm_cabinet": 66.4,
+     "L.tool_cabinet": 26.4,
+     "R.tool_cabinet": 42.5,
+     "R.robot_stand": 47.8,
+     "L.robot_stand": 42.7,
+     "C.carton_static": 0.5
+    },
+    "in_contact": {}
+   },
+   {
+    "lat_mm": 0,
+    "depth_mm": 0,
+    "yaw_deg": 0,
+    "height_mm": -2,
+    "rule_pass": false,
+    "n_viol": 14,
+    "first_violation": [
+     9.56,
+     "R.tool_carton",
+     2.9,
+     3.0,
+     "idle",
+     "R1 descent to grasp pose"
+    ],
+    "first_step": "left retract / home",
+    "violated_rules": [
+     "R.tool_carton"
+    ],
+    "min_clearance_mm": {
+     "X.arm_arm": 22.6,
+     "X.tool_tool": 13.5,
+     "R.tool_carton": 1.5,
+     "L.tool_neighbours": 6.0,
+     "R.tool_neighbours": 51.5,
+     "L.arm_cabinet": 86.5,
+     "R.arm_cabinet": 67.4,
+     "L.tool_cabinet": 26.4,
+     "R.tool_cabinet": 43.5,
+     "R.robot_stand": 48.1,
+     "L.robot_stand": 42.8,
+     "C.carton_static": 0.5
+    },
+    "in_contact": {}
+   },
+   {
+    "lat_mm": 5,
+    "depth_mm": 5,
+    "yaw_deg": 2,
+    "height_mm": 2,
+    "rule_pass": false,
+    "n_viol": 158,
+    "first_violation": [
+     5.48,
+     "L.tool_neighbours",
+     2.8,
+     3.0,
+     "L1 approach",
+     "idle"
+    ],
+    "first_step": "left approach / press",
+    "violated_rules": [
+     "L.tool_carton",
+     "L.tool_neighbours",
+     "R.tool_carton"
+    ],
+    "min_clearance_mm": {
+     "X.arm_arm": 22.6,
+     "X.tool_tool": 13.5,
+     "R.tool_carton": 0.0,
+     "L.tool_neighbours": 0.0,
+     "R.tool_neighbours": 53.6,
+     "L.arm_cabinet": 73.3,
+     "R.arm_cabinet": 69.5,
+     "L.tool_cabinet": 15.9,
+     "R.tool_cabinet": 44.4,
+     "R.robot_stand": 47.8,
+     "L.robot_stand": 42.7,
+     "C.carton_static": 0.5
+    },
+    "in_contact": {
+     "L.tool_neighbours": [
+      0.0,
+      5.82
+     ],
+     "R.tool_carton": [
+      0.0,
+      8.22
+     ]
+    }
+   },
+   {
+    "lat_mm": -5,
+    "depth_mm": -5,
+    "yaw_deg": -2,
+    "height_mm": -2,
+    "rule_pass": false,
+    "n_viol": 173,
+    "first_violation": [
+     1.12,
+     "L.tool_cabinet",
+     14.6,
+     15.0,
+     "L0 home->stage",
+     "R0 home->waiting pose"
+    ],
+    "first_step": "left approach / press",
+    "violated_rules": [
+     "L.tool_cabinet",
+     "L.tool_neighbours",
+     "R.tool_carton"
+    ],
+    "min_clearance_mm": {
+     "X.arm_arm": 22.6,
+     "X.tool_tool": 13.5,
+     "R.tool_carton": 0.0,
+     "L.tool_neighbours": 0.0,
+     "R.tool_neighbours": 49.2,
+     "L.arm_cabinet": 88.5,
+     "R.arm_cabinet": 65.3,
+     "L.tool_cabinet": 14.6,
+     "R.tool_cabinet": 41.2,
+     "R.robot_stand": 48.1,
+     "L.robot_stand": 42.8,
+     "C.carton_static": 0.5
+    },
+    "in_contact": {
+     "L.tool_neighbours": [
+      0.0,
+      5.4
+     ],
+     "R.tool_carton": [
+      0.0,
+      8.16
+     ]
+    }
+   },
+   {
+    "lat_mm": 5,
+    "depth_mm": -5,
+    "yaw_deg": 2,
+    "height_mm": -2,
+    "rule_pass": false,
+    "n_viol": 214,
+    "first_violation": [
+     4.94,
+     "L.tool_neighbours",
+     2.8,
+     3.0,
+     "L1 approach",
+     "idle"
+    ],
+    "first_step": "left approach / press",
+    "violated_rules": [
+     "L.tool_cabinet",
+     "L.tool_carton",
+     "L.tool_neighbours",
+     "R.tool_carton"
+    ],
+    "min_clearance_mm": {
+     "X.arm_arm": 22.6,
+     "X.tool_tool": 13.5,
+     "R.tool_carton": 0.0,
+     "L.tool_neighbours": 0.0,
+     "R.tool_neighbours": 43.7,
+     "L.arm_cabinet": 63.4,
+     "R.arm_cabinet": 60.8,
+     "L.tool_cabinet": 6.4,
+     "R.tool_cabinet": 35.8,
+     "R.robot_stand": 48.1,
+     "L.robot_stand": 42.8,
+     "C.carton_static": 0.5
+    },
+    "in_contact": {
+     "L.tool_neighbours": [
+      0.0,
+      5.1
+     ],
+     "R.tool_carton": [
+      0.0,
+      8.1
+     ]
+    }
+   },
+   {
+    "lat_mm": -5,
+    "depth_mm": 5,
+    "yaw_deg": -2,
+    "height_mm": 2,
+    "rule_pass": false,
+    "n_viol": 83,
+    "first_violation": [
+     8.18,
+     "R.tool_carton",
+     1.9,
+     3.0,
+     "L3 pull",
+     "R1 descent to grasp pose"
+    ],
+    "first_step": "pad seating / pull",
+    "violated_rules": [
+     "R.tool_carton"
+    ],
+    "min_clearance_mm": {
+     "X.arm_arm": 22.6,
+     "X.tool_tool": 13.5,
+     "R.tool_carton": 0.0,
+     "L.tool_neighbours": 3.3,
+     "R.tool_neighbours": 59.2,
+     "L.arm_cabinet": 96.5,
+     "R.arm_cabinet": 73.9,
+     "L.tool_cabinet": 24.6,
+     "R.tool_cabinet": 49.8,
+     "R.robot_stand": 47.8,
+     "L.robot_stand": 42.7,
+     "C.carton_static": 0.5
+    },
+    "in_contact": {
+     "R.tool_carton": [
+      0.0,
+      8.22
+     ]
+    }
+   },
+   {
+    "lat_mm": 2,
+    "depth_mm": 2,
+    "yaw_deg": 1,
+    "height_mm": 2,
+    "rule_pass": false,
+    "n_viol": 159,
+    "first_violation": [
+     5.38,
+     "L.tool_neighbours",
+     2.7,
+     3.0,
+     "L1 approach",
+     "idle"
+    ],
+    "first_step": "left approach / press",
+    "violated_rules": [
+     "L.tool_neighbours",
+     "R.tool_carton"
+    ],
+    "min_clearance_mm": {
+     "X.arm_arm": 22.6,
+     "X.tool_tool": 13.5,
+     "R.tool_carton": 0.0,
+     "L.tool_neighbours": 0.0,
+     "R.tool_neighbours": 52.0,
+     "L.arm_cabinet": 79.2,
+     "R.arm_cabinet": 67.3,
+     "L.tool_cabinet": 24.0,
+     "R.tool_cabinet": 42.8,
+     "R.robot_stand": 47.8,
+     "L.robot_stand": 42.7,
+     "C.carton_static": 0.5
+    },
+    "in_contact": {
+     "L.tool_neighbours": [
+      0.0,
+      5.58
+     ],
+     "R.tool_carton": [
+      0.0,
+      8.2
+     ]
+    }
+   },
+   {
+    "lat_mm": -2,
+    "depth_mm": -2,
+    "yaw_deg": -1,
+    "height_mm": -2,
+    "rule_pass": false,
+    "n_viol": 168,
+    "first_violation": [
+     5.3,
+     "L.tool_neighbours",
+     2.9,
+     3.0,
+     "L1 approach",
+     "idle"
+    ],
+    "first_step": "left approach / press",
+    "violated_rules": [
+     "L.tool_neighbours",
+     "R.tool_carton"
+    ],
+    "min_clearance_mm": {
+     "X.arm_arm": 22.6,
+     "X.tool_tool": 13.5,
+     "R.tool_carton": 0.0,
+     "L.tool_neighbours": 0.0,
+     "R.tool_neighbours": 50.8,
+     "L.arm_cabinet": 89.8,
+     "R.arm_cabinet": 66.7,
+     "L.tool_cabinet": 20.8,
+     "R.tool_cabinet": 42.7,
+     "R.robot_stand": 48.1,
+     "L.robot_stand": 42.8,
+     "C.carton_static": 0.5
+    },
+    "in_contact": {
+     "L.tool_neighbours": [
+      0.0,
+      5.46
+     ],
+     "R.tool_carton": [
+      0.0,
+      8.16
+     ]
+    }
+   }
+  ],
+  "note": "pure rules (arm / other arm / cabinet / stock / stand / AMR >= 15 mm, tool-neighbours 3 mm, tool-tool 10 mm, right fingers vs sliding carton 3 mm, carton held rules); in_contact = clearance <= 0"
+ },
+ "kin_extra": {
+  "plan": "topdown_T2_v7_single130_parallel_fast_v_pull0.065_v_ext0.1_pull_slow_mm30.json",
+  "params": {
+   "vj": 1.0,
+   "aj": 1.0,
+   "v_high": 0.12,
+   "v_app_fast": 0.06,
+   "v_pull": 0.065,
+   "v_ret": 0.1,
+   "v_aside": 0.15,
+   "v_ext": 0.1,
+   "lift_T": 0.8,
+   "v_desc_fast": 0.06,
+   "ret_mode": "aside-",
+   "pull_settle": 0.15,
+   "pull_slow_mm": 30.0,
+   "up_mm": 25.0,
+   "desc_off": 0.5,
+   "ext_delay": 0.6
+  },
+  "dt": 0.02,
+  "cases": [
+   {
+    "lat_mm": 3.0,
+    "depth_mm": 0.0,
+    "yaw_deg": 0.0,
+    "height_mm": 0.0,
+    "rule_pass": false,
+    "n_viol": 78,
+    "first_violation": [
+     8.28,
+     "R.tool_carton",
+     2.1,
+     3.0,
+     "L3 pull",
+     "R1 descent to grasp pose"
+    ],
+    "first_step": "pad seating / pull",
+    "violated_rules": [
+     "R.tool_carton"
+    ],
+    "min_clearance_mm": {
+     "X.arm_arm": 20.9,
+     "X.tool_tool": 13.5,
+     "R.tool_carton": 0.5,
+     "L.tool_neighbours": 3.1,
+     "R.tool_neighbours": 51.5,
+     "L.arm_cabinet": 86.4,
+     "R.arm_cabinet": 66.9,
+     "L.tool_cabinet": 26.4,
+     "R.tool_cabinet": 43.0,
+     "R.robot_stand": 49.6,
+     "L.robot_stand": 42.4,
+     "C.carton_static": 0.5
+    },
+    "in_contact": {}
+   },
+   {
+    "lat_mm": -3.0,
+    "depth_mm": 0.0,
+    "yaw_deg": 0.0,
+    "height_mm": 0.0,
+    "rule_pass": false,
+    "n_viol": 78,
+    "first_violation": [
+     8.28,
+     "R.tool_carton",
+     2.1,
+     3.0,
+     "L3 pull",
+     "R1 descent to grasp pose"
+    ],
+    "first_step": "pad seating / pull",
+    "violated_rules": [
+     "R.tool_carton"
+    ],
+    "min_clearance_mm": {
+     "X.arm_arm": 20.9,
+     "X.tool_tool": 13.5,
+     "R.tool_carton": 0.5,
+     "L.tool_neighbours": 3.1,
+     "R.tool_neighbours": 51.5,
+     "L.arm_cabinet": 86.6,
+     "R.arm_cabinet": 66.9,
+     "L.tool_cabinet": 26.4,
+     "R.tool_cabinet": 43.0,
+     "R.robot_stand": 49.6,
+     "L.robot_stand": 42.4,
+     "C.carton_static": 0.5
+    },
+    "in_contact": {}
+   },
+   {
+    "lat_mm": 4.0,
+    "depth_mm": 0.0,
+    "yaw_deg": 0.0,
+    "height_mm": 0.0,
+    "rule_pass": false,
+    "n_viol": 156,
+    "first_violation": [
+     5.38,
+     "L.tool_neighbours",
+     2.9,
+     3.0,
+     "L1 approach",
+     "idle"
+    ],
+    "first_step": "left approach / press",
+    "violated_rules": [
+     "L.tool_neighbours",
+     "R.tool_carton"
+    ],
+    "min_clearance_mm": {
+     "X.arm_arm": 20.9,
+     "X.tool_tool": 13.5,
+     "R.tool_carton": 0.0,
+     "L.tool_neighbours": 2.1,
+     "R.tool_neighbours": 51.5,
+     "L.arm_cabinet": 86.4,
+     "R.arm_cabinet": 66.9,
+     "L.tool_cabinet": 26.4,
+     "R.tool_cabinet": 43.0,
+     "R.robot_stand": 49.6,
+     "L.robot_stand": 42.4,
+     "C.carton_static": 0.5
+    },
+    "in_contact": {
+     "R.tool_carton": [
+      0.0,
+      8.32
+     ]
+    }
+   },
+   {
+    "lat_mm": -4.0,
+    "depth_mm": 0.0,
+    "yaw_deg": 0.0,
+    "height_mm": 0.0,
+    "rule_pass": false,
+    "n_viol": 158,
+    "first_violation": [
+     5.38,
+     "L.tool_neighbours",
+     2.9,
+     3.0,
+     "L1 approach",
+     "idle"
+    ],
+    "first_step": "left approach / press",
+    "violated_rules": [
+     "L.tool_neighbours",
+     "R.tool_carton"
+    ],
+    "min_clearance_mm": {
+     "X.arm_arm": 20.9,
+     "X.tool_tool": 13.5,
+     "R.tool_carton": 0.0,
+     "L.tool_neighbours": 2.1,
+     "R.tool_neighbours": 51.5,
+     "L.arm_cabinet": 86.6,
+     "R.arm_cabinet": 66.9,
+     "L.tool_cabinet": 26.4,
+     "R.tool_cabinet": 43.0,
+     "R.robot_stand": 49.6,
+     "L.robot_stand": 42.4,
+     "C.carton_static": 0.5
+    },
+    "in_contact": {
+     "R.tool_carton": [
+      0.0,
+      8.32
+     ]
+    }
+   },
+   {
+    "lat_mm": 0.0,
+    "depth_mm": 0.0,
+    "yaw_deg": 0.25,
+    "height_mm": 0.0,
+    "rule_pass": false,
+    "n_viol": 160,
+    "first_violation": [
+     5.36,
+     "L.tool_neighbours",
+     2.9,
+     3.0,
+     "L1 approach",
+     "idle"
+    ],
+    "first_step": "left approach / press",
+    "violated_rules": [
+     "L.tool_neighbours",
+     "R.tool_carton"
+    ],
+    "min_clearance_mm": {
+     "X.arm_arm": 20.9,
+     "X.tool_tool": 13.5,
+     "R.tool_carton": 0.0,
+     "L.tool_neighbours": 2.0,
+     "R.tool_neighbours": 51.1,
+     "L.arm_cabinet": 84.2,
+     "R.arm_cabinet": 66.6,
+     "L.tool_cabinet": 27.3,
+     "R.tool_cabinet": 42.6,
+     "R.robot_stand": 49.6,
+     "L.robot_stand": 42.4,
+     "C.carton_static": 0.5
+    },
+    "in_contact": {
+     "R.tool_carton": [
+      0.0,
+      8.38
+     ]
+    }
+   },
+   {
+    "lat_mm": 0.0,
+    "depth_mm": 0.0,
+    "yaw_deg": -0.25,
+    "height_mm": 0.0,
+    "rule_pass": false,
+    "n_viol": 155,
+    "first_violation": [
+     5.4,
+     "L.tool_neighbours",
+     2.8,
+     3.0,
+     "L1 approach",
+     "idle"
+    ],
+    "first_step": "left approach / press",
+    "violated_rules": [
+     "L.tool_neighbours",
+     "R.tool_carton"
+    ],
+    "min_clearance_mm": {
+     "X.arm_arm": 20.9,
+     "X.tool_tool": 13.5,
+     "R.tool_carton": 0.0,
+     "L.tool_neighbours": 2.0,
+     "R.tool_neighbours": 51.8,
+     "L.arm_cabinet": 88.8,
+     "R.arm_cabinet": 67.2,
+     "L.tool_cabinet": 25.5,
+     "R.tool_cabinet": 43.3,
+     "R.robot_stand": 49.6,
+     "L.robot_stand": 42.4,
+     "C.carton_static": 0.5
+    },
+    "in_contact": {
+     "R.tool_carton": [
+      0.0,
+      8.32
+     ]
+    }
+   },
+   {
+    "lat_mm": 0.0,
+    "depth_mm": 0.0,
+    "yaw_deg": 0.5,
+    "height_mm": 0.0,
+    "rule_pass": false,
+    "n_viol": 165,
+    "first_violation": [
+     5.3,
+     "L.tool_neighbours",
+     2.8,
+     3.0,
+     "L1 approach",
+     "idle"
+    ],
+    "first_step": "left approach / press",
+    "violated_rules": [
+     "L.tool_neighbours",
+     "R.tool_carton"
+    ],
+    "min_clearance_mm": {
+     "X.arm_arm": 20.9,
+     "X.tool_tool": 13.5,
+     "R.tool_carton": 0.0,
+     "L.tool_neighbours": 0.0,
+     "R.tool_neighbours": 50.7,
+     "L.arm_cabinet": 82.0,
+     "R.arm_cabinet": 66.3,
+     "L.tool_cabinet": 28.0,
+     "R.tool_cabinet": 42.2,
+     "R.robot_stand": 49.6,
+     "L.robot_stand": 42.4,
+     "C.carton_static": 0.5
+    },
+    "in_contact": {
+     "L.tool_neighbours": [
+      0.0,
+      5.46
+     ],
+     "R.tool_carton": [
+      0.0,
+      8.2
+     ]
+    }
+   },
+   {
+    "lat_mm": 0.0,
+    "depth_mm": 0.0,
+    "yaw_deg": -0.5,
+    "height_mm": 0.0,
+    "rule_pass": false,
+    "n_viol": 158,
+    "first_violation": [
+     5.38,
+     "L.tool_neighbours",
+     2.7,
+     3.0,
+     "L1 approach",
+     "idle"
+    ],
+    "first_step": "left approach / press",
+    "violated_rules": [
+     "L.tool_neighbours",
+     "R.tool_carton"
+    ],
+    "min_clearance_mm": {
+     "X.arm_arm": 20.9,
+     "X.tool_tool": 13.5,
+     "R.tool_carton": 0.0,
+     "L.tool_neighbours": 0.0,
+     "R.tool_neighbours": 52.1,
+     "L.arm_cabinet": 91.0,
+     "R.arm_cabinet": 67.5,
+     "L.tool_cabinet": 24.6,
+     "R.tool_cabinet": 43.5,
+     "R.robot_stand": 49.6,
+     "L.robot_stand": 42.4,
+     "C.carton_static": 0.5
+    },
+    "in_contact": {
+     "L.tool_neighbours": [
+      0.0,
+      5.58
+     ],
+     "R.tool_carton": [
+      0.0,
+      8.24
+     ]
+    }
+   },
+   {
+    "lat_mm": 0.0,
+    "depth_mm": 0.0,
+    "yaw_deg": 0.0,
+    "height_mm": -1.0,
+    "rule_pass": false,
+    "n_viol": 8,
+    "first_violation": [
+     9.68,
+     "R.tool_carton",
+     2.9,
+     3.0,
+     "idle",
+     "R1 descent to grasp pose"
+    ],
+    "first_step": "left retract / home",
+    "violated_rules": [
+     "R.tool_carton"
+    ],
+    "min_clearance_mm": {
+     "X.arm_arm": 20.9,
+     "X.tool_tool": 13.5,
+     "R.tool_carton": 2.5,
+     "L.tool_neighbours": 6.1,
+     "R.tool_neighbours": 51.5,
+     "L.arm_cabinet": 86.5,
+     "R.arm_cabinet": 67.1,
+     "L.tool_cabinet": 26.4,
+     "R.tool_cabinet": 43.3,
+     "R.robot_stand": 49.5,
+     "L.robot_stand": 42.5,
+     "C.carton_static": 0.5
+    },
+    "in_contact": {}
+   },
+   {
+    "lat_mm": 0.0,
+    "depth_mm": 0.0,
+    "yaw_deg": 0.0,
+    "height_mm": -3.0,
+    "rule_pass": false,
+    "n_viol": 19,
+    "first_violation": [
+     9.46,
+     "R.tool_carton",
+     2.8,
+     3.0,
+     "idle",
+     "R1 descent to grasp pose"
+    ],
+    "first_step": "left retract / home",
+    "violated_rules": [
+     "R.tool_carton"
+    ],
+    "min_clearance_mm": {
+     "X.arm_arm": 20.9,
+     "X.tool_tool": 13.5,
+     "R.tool_carton": 0.5,
+     "L.tool_neighbours": 6.1,
+     "R.tool_neighbours": 51.5,
+     "L.arm_cabinet": 86.5,
+     "R.arm_cabinet": 67.6,
+     "L.tool_cabinet": 26.4,
+     "R.tool_cabinet": 43.8,
+     "R.robot_stand": 49.4,
+     "L.robot_stand": 42.7,
+     "C.carton_static": 0.5
+    },
+    "in_contact": {}
+   },
+   {
+    "lat_mm": 0.0,
+    "depth_mm": 0.0,
+    "yaw_deg": 0.0,
+    "height_mm": 3.0,
+    "rule_pass": true,
+    "n_viol": 0,
+    "first_violation": null,
+    "first_step": null,
+    "violated_rules": [],
+    "min_clearance_mm": {
+     "X.arm_arm": 20.9,
+     "X.tool_tool": 13.5,
+     "R.tool_carton": 3.5,
+     "L.tool_neighbours": 6.1,
+     "R.tool_neighbours": 51.5,
+     "L.arm_cabinet": 86.5,
+     "R.arm_cabinet": 66.1,
+     "L.tool_cabinet": 26.4,
+     "R.tool_cabinet": 42.2,
+     "R.robot_stand": 50.0,
+     "L.robot_stand": 42.4,
+     "C.carton_static": 0.5
+    },
+    "in_contact": {}
+   }
+  ],
+  "note": "pure rules (arm / other arm / cabinet / stock / stand / AMR >= 15 mm, tool-neighbours 3 mm, tool-tool 10 mm, right fingers vs sliding carton 3 mm, carton held rules); in_contact = clearance <= 0"
+ },
+ "kin_wide": {
+  "plan": "topdown_T2_v7_single130_parallel_fast_v_pull0.065_v_ext0.1_pull_slow_mm30_straddle_m0.0065.json",
+  "params": {
+   "vj": 1.0,
+   "aj": 1.0,
+   "v_high": 0.12,
+   "v_app_fast": 0.06,
+   "v_pull": 0.065,
+   "v_ret": 0.1,
+   "v_aside": 0.15,
+   "v_ext": 0.1,
+   "lift_T": 0.8,
+   "v_desc_fast": 0.06,
+   "ret_mode": "aside-",
+   "pull_settle": 0.15,
+   "pull_slow_mm": 30.0,
+   "straddle_m": 0.0065,
+   "up_mm": 25.0,
+   "desc_off": 0.3,
+   "ext_delay": 0.6,
+   "clamp_force_s": 1.35
+  },
+  "dt": 0.02,
+  "cases": [
+   {
+    "lat_mm": 0.0,
+    "depth_mm": 0.0,
+    "yaw_deg": 0.0,
+    "height_mm": 0.0,
+    "rule_pass": true,
+    "n_viol": 0,
+    "first_violation": null,
+    "first_step": null,
+    "violated_rules": [],
+    "min_clearance_mm": {
+     "X.arm_arm": 21.1,
+     "X.tool_tool": 14.1,
+     "R.tool_carton": 3.5,
+     "L.tool_neighbours": 6.0,
+     "R.tool_neighbours": 51.5,
+     "L.arm_cabinet": 86.5,
+     "R.arm_cabinet": 66.9,
+     "L.tool_cabinet": 26.4,
+     "R.tool_cabinet": 43.0,
+     "R.robot_stand": 48.3,
+     "L.robot_stand": 42.4,
+     "C.carton_static": 0.5
+    },
+    "in_contact": {}
+   },
+   {
+    "lat_mm": 2.0,
+    "depth_mm": 0.0,
+    "yaw_deg": 0.0,
+    "height_mm": 0.0,
+    "rule_pass": true,
+    "n_viol": 0,
+    "first_violation": null,
+    "first_step": null,
+    "violated_rules": [],
+    "min_clearance_mm": {
+     "X.arm_arm": 21.1,
+     "X.tool_tool": 14.1,
+     "R.tool_carton": 3.5,
+     "L.tool_neighbours": 4.0,
+     "R.tool_neighbours": 51.5,
+     "L.arm_cabinet": 86.4,
+     "R.arm_cabinet": 66.9,
+     "L.tool_cabinet": 26.4,
+     "R.tool_cabinet": 43.0,
+     "R.robot_stand": 48.3,
+     "L.robot_stand": 42.4,
+     "C.carton_static": 0.5
+    },
+    "in_contact": {}
+   },
+   {
+    "lat_mm": 3.0,
+    "depth_mm": 0.0,
+    "yaw_deg": 0.0,
+    "height_mm": 0.0,
+    "rule_pass": true,
+    "n_viol": 0,
+    "first_violation": null,
+    "first_step": null,
+    "violated_rules": [],
+    "min_clearance_mm": {
+     "X.arm_arm": 21.1,
+     "X.tool_tool": 14.1,
+     "R.tool_carton": 3.5,
+     "L.tool_neighbours": 3.0,
+     "R.tool_neighbours": 51.5,
+     "L.arm_cabinet": 86.4,
+     "R.arm_cabinet": 66.9,
+     "L.tool_cabinet": 26.4,
+     "R.tool_cabinet": 43.0,
+     "R.robot_stand": 48.3,
+     "L.robot_stand": 42.4,
+     "C.carton_static": 0.5
+    },
+    "in_contact": {}
+   },
+   {
+    "lat_mm": 5.0,
+    "depth_mm": 0.0,
+    "yaw_deg": 0.0,
+    "height_mm": 0.0,
+    "rule_pass": false,
+    "n_viol": 155,
+    "first_violation": [
+     5.36,
+     "L.tool_neighbours",
+     2.7,
+     3.0,
+     "L1 approach",
+     "idle"
+    ],
+    "first_step": "left approach / press",
+    "violated_rules": [
+     "L.tool_neighbours",
+     "R.tool_carton"
+    ],
+    "min_clearance_mm": {
+     "X.arm_arm": 21.1,
+     "X.tool_tool": 14.1,
+     "R.tool_carton": 1.5,
+     "L.tool_neighbours": 1.0,
+     "R.tool_neighbours": 51.5,
+     "L.arm_cabinet": 86.4,
+     "R.arm_cabinet": 66.9,
+     "L.tool_cabinet": 26.4,
+     "R.tool_cabinet": 43.0,
+     "R.robot_stand": 48.3,
+     "L.robot_stand": 42.4,
+     "C.carton_static": 0.5
+    },
+    "in_contact": {}
+   },
+   {
+    "lat_mm": 6.0,
+    "depth_mm": 0.0,
+    "yaw_deg": 0.0,
+    "height_mm": 0.0,
+    "rule_pass": false,
+    "n_viol": 156,
+    "first_violation": [
+     5.34,
+     "L.tool_neighbours",
+     2.7,
+     3.0,
+     "L1 approach",
+     "idle"
+    ],
+    "first_step": "left approach / press",
+    "violated_rules": [
+     "L.tool_neighbours",
+     "R.tool_carton"
+    ],
+    "min_clearance_mm": {
+     "X.arm_arm": 21.1,
+     "X.tool_tool": 14.1,
+     "R.tool_carton": 0.5,
+     "L.tool_neighbours": 0.0,
+     "R.tool_neighbours": 51.5,
+     "L.arm_cabinet": 86.4,
+     "R.arm_cabinet": 66.9,
+     "L.tool_cabinet": 26.4,
+     "R.tool_cabinet": 43.0,
+     "R.robot_stand": 48.3,
+     "L.robot_stand": 42.4,
+     "C.carton_static": 0.5
+    },
+    "in_contact": {
+     "L.tool_neighbours": [
+      0.0,
+      5.78
+     ]
+    }
+   },
+   {
+    "lat_mm": 7.0,
+    "depth_mm": 0.0,
+    "yaw_deg": 0.0,
+    "height_mm": 0.0,
+    "rule_pass": false,
+    "n_viol": 156,
+    "first_violation": [
+     5.34,
+     "L.tool_neighbours",
+     2.7,
+     3.0,
+     "L1 approach",
+     "idle"
+    ],
+    "first_step": "left approach / press",
+    "violated_rules": [
+     "L.tool_neighbours",
+     "R.tool_carton"
+    ],
+    "min_clearance_mm": {
+     "X.arm_arm": 21.1,
+     "X.tool_tool": 14.1,
+     "R.tool_carton": 0.0,
+     "L.tool_neighbours": 0.0,
+     "R.tool_neighbours": 51.5,
+     "L.arm_cabinet": 86.4,
+     "R.arm_cabinet": 66.9,
+     "L.tool_cabinet": 26.4,
+     "R.tool_cabinet": 43.0,
+     "R.robot_stand": 48.3,
+     "L.robot_stand": 42.4,
+     "C.carton_static": 0.5
+    },
+    "in_contact": {
+     "L.tool_neighbours": [
+      0.0,
+      5.5
+     ],
+     "R.tool_carton": [
+      0.0,
+      8.12
+     ]
+    }
+   },
+   {
+    "lat_mm": 0.0,
+    "depth_mm": 0.0,
+    "yaw_deg": 0.25,
+    "height_mm": 0.0,
+    "rule_pass": false,
+    "n_viol": 151,
+    "first_violation": [
+     5.36,
+     "L.tool_neighbours",
+     2.9,
+     3.0,
+     "L1 approach",
+     "idle"
+    ],
+    "first_step": "left approach / press",
+    "violated_rules": [
+     "L.tool_neighbours",
+     "R.tool_carton"
+    ],
+    "min_clearance_mm": {
+     "X.arm_arm": 21.1,
+     "X.tool_tool": 14.1,
+     "R.tool_carton": 2.7,
+     "L.tool_neighbours": 2.0,
+     "R.tool_neighbours": 51.1,
+     "L.arm_cabinet": 84.2,
+     "R.arm_cabinet": 66.6,
+     "L.tool_cabinet": 27.3,
+     "R.tool_cabinet": 42.6,
+     "R.robot_stand": 48.3,
+     "L.robot_stand": 42.4,
+     "C.carton_static": 0.5
+    },
+    "in_contact": {}
+   },
+   {
+    "lat_mm": 0.0,
+    "depth_mm": 0.0,
+    "yaw_deg": 0.5,
+    "height_mm": 0.0,
+    "rule_pass": false,
+    "n_viol": 160,
+    "first_violation": [
+     5.3,
+     "L.tool_neighbours",
+     2.8,
+     3.0,
+     "L1 approach",
+     "idle"
+    ],
+    "first_step": "left approach / press",
+    "violated_rules": [
+     "L.tool_neighbours",
+     "R.tool_carton"
+    ],
+    "min_clearance_mm": {
+     "X.arm_arm": 21.1,
+     "X.tool_tool": 14.1,
+     "R.tool_carton": 0.0,
+     "L.tool_neighbours": 0.0,
+     "R.tool_neighbours": 50.7,
+     "L.arm_cabinet": 82.0,
+     "R.arm_cabinet": 66.3,
+     "L.tool_cabinet": 28.0,
+     "R.tool_cabinet": 42.1,
+     "R.robot_stand": 48.3,
+     "L.robot_stand": 42.4,
+     "C.carton_static": 0.5
+    },
+    "in_contact": {
+     "L.tool_neighbours": [
+      0.0,
+      5.46
+     ],
+     "R.tool_carton": [
+      0.0,
+      8.12
+     ]
+    }
+   },
+   {
+    "lat_mm": 0.0,
+    "depth_mm": 0.0,
+    "yaw_deg": 0.75,
+    "height_mm": 0.0,
+    "rule_pass": false,
+    "n_viol": 161,
+    "first_violation": [
+     5.28,
+     "L.tool_neighbours",
+     2.8,
+     3.0,
+     "L1 approach",
+     "idle"
+    ],
+    "first_step": "left approach / press",
+    "violated_rules": [
+     "L.tool_neighbours",
+     "R.tool_carton"
+    ],
+    "min_clearance_mm": {
+     "X.arm_arm": 21.1,
+     "X.tool_tool": 14.1,
+     "R.tool_carton": 0.0,
+     "L.tool_neighbours": 0.0,
+     "R.tool_neighbours": 50.3,
+     "L.arm_cabinet": 79.6,
+     "R.arm_cabinet": 66.1,
+     "L.tool_cabinet": 24.9,
+     "R.tool_cabinet": 41.7,
+     "R.robot_stand": 48.3,
+     "L.robot_stand": 42.4,
+     "C.carton_static": 0.5
+    },
+    "in_contact": {
+     "L.tool_neighbours": [
+      0.0,
+      5.44
+     ],
+     "R.tool_carton": [
+      0.0,
+      8.12
+     ]
+    }
+   },
+   {
+    "lat_mm": 0.0,
+    "depth_mm": 0.0,
+    "yaw_deg": 1.0,
+    "height_mm": 0.0,
+    "rule_pass": false,
+    "n_viol": 174,
+    "first_violation": [
+     5.26,
+     "L.tool_neighbours",
+     2.9,
+     3.0,
+     "L1 approach",
+     "idle"
+    ],
+    "first_step": "left approach / press",
+    "violated_rules": [
+     "L.tool_carton",
+     "L.tool_neighbours",
+     "R.tool_carton"
+    ],
+    "min_clearance_mm": {
+     "X.arm_arm": 21.1,
+     "X.tool_tool": 14.1,
+     "R.tool_carton": 0.0,
+     "L.tool_neighbours": 0.0,
+     "R.tool_neighbours": 49.9,
+     "L.arm_cabinet": 77.3,
+     "R.arm_cabinet": 65.9,
+     "L.tool_cabinet": 21.7,
+     "R.tool_cabinet": 41.3,
+     "R.robot_stand": 48.3,
+     "L.robot_stand": 42.4,
+     "C.carton_static": 0.5
+    },
+    "in_contact": {
+     "L.tool_neighbours": [
+      0.0,
+      5.42
+     ],
+     "R.tool_carton": [
+      0.0,
+      7.98
+     ]
+    }
+   },
+   {
+    "lat_mm": 0.0,
+    "depth_mm": 0.0,
+    "yaw_deg": 0.0,
+    "height_mm": -2.0,
+    "rule_pass": false,
+    "n_viol": 14,
+    "first_violation": [
+     9.36,
+     "R.tool_carton",
+     2.9,
+     3.0,
+     "idle",
+     "R1 descent to grasp pose"
+    ],
+    "first_step": "left retract / home",
+    "violated_rules": [
+     "R.tool_carton"
+    ],
+    "min_clearance_mm": {
+     "X.arm_arm": 21.1,
+     "X.tool_tool": 14.1,
+     "R.tool_carton": 1.5,
+     "L.tool_neighbours": 6.0,
+     "R.tool_neighbours": 51.5,
+     "L.arm_cabinet": 86.5,
+     "R.arm_cabinet": 67.4,
+     "L.tool_cabinet": 26.4,
+     "R.tool_cabinet": 43.5,
+     "R.robot_stand": 48.2,
+     "L.robot_stand": 42.4,
+     "C.carton_static": 0.5
+    },
+    "in_contact": {}
+   },
+   {
+    "lat_mm": 0.0,
+    "depth_mm": 0.0,
+    "yaw_deg": 0.0,
+    "height_mm": 2.0,
+    "rule_pass": true,
+    "n_viol": 0,
+    "first_violation": null,
+    "first_step": null,
+    "violated_rules": [],
+    "min_clearance_mm": {
+     "X.arm_arm": 21.1,
+     "X.tool_tool": 14.1,
+     "R.tool_carton": 5.5,
+     "L.tool_neighbours": 6.0,
+     "R.tool_neighbours": 51.5,
+     "L.arm_cabinet": 86.5,
+     "R.arm_cabinet": 66.4,
+     "L.tool_cabinet": 26.4,
+     "R.tool_cabinet": 42.5,
+     "R.robot_stand": 48.5,
+     "L.robot_stand": 42.5,
+     "C.carton_static": 0.5
+    },
+    "in_contact": {}
+   },
+   {
+    "lat_mm": 5.0,
+    "depth_mm": 5.0,
+    "yaw_deg": 0.5,
+    "height_mm": 2.0,
+    "rule_pass": false,
+    "n_viol": 35,
+    "first_violation": [
+     5.96,
+     "L.tool_neighbours",
+     3.0,
+     3.0,
+     "L1 approach",
+     "idle"
+    ],
+    "first_step": "left approach / press",
+    "violated_rules": [
+     "L.tool_neighbours"
+    ],
+    "min_clearance_mm": {
+     "X.arm_arm": 21.1,
+     "X.tool_tool": 14.1,
+     "R.tool_carton": 3.9,
+     "L.tool_neighbours": 2.9,
+     "R.tool_neighbours": 55.7,
+     "L.arm_cabinet": 86.8,
+     "R.arm_cabinet": 70.7,
+     "L.tool_cabinet": 33.1,
+     "R.tool_cabinet": 46.4,
+     "R.robot_stand": 48.5,
+     "L.robot_stand": 42.5,
+     "C.carton_static": 0.5
+    },
+    "in_contact": {}
+   },
+   {
+    "lat_mm": -5.0,
+    "depth_mm": -5.0,
+    "yaw_deg": -0.5,
+    "height_mm": -2.0,
+    "rule_pass": false,
+    "n_viol": 94,
+    "first_violation": [
+     5.32,
+     "L.tool_neighbours",
+     2.9,
+     3.0,
+     "L1 approach",
+     "idle"
+    ],
+    "first_step": "left approach / press",
+    "violated_rules": [
+     "L.tool_neighbours",
+     "R.tool_carton"
+    ],
+    "min_clearance_mm": {
+     "X.arm_arm": 21.1,
+     "X.tool_tool": 14.1,
+     "R.tool_carton": 1.5,
+     "L.tool_neighbours": 2.8,
+     "R.tool_neighbours": 47.1,
+     "L.arm_cabinet": 86.0,
+     "R.arm_cabinet": 63.1,
+     "L.tool_cabinet": 19.6,
+     "R.tool_cabinet": 39.2,
+     "R.robot_stand": 48.2,
+     "L.robot_stand": 42.4,
+     "C.carton_static": 0.5
+    },
+    "in_contact": {}
+   }
+  ],
+  "note": "pure rules (arm / other arm / cabinet / stock / stand / AMR >= 15 mm, tool-neighbours 3 mm, tool-tool 10 mm, right fingers vs sliding carton 3 mm, carton held rules); in_contact = clearance <= 0"
+ },
+ "isaac": [
+  {
+   "gap": "3.5 mm / side",
+   "label": "lat 0.0 / depth -2.0 mm, yaw 0.0 deg, height 0.0 mm",
+   "perturb": {
+    "lat_mm": 0.0,
+    "depth_mm": -2.0,
+    "yaw_deg": 0.0,
+    "height_mm": 0.0
+   },
+   "success": false,
+   "first_failed": "1_press",
+   "failed_steps": [
+    "1_press"
+   ],
+   "pad_tension": 0.93,
+   "pad_compression_mm": [
+    0.27,
+    0.31,
+    0.34
+   ],
+   "press_travel_mm": 6.62,
+   "net_pull_mm": 127.5,
+   "carton": "max rotation 0.32 deg, neighbours 0.35 mm",
+   "contacts": {},
+   "gripper_carton_contacts_before_clamp": 0,
+   "clamp_gap_error_mm": 0.007664699107408357,
+   "carton_shift_approach_mm": 1.4860480905981224,
+   "tracking_max": 0.07800736087963545,
+   "min_clear": {
+    "SX.shelf_above": 43.61861041371884,
+    "SX.shelf_below": 35.03994443304569,
+    "SX.walls_trim_back": 31.56037252569803,
+    "SX.neighbours": 6.412892235139506,
+    "GR.shelf_above": 41.23025729386375,
+    "GR.shelf_below": 183.86384234206056,
+    "GR.walls_trim_back": 205.41176992345737,
+    "GR.neighbours": 49.6222719514624,
+    "GR.to_other_tool": 13.665536496160122,
+    "ARM.shelf_above": 73.54816240091856,
+    "ARM.shelf_below": 136.95201147324346,
+    "ARM.walls_trim_back": 84.4375110875287,
+    "ARM.neighbours": 70.83723336886567
+   }
+  },
+  {
+   "gap": "3.5 mm / side",
+   "label": "lat 0.0 / depth -5.0 mm, yaw 0.0 deg, height 0.0 mm",
+   "perturb": {
+    "lat_mm": 0.0,
+    "depth_mm": -5.0,
+    "yaw_deg": 0.0,
+    "height_mm": 0.0
+   },
+   "success": false,
+   "first_failed": "1_press",
+   "failed_steps": [
+    "1_press",
+    "3_pull"
+   ],
+   "pad_tension": 0.93,
+   "pad_compression_mm": [
+    0.27,
+    0.3,
+    0.34
+   ],
+   "press_travel_mm": 9.62,
+   "net_pull_mm": 124.5,
+   "carton": "max rotation 0.33 deg, neighbours 1.06 mm",
+   "contacts": {},
+   "gripper_carton_contacts_before_clamp": 0,
+   "clamp_gap_error_mm": 0.0012329854071138624,
+   "carton_shift_approach_mm": 1.4852441959936749,
+   "tracking_max": 0.0780072416703459,
+   "min_clear": {
+    "SX.shelf_above": 43.61914424960678,
+    "SX.shelf_below": 35.01505847739983,
+    "SX.walls_trim_back": 28.66603667633742,
+    "SX.neighbours": 6.371749824619987,
+    "GR.shelf_above": 38.32929041185919,
+    "GR.shelf_below": 183.40319491129773,
+    "GR.walls_trim_back": 203.9174848659957,
+    "GR.neighbours": 46.62164366780003,
+    "GR.to_other_tool": 13.665120847793803,
+    "ARM.shelf_above": 70.56751742053444,
+    "ARM.shelf_below": 134.73876060434606,
+    "ARM.walls_trim_back": 81.43770790040747,
+    "ARM.neighbours": 67.86372503671178
+   }
+  },
+  {
+   "gap": "3.5 mm / side",
+   "label": "lat 0.0 / depth 2.0 mm, yaw 0.0 deg, height 0.0 mm",
+   "perturb": {
+    "lat_mm": 0.0,
+    "depth_mm": 2.0,
+    "yaw_deg": 0.0,
+    "height_mm": 0.0
+   },
+   "success": false,
+   "first_failed": "1_press",
+   "failed_steps": [
+    "1_press"
+   ],
+   "pad_tension": 0.93,
+   "pad_compression_mm": [
+    0.27,
+    0.31,
+    0.34
+   ],
+   "press_travel_mm": 2.62,
+   "net_pull_mm": 131.5,
+   "carton": "max rotation 0.28 deg, neighbours 0.64 mm",
+   "contacts": {},
+   "gripper_carton_contacts_before_clamp": 0,
+   "clamp_gap_error_mm": -0.015583440661430525,
+   "carton_shift_approach_mm": 1.48569626340559,
+   "tracking_max": 0.0780072416703459,
+   "min_clear": {
+    "SX.shelf_above": 43.77438521819808,
+    "SX.shelf_below": 35.26737860214124,
+    "SX.walls_trim_back": 35.82314134962389,
+    "SX.neighbours": 6.452012706535559,
+    "GR.shelf_above": 45.09102983805448,
+    "GR.shelf_below": 184.54964366864425,
+    "GR.walls_trim_back": 207.45497081585694,
+    "GR.neighbours": 53.6248577290076,
+    "GR.to_other_tool": 13.66524977648758,
+    "ARM.shelf_above": 77.52528500138881,
+    "ARM.shelf_below": 139.9489763573185,
+    "ARM.walls_trim_back": 88.48700336359923,
+    "ARM.neighbours": 74.80738072986361
+   }
+  },
+  {
+   "gap": "3.5 mm / side",
+   "label": "lat 0.0 / depth 5.0 mm, yaw 0.0 deg, height 0.0 mm",
+   "perturb": {
+    "lat_mm": 0.0,
+    "depth_mm": 5.0,
+    "yaw_deg": 0.0,
+    "height_mm": 0.0
+   },
+   "success": false,
+   "first_failed": "1_press",
+   "failed_steps": [
+    "1_press",
+    "3_pull"
+   ],
+   "pad_tension": 0.99,
+   "pad_compression_mm": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "press_travel_mm": 0.0,
+   "net_pull_mm": 134.1,
+   "carton": "max rotation 0.37 deg, neighbours 1.32 mm",
+   "contacts": {},
+   "gripper_carton_contacts_before_clamp": 0,
+   "clamp_gap_error_mm": 0.008348289877176118,
+   "carton_shift_approach_mm": 1.4859827828495586,
+   "tracking_max": 0.0780072416703459,
+   "min_clear": {
+    "SX.shelf_above": 43.87816012573187,
+    "SX.shelf_below": 35.26848821376116,
+    "SX.walls_trim_back": 38.3786394146853,
+    "SX.neighbours": 6.534566314957328,
+    "GR.shelf_above": 47.992226176411556,
+    "GR.shelf_below": 185.13081059373206,
+    "GR.walls_trim_back": 209.0244478518692,
+    "GR.neighbours": 56.618107301554005,
+    "GR.to_other_tool": 13.665620969930368,
+    "ARM.shelf_above": 80.50758771327435,
+    "ARM.shelf_below": 142.22854352050308,
+    "ARM.walls_trim_back": 91.43821804768494,
+    "ARM.neighbours": 77.78475954183722
+   }
+  },
+  {
+   "gap": "3.5 mm / side",
+   "label": "no error (reference)",
+   "perturb": {},
+   "success": true,
+   "first_failed": null,
+   "failed_steps": [],
+   "pad_tension": 0.93,
+   "pad_compression_mm": [
+    0.27,
+    0.3,
+    0.34
+   ],
+   "press_travel_mm": 4.62,
+   "net_pull_mm": 129.5,
+   "carton": "max rotation 0.25 deg, neighbours 0.32 mm",
+   "contacts": {},
+   "gripper_carton_contacts_before_clamp": 0,
+   "clamp_gap_error_mm": -0.021554149687290358,
+   "carton_shift_approach_mm": 1.4853298046109054,
+   "tracking_max": 0.0780072416703459,
+   "min_clear": {
+    "SX.shelf_above": 43.65129767163644,
+    "SX.shelf_below": 35.107163521967834,
+    "SX.walls_trim_back": 33.501043432628734,
+    "SX.neighbours": 6.44576873463742,
+    "GR.shelf_above": 43.16043122463647,
+    "GR.shelf_below": 184.1979081721725,
+    "GR.walls_trim_back": 206.42634346489388,
+    "GR.neighbours": 51.620469638427394,
+    "GR.to_other_tool": 13.664860796103195,
+    "ARM.shelf_above": 75.53623919324615,
+    "ARM.shelf_below": 138.44405804761132,
+    "ARM.walls_trim_back": 86.43797037863862,
+    "ARM.neighbours": 72.82163091320928
+   }
+  },
+  {
+   "gap": "3.5 mm / side",
+   "label": "lat 0.0 / depth 0.0 mm, yaw 0.0 deg, height -2.0 mm",
+   "perturb": {
+    "lat_mm": 0.0,
+    "depth_mm": 0.0,
+    "yaw_deg": 0.0,
+    "height_mm": -2.0
+   },
+   "success": false,
+   "first_failed": "7_lift50",
+   "failed_steps": [
+    "7_lift50"
+   ],
+   "pad_tension": 0.93,
+   "pad_compression_mm": [
+    0.27,
+    0.31,
+    0.34
+   ],
+   "press_travel_mm": 4.62,
+   "net_pull_mm": 129.5,
+   "carton": "max rotation 0.20 deg, neighbours 0.35 mm",
+   "contacts": {},
+   "gripper_carton_contacts_before_clamp": 0,
+   "clamp_gap_error_mm": -0.03592026606202142,
+   "carton_shift_approach_mm": 1.4854670483393217,
+   "tracking_max": 0.0780072416703459,
+   "min_clear": {
+    "SX.shelf_above": 43.65095887449998,
+    "SX.shelf_below": 35.107075100362216,
+    "SX.walls_trim_back": 33.49990317804811,
+    "SX.neighbours": 6.449340960304609,
+    "GR.shelf_above": 43.16069540307867,
+    "GR.shelf_below": 184.19598734984453,
+    "GR.walls_trim_back": 206.42942685320835,
+    "GR.neighbours": 51.62079913597278,
+    "GR.to_other_tool": 13.664284915405846,
+    "ARM.shelf_above": 75.53603184891564,
+    "ARM.shelf_below": 138.4439915134554,
+    "ARM.walls_trim_back": 86.43772679225316,
+    "ARM.neighbours": 72.82190141992767
+   }
+  },
+  {
+   "gap": "3.5 mm / side",
+   "label": "lat 0.0 / depth 0.0 mm, yaw 0.0 deg, height 2.0 mm",
+   "perturb": {
+    "lat_mm": 0.0,
+    "depth_mm": 0.0,
+    "yaw_deg": 0.0,
+    "height_mm": 2.0
+   },
+   "success": true,
+   "first_failed": null,
+   "failed_steps": [],
+   "pad_tension": 0.93,
+   "pad_compression_mm": [
+    0.27,
+    0.3,
+    0.33
+   ],
+   "press_travel_mm": 4.61,
+   "net_pull_mm": 129.5,
+   "carton": "max rotation 0.23 deg, neighbours 0.22 mm",
+   "contacts": {},
+   "gripper_carton_contacts_before_clamp": 0,
+   "clamp_gap_error_mm": -0.0481694862246515,
+   "carton_shift_approach_mm": 1.4906355308366817,
+   "tracking_max": 0.07800736087963545,
+   "min_clear": {
+    "SX.shelf_above": 41.89009648903448,
+    "SX.shelf_below": 36.86862231332287,
+    "SX.walls_trim_back": 33.502276164659484,
+    "SX.neighbours": 6.443097350428798,
+    "GR.shelf_above": 42.70731282985967,
+    "GR.shelf_below": 185.941865111163,
+    "GR.walls_trim_back": 206.42552460726017,
+    "GR.neighbours": 51.62503989790043,
+    "GR.to_other_tool": 13.659952654477655,
+    "ARM.shelf_above": 75.36715731368126,
+    "ARM.shelf_below": 139.6180550049195,
+    "ARM.walls_trim_back": 86.43880984681147,
+    "ARM.neighbours": 72.82202333636467
+   }
+  },
+  {
+   "gap": "3.5 mm / side",
+   "label": "lat 2.0 / depth 0.0 mm, yaw 0.0 deg, height 0.0 mm",
+   "perturb": {
+    "lat_mm": 2.0,
+    "depth_mm": 0.0,
+    "yaw_deg": 0.0,
+    "height_mm": 0.0
+   },
+   "success": false,
+   "first_failed": "4a_approach",
+   "failed_steps": [
+    "4a_approach"
+   ],
+   "pad_tension": 0.93,
+   "pad_compression_mm": [
+    0.27,
+    0.31,
+    0.34
+   ],
+   "press_travel_mm": 4.62,
+   "net_pull_mm": 129.5,
+   "carton": "max rotation 0.32 deg, neighbours 2.78 mm",
+   "contacts": {},
+   "gripper_carton_contacts_before_clamp": 705,
+   "clamp_gap_error_mm": 0.05102987214922888,
+   "carton_shift_approach_mm": 1.485710353457976,
+   "tracking_max": 0.0780072416703459,
+   "min_clear": {
+    "SX.shelf_above": 43.65121318653292,
+    "SX.shelf_below": 35.10730559418721,
+    "SX.walls_trim_back": 34.02793137297495,
+    "SX.neighbours": 4.449338644968899,
+    "GR.shelf_above": 43.16051306847169,
+    "GR.shelf_below": 184.21915627395722,
+    "GR.walls_trim_back": 204.70942757817025,
+    "GR.neighbours": 51.55186369342732,
+    "GR.to_other_tool": 13.664994054463973,
+    "ARM.shelf_above": 75.53623674167206,
+    "ARM.shelf_below": 138.44423175784019,
+    "ARM.walls_trim_back": 86.4379210900386,
+    "ARM.neighbours": 72.60299394266082
+   }
+  },
+  {
+   "gap": "3.5 mm / side",
+   "label": "lat 4.0 / depth 0.0 mm, yaw 0.0 deg, height 0.0 mm",
+   "perturb": {
+    "lat_mm": 4.0,
+    "depth_mm": 0.0,
+    "yaw_deg": 0.0,
+    "height_mm": 0.0
+   },
+   "success": false,
+   "first_failed": "4a_approach",
+   "failed_steps": [
+    "4a_approach",
+    "6_extract"
+   ],
+   "pad_tension": 1.82,
+   "pad_compression_mm": [
+    0.27,
+    0.31,
+    0.34
+   ],
+   "press_travel_mm": 4.61,
+   "net_pull_mm": 127.6,
+   "carton": "max rotation 0.72 deg, neighbours 6.21 mm",
+   "contacts": {},
+   "gripper_carton_contacts_before_clamp": 715,
+   "clamp_gap_error_mm": -0.012788541615009474,
+   "carton_shift_approach_mm": 1.776590807526804,
+   "tracking_max": 0.0780072416703459,
+   "min_clear": {
+    "SX.shelf_above": 43.651314218781565,
+    "SX.shelf_below": 35.10726912002161,
+    "SX.walls_trim_back": 34.45214273880633,
+    "SX.neighbours": 2.452086877389263,
+    "GR.shelf_above": 43.16034835879722,
+    "GR.shelf_below": 184.20770336077754,
+    "GR.walls_trim_back": 202.99784649045586,
+    "GR.neighbours": 51.45543119331772,
+    "GR.to_other_tool": 13.834748362035029,
+    "ARM.shelf_above": 75.53625095242975,
+    "ARM.shelf_below": 138.44400891326865,
+    "ARM.walls_trim_back": 86.43787785015505,
+    "ARM.neighbours": 72.43887353426636
+   }
+  },
+  {
+   "gap": "3.5 mm / side",
+   "label": "lat 0.0 / depth 0.0 mm, yaw 0.1 deg, height 0.0 mm",
+   "perturb": {
+    "lat_mm": 0.0,
+    "depth_mm": 0.0,
+    "yaw_deg": 0.1,
+    "height_mm": 0.0
+   },
+   "success": false,
+   "first_failed": "4a_approach",
+   "failed_steps": [
+    "4a_approach"
+   ],
+   "pad_tension": 0.93,
+   "pad_compression_mm": [
+    0.27,
+    0.3,
+    0.34
+   ],
+   "press_travel_mm": 4.76,
+   "net_pull_mm": 129.3,
+   "carton": "max rotation 0.39 deg, neighbours 0.16 mm",
+   "contacts": {},
+   "gripper_carton_contacts_before_clamp": 701,
+   "clamp_gap_error_mm": -0.0019512064754964586,
+   "carton_shift_approach_mm": 1.4853861735161211,
+   "tracking_max": 0.0780072416703459,
+   "min_clear": {
+    "SX.shelf_above": 43.64587562984952,
+    "SX.shelf_below": 35.10019907351034,
+    "SX.walls_trim_back": 32.49679604245004,
+    "SX.neighbours": 5.004515250305763,
+    "GR.shelf_above": 42.993573100526035,
+    "GR.shelf_below": 184.25940711724743,
+    "GR.walls_trim_back": 207.2387724308612,
+    "GR.neighbours": 51.45113740707902,
+    "GR.to_other_tool": 13.66469249590518,
+    "ARM.shelf_above": 75.40152065727644,
+    "ARM.shelf_below": 138.34035198767802,
+    "ARM.walls_trim_back": 85.52731702671056,
+    "ARM.neighbours": 72.52454835111706
+   }
+  },
+  {
+   "gap": "3.5 mm / side",
+   "label": "lat 0.0 / depth 0.0 mm, yaw 0.25 deg, height 0.0 mm",
+   "perturb": {
+    "lat_mm": 0.0,
+    "depth_mm": 0.0,
+    "yaw_deg": 0.25,
+    "height_mm": 0.0
+   },
+   "success": false,
+   "first_failed": "3_pull",
+   "failed_steps": [
+    "3_pull",
+    "4a_approach"
+   ],
+   "pad_tension": 1.7,
+   "pad_compression_mm": [
+    0.27,
+    0.31,
+    0.34
+   ],
+   "press_travel_mm": 4.96,
+   "net_pull_mm": 126.4,
+   "carton": "max rotation 0.78 deg, neighbours 2.31 mm",
+   "contacts": {},
+   "gripper_carton_contacts_before_clamp": 715,
+   "clamp_gap_error_mm": 0.09265766292810423,
+   "carton_shift_approach_mm": 1.9312570934687947,
+   "tracking_max": 0.07800736087963545,
+   "min_clear": {
+    "SX.shelf_above": 43.63971006143226,
+    "SX.shelf_below": 35.08947054809886,
+    "SX.walls_trim_back": 30.253331942188115,
+    "SX.neighbours": 2.5461759751911064,
+    "GR.shelf_above": 42.73576238238036,
+    "GR.shelf_below": 184.2336748078575,
+    "GR.walls_trim_back": 208.4752406827181,
+    "GR.neighbours": 51.1863447387598,
+    "GR.to_other_tool": 14.042595826470803,
+    "ARM.shelf_above": 75.20498680153423,
+    "ARM.shelf_below": 138.18832513479518,
+    "ARM.walls_trim_back": 84.11985081637228,
+    "ARM.neighbours": 72.12302381145533
+   }
+  },
+  {
+   "gap": "6.5 mm / side",
+   "label": "lat 2.0 / depth 0.0 mm, yaw 0.0 deg, height 0.0 mm",
+   "perturb": {
+    "lat_mm": 2.0,
+    "depth_mm": 0.0,
+    "yaw_deg": 0.0,
+    "height_mm": 0.0
+   },
+   "success": true,
+   "first_failed": null,
+   "failed_steps": [],
+   "pad_tension": 0.93,
+   "pad_compression_mm": [
+    0.27,
+    0.3,
+    0.34
+   ],
+   "press_travel_mm": 4.62,
+   "net_pull_mm": 129.5,
+   "carton": "max rotation 0.40 deg, neighbours 2.67 mm",
+   "contacts": {},
+   "gripper_carton_contacts_before_clamp": 0,
+   "clamp_gap_error_mm": 0.05197609588503821,
+   "carton_shift_approach_mm": 1.474589182517264,
+   "tracking_max": 0.0780072416703459,
+   "min_clear": {
+    "SX.shelf_above": 43.651405584573055,
+    "SX.shelf_below": 35.10710309185177,
+    "SX.walls_trim_back": 34.028390567320095,
+    "SX.neighbours": 4.449387608968265,
+    "GR.shelf_above": 43.15994134233226,
+    "GR.shelf_below": 184.21165907143617,
+    "GR.walls_trim_back": 203.7148849945964,
+    "GR.neighbours": 51.55772428082789,
+    "GR.to_other_tool": 13.850632836449776,
+    "ARM.shelf_above": 75.53635965752383,
+    "ARM.shelf_below": 138.44414566341013,
+    "ARM.walls_trim_back": 86.43809916316974,
+    "ARM.neighbours": 72.60316385443119
+   }
+  },
+  {
+   "gap": "6.5 mm / side",
+   "label": "lat 3.0 / depth 0.0 mm, yaw 0.0 deg, height 0.0 mm",
+   "perturb": {
+    "lat_mm": 3.0,
+    "depth_mm": 0.0,
+    "yaw_deg": 0.0,
+    "height_mm": 0.0
+   },
+   "success": false,
+   "first_failed": "6_extract",
+   "failed_steps": [
+    "6_extract"
+   ],
+   "pad_tension": 0.94,
+   "pad_compression_mm": [
+    0.27,
+    0.31,
+    0.34
+   ],
+   "press_travel_mm": 4.61,
+   "net_pull_mm": 129.5,
+   "carton": "max rotation 0.65 deg, neighbours 4.28 mm",
+   "contacts": {},
+   "gripper_carton_contacts_before_clamp": 0,
+   "clamp_gap_error_mm": 0.1936731003224848,
+   "carton_shift_approach_mm": 1.475474870341321,
+   "tracking_max": 0.07800712246105634,
+   "min_clear": {
+    "SX.shelf_above": 43.65139136003328,
+    "SX.shelf_below": 35.10723454130096,
+    "SX.walls_trim_back": 34.33194168651864,
+    "SX.neighbours": 3.45206595275809,
+    "GR.shelf_above": 43.160204576988974,
+    "GR.shelf_below": 184.21734610056265,
+    "GR.walls_trim_back": 202.86332665080496,
+    "GR.neighbours": 51.52277638924793,
+    "GR.to_other_tool": 13.850386910032348,
+    "ARM.shelf_above": 75.53633279622076,
+    "ARM.shelf_below": 138.44410605592753,
+    "ARM.walls_trim_back": 86.43778364015992,
+    "ARM.neighbours": 72.51423840160672
+   }
+  },
+  {
+   "gap": "6.5 mm / side",
+   "label": "lat 4.0 / depth 0.0 mm, yaw 0.0 deg, height 0.0 mm",
+   "perturb": {
+    "lat_mm": 4.0,
+    "depth_mm": 0.0,
+    "yaw_deg": 0.0,
+    "height_mm": 0.0
+   },
+   "success": false,
+   "first_failed": "6_extract",
+   "failed_steps": [
+    "6_extract"
+   ],
+   "pad_tension": 0.94,
+   "pad_compression_mm": [
+    0.27,
+    0.31,
+    0.33
+   ],
+   "press_travel_mm": 4.61,
+   "net_pull_mm": 129.5,
+   "carton": "max rotation 0.80 deg, neighbours 6.10 mm",
+   "contacts": {},
+   "gripper_carton_contacts_before_clamp": 0,
+   "clamp_gap_error_mm": 0.5327695123851297,
+   "carton_shift_approach_mm": 1.4754717588495154,
+   "tracking_max": 0.0780072416703459,
+   "min_clear": {
+    "SX.shelf_above": 43.651365917898396,
+    "SX.shelf_below": 35.1072263767391,
+    "SX.walls_trim_back": 34.45222557345677,
+    "SX.neighbours": 2.451998752933747,
+    "GR.shelf_above": 43.15987858879917,
+    "GR.shelf_below": 184.21820687685164,
+    "GR.walls_trim_back": 202.01322232519283,
+    "GR.neighbours": 51.595948122608924,
+    "GR.to_other_tool": 13.850529812367505,
+    "ARM.shelf_above": 75.53619878366173,
+    "ARM.shelf_below": 138.44406572293846,
+    "ARM.walls_trim_back": 86.43797467910932,
+    "ARM.neighbours": 72.43886308649424
+   }
+  },
+  {
+   "gap": "6.5 mm / side",
+   "label": "no error (reference)",
+   "perturb": {},
+   "success": true,
+   "first_failed": null,
+   "failed_steps": [],
+   "pad_tension": 0.93,
+   "pad_compression_mm": [
+    0.27,
+    0.3,
+    0.34
+   ],
+   "press_travel_mm": 4.62,
+   "net_pull_mm": 129.5,
+   "carton": "max rotation 0.41 deg, neighbours 0.53 mm",
+   "contacts": {},
+   "gripper_carton_contacts_before_clamp": 0,
+   "clamp_gap_error_mm": -0.02916864305734651,
+   "carton_shift_approach_mm": 1.4753566924927688,
+   "tracking_max": 0.07800736087963545,
+   "min_clear": {
+    "SX.shelf_above": 43.65185634681522,
+    "SX.shelf_below": 35.10686928893295,
+    "SX.walls_trim_back": 33.50114533375629,
+    "SX.neighbours": 6.446124911022351,
+    "GR.shelf_above": 43.160128624875846,
+    "GR.shelf_below": 184.18966336991366,
+    "GR.walls_trim_back": 205.4219480845714,
+    "GR.neighbours": 51.623824606472105,
+    "GR.to_other_tool": 13.850188638465475,
+    "ARM.shelf_above": 75.53650908034687,
+    "ARM.shelf_below": 138.4440390742266,
+    "ARM.walls_trim_back": 86.43804800218871,
+    "ARM.neighbours": 72.82189729444774
+   }
+  },
+  {
+   "gap": "6.5 mm / side",
+   "label": "lat 0.0 / depth 0.0 mm, yaw 0.1 deg, height 0.0 mm",
+   "perturb": {
+    "lat_mm": 0.0,
+    "depth_mm": 0.0,
+    "yaw_deg": 0.1,
+    "height_mm": 0.0
+   },
+   "success": true,
+   "first_failed": null,
+   "failed_steps": [],
+   "pad_tension": 0.93,
+   "pad_compression_mm": [
+    0.27,
+    0.3,
+    0.34
+   ],
+   "press_travel_mm": 4.76,
+   "net_pull_mm": 129.3,
+   "carton": "max rotation 0.30 deg, neighbours 0.62 mm",
+   "contacts": {},
+   "gripper_carton_contacts_before_clamp": 0,
+   "clamp_gap_error_mm": 0.0424449406564234,
+   "carton_shift_approach_mm": 1.4750853081230804,
+   "tracking_max": 0.07800736087963545,
+   "min_clear": {
+    "SX.shelf_above": 43.646460253352835,
+    "SX.shelf_below": 35.09948149472546,
+    "SX.walls_trim_back": 32.1737918349154,
+    "SX.neighbours": 5.004607985730311,
+    "GR.shelf_above": 42.988950942326035,
+    "GR.shelf_below": 184.21642484001092,
+    "GR.walls_trim_back": 206.2194115572209,
+    "GR.neighbours": 51.45620113043936,
+    "GR.to_other_tool": 13.850421026559731,
+    "ARM.shelf_above": 75.4017838008132,
+    "ARM.shelf_below": 138.3403280335816,
+    "ARM.walls_trim_back": 85.49253998244734,
+    "ARM.neighbours": 72.52480201081083
+   }
+  },
+  {
+   "gap": "6.5 mm / side",
+   "label": "lat 0.0 / depth 0.0 mm, yaw 0.25 deg, height 0.0 mm",
+   "perturb": {
+    "lat_mm": 0.0,
+    "depth_mm": 0.0,
+    "yaw_deg": 0.25,
+    "height_mm": 0.0
+   },
+   "success": false,
+   "first_failed": "4a_approach",
+   "failed_steps": [
+    "4a_approach"
+   ],
+   "pad_tension": 0.92,
+   "pad_compression_mm": [
+    0.27,
+    0.31,
+    0.34
+   ],
+   "press_travel_mm": 4.96,
+   "net_pull_mm": 129.1,
+   "carton": "max rotation 0.83 deg, neighbours 2.86 mm",
+   "contacts": {},
+   "gripper_carton_contacts_before_clamp": 342,
+   "clamp_gap_error_mm": 0.018911816179752183,
+   "carton_shift_approach_mm": 1.476257628684821,
+   "tracking_max": 0.07800736087963545,
+   "min_clear": {
+    "SX.shelf_above": 43.63945790234666,
+    "SX.shelf_below": 35.08962522616121,
+    "SX.walls_trim_back": 30.253470212975664,
+    "SX.neighbours": 2.5463712797924676,
+    "GR.shelf_above": 42.7252000978931,
+    "GR.shelf_below": 184.1982707974395,
+    "GR.walls_trim_back": 207.4339335698842,
+    "GR.neighbours": 51.196600266043724,
+    "GR.to_other_tool": 13.850226939415569,
+    "ARM.shelf_above": 75.20454203613876,
+    "ARM.shelf_below": 138.18831872339223,
+    "ARM.walls_trim_back": 84.11986192576272,
+    "ARM.neighbours": 72.1225473870764
+   }
+  }
+ ]
+}

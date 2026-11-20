@@ -1,0 +1,40 @@
+{
+ "open": {
+  "access": {
+   "nut_0_wrench_column_r8_blocked_by": [],
+   "nut_1_wrench_column_r8_blocked_by": [],
+   "key_0_straight_blocked_by": [
+    "bag_cup"
+   ],
+   "key_1_straight_blocked_by": [
+    "bag_cup"
+   ]
+  },
+  "stop_to_pads_fingers_mm": {
+   "top_stop~pad_left": 25.032,
+   "top_stop~pad_right": 25.032,
+   "top_stop~finger_left": 6.5,
+   "top_stop~finger_right": 6.5
+  },
+  "module_parts_within_12mm_of_pads_fingers_jaws": []
+ },
+ "closed16": {
+  "access": {
+   "nut_0_wrench_column_r8_blocked_by": [],
+   "nut_1_wrench_column_r8_blocked_by": [],
+   "key_0_straight_blocked_by": [
+    "bag_cup"
+   ],
+   "key_1_straight_blocked_by": [
+    "bag_cup"
+   ]
+  },
+  "stop_to_pads_fingers_mm": {
+   "top_stop~pad_left": 7.606,
+   "top_stop~pad_right": 7.606,
+   "top_stop~finger_left": 2.5,
+   "top_stop~finger_right": 2.5
+  },
+  "module_parts_within_12mm_of_pads_fingers_jaws": []
+ }
+}

@@ -38,6 +38,9 @@ def main():
     ap.add_argument('--header', action='store_true', help='also draw the top info bar (mode/shelf/time/parking/lift) on the videos; default: footer caption only')
     ap.add_argument('--video-dir', default=str(VIDEO_DEFAULT))
     ap.add_argument('--out', default='')
+    ap.add_argument('--scene', default='cabinet_robot_test_scene.usda', help='scene USD in usd/ (default: the committed scene; e.g. cabinet_robot_test_scene_v6.usda)')
+    ap.add_argument('--plans-suffix', default='', help='appended to the plan file names data/plans/<mode>_<target><suffix>.json (e.g. _v6)')
+    ap.add_argument('--left-only', action='store_true', help='press, vacuum, pull, release + suction arm home only; skip the gripper steps 4a..7 (the right arm stays at home). Default off = unchanged')
     ap.add_argument('--gui', action='store_true', help='show the run live in the Isaac Sim window (physics unchanged; not with --record)')
     ap.add_argument('--gui-speed', type=float, default=1.0, help='--gui playback speed vs real time (it cannot run faster than the physics)')
     ap.add_argument('--gui-hold', type=float, default=3.0, help='--gui: seconds to show the final pose of each target before the next one')
@@ -53,7 +56,7 @@ def main():
     from scipy.spatial.transform import Rotation as Rot
     from scipy.spatial import cKDTree
     from pxr import Usd
-    stage, sim = open_scene(app, 'cabinet_robot_test_scene.usda', DT)
+    stage, sim = open_scene(app, args.scene, DT)
     gui = GuiViewer(app, sim, args.gui_speed, dt=DT) if args.gui else None
     cab = Cabinet(stage)
     iface = tool_api.suction_interface()
@@ -134,7 +137,7 @@ def main():
     def run_target(tname):
         shelf, box, which = TARGETS[tname]
         h, l, t = BOX[box]
-        plan = json.load(open(PLANS / f"{args.mode}_{tname}{'_yaw180' if args.yaw180 else ''}.json"))
+        plan = json.load(open(PLANS / f"{args.mode}_{tname}{'_yaw180' if args.yaw180 else ''}{args.plans_suffix}.json"))
         name, tpath, Mc = cab.pick(shelf, box, which)
         assert name == plan['carton'], (name, plan['carton'])
         c = Mc[:3, 3]
@@ -167,6 +170,7 @@ def main():
         il, ir = dofs['arm_right_finger_left_joint'], dofs['arm_right_finger_right_joint']
         pad_dofs = [dofs[f'arm_left_pad_{i}_buffer_joint'] for i in (1, 2, 3)]
         lift_i = dofs['lift_joint']
+        sl_i, sr_i = dofs['slider_left_joint'], dofs['slider_right_joint']          # used only by plans with a 'two_stop' base move
         tgt = np.array(art.get_joint_positions()[0], float)
         tgt[il] = tgt[ir] = 0.024
         art.set_joint_position_targets(tgt.reshape(1, -1))
@@ -322,11 +326,16 @@ def main():
             tt = np.concatenate([[0.0], ts])
             T = float(tt[-1])
             n = int(np.ceil(T / DT))
+            lf0, lf1 = seg.get('lift_from'), seg.get('lift_to')                # optional: the segment is made by the robot LIFT joint (cosine ease over T); absent in all older plans
             for k in range(1, n + 1):
                 tc = k * DT
                 tgt[arm_idx[arm]] = [np.interp(min(tc, T), tt, qs[:, j]) for j in range(6)]
+                if lf1 is not None:
+                    tgt[lift_i] = lf0 + (lf1 - lf0) * 0.5 * (1 - np.cos(np.pi * min(tc, T) / T))
                 step(1)
             tgt[arm_idx[arm]] = qs[-1]
+            if lf1 is not None:
+                tgt[lift_i] = lf1
 
         def ramp_lift(v, speed=0.1):
             a = float(tgt[lift_i])
@@ -429,58 +438,100 @@ def main():
         if lifts[1] != lifts[0]:
             say(f'lift moves {lifts[0]:+.3f} -> {lifts[1]:+.3f} m (arms at home)')
             ramp_lift(lifts[1])
-        # ---- right arm
-        trk['phase'] = '4_gripper_approach_clamp'
-        t_pre = (t + 0.004 - 0.008) / 2.0
-        say('gripper arm moves in front of the cabinet')
-        for sg in plan['arms']['right']:
-            if sg['name'].startswith(('R0', 'R1')) and 'descend' not in sg['name'] and 'down' not in sg['name']:
-                run_traj('right', sg)
-        say('gripper pre-close to t + 4 mm')
-        close_profile(0.024, t_pre, False)
-        step(int(0.2 / DT))
-        c_pre = carton_pose()[0]
-        say('gripper ' + ('approaches horizontally' if args.mode == 'front' else 'descends') + ' (<= 20 mm/s)')
-        for sg in plan['arms']['right']:
-            if sg['name'].startswith('R2') or 'descend' in sg['name']:
-                run_traj('right', sg)
-        step(int(0.3 / DT))
-        c_app = carton_pose()[0]
-        S['4a_approach'] = dict(carton_shift_mm=float(np.linalg.norm(c_app - c_pre) * 1000), neighbour_disp_mm=trk['nb_disp'] * 1000, ok=np.linalg.norm(c_app - c_pre) < 0.002)
-        say('clamp (24.3 N per finger)')
-        c_before_clamp = carton_pose()[0]
-        close_profile(t_pre, tool_api.GRIP_CLOSE_Q, True)
-        step(int(0.5 / DT))
-        qq_ = art.get_joint_positions()[0]
-        gap = 0.008 + qq_[il] + qq_[ir]
-        e = art.get_measured_joint_efforts()[0]
-        c_clamped = carton_pose()[0]
-        S['4b_clamp'] = dict(gap_mm=float(gap * 1000), gap_error_mm=float((gap - t) * 1000), carton_shift_during_close_mm=float(np.linalg.norm(c_clamped - c_before_clamp) * 1000),
-                             finger_effort_N=float(abs(e[il])), ok=abs(gap - t) <= 0.001 and gap > 0.0085)
-        rel_ref = rel_to_gripper()
-        trk['phase'] = '6_extract_7_lift'
-        say('gripper pulls the carton straight out')
-        cz0, cy0 = float(carton_pose()[0][2]), float(carton_pose()[0][1])
-        gy0 = float(gripper_frame()[0][1])
-        ext = next(s for s in plan['arms']['right'] if s['name'].startswith('R4'))
-        run_traj('right', ext)
-        step(int(0.3 / DT))
-        cy1, gy1 = float(carton_pose()[0][1]), float(gripper_frame()[0][1])
-        rel1 = rel_to_gripper()
-        S['6_extract'] = dict(carton_travel_mm=float((cy0 - cy1) * 1000), gripper_travel_mm=float((gy0 - gy1) * 1000), slip_mm=float(np.linalg.norm(rel1 - rel_ref) * 1000),
-                              carton_lift_max_mm=float(trk['tgt_dz'] * 1000), neighbour_disp_mm=trk['nb_disp'] * 1000, neighbour_tilt_deg=trk['nb_tilt'], carton_rotation_deg=trk['tgt_tilt'],
-                              carton_fully_clear=bool((carton_pose()[0][1] + l / 2) < cab.boxes['Body_Left'][0][1] - 0.005),
-                              arm_joint_err_max_rad=trk['jerr_seg'].get(ext['name'], 0.0),
-                              ok=abs((cy0 - cy1) - (gy0 - gy1)) < 0.002 and np.linalg.norm(rel1 - rel_ref) < 0.002 and trk['tgt_dz'] < 0.002 and trk['nb_disp'] < 0.003 and trk['nb_tilt'] < 5.0)
-        say('lift 50 mm')
-        run_traj('right', next(s for s in plan['arms']['right'] if s['name'].startswith('R5')))
-        step(int(0.5 / DT))
-        cz2 = float(carton_pose()[0][2])
-        rel2 = rel_to_gripper()
-        S['7_lift50'] = dict(carton_rise_mm=float((cz2 - cz0) * 1000), slip_mm_total=float(np.linalg.norm(rel2 - rel_ref) * 1000), carton_rotation_deg=trk['tgt_tilt'],
-                             carton_rotation_final_deg=angle_between(cq0, carton_pose()[1]),
-                             ok=abs((cz2 - cz0) * 1000 - 50.0) <= 2.0 and np.linalg.norm(rel2 - rel_ref) < 0.002 and trk['tgt_tilt'] < 5.0 and angle_between(cq0, carton_pose()[1]) < 5.0)
-        sample()
+        ts = plan.get('two_stop')
+        if ts and not args.left_only:                          # two AMR stops: the base moves between the arm phases (plans without 'two_stop' are not affected)
+            trk['phase'] = '5b_amr_move'
+            s2 = ts['stop2']
+            Rcw2, tcw2 = np.array(s2['cabinet_to_world']['R']), np.array(s2['cabinet_to_world']['t'])
+            Rrc2, trc2 = Rcw2.T, -Rcw2.T @ tcw2
+            assert np.allclose(Rrc2, Rrc, atol=1e-9), 'the AMR move keeps the heading'
+            dist = float(np.linalg.norm(trc2 - trc))
+            speed = float(ts['amr_move']['speed_mps'])
+            T_mv = max(0.5, dist * np.pi / (2.0 * speed))        # cosine-eased straight line: peak speed = `speed`
+            say(f"AMR re-parks to stop 2 (d {plan['d'] * 1000:.0f}->{s2['d'] * 1000:.0f}, lat {plan['lat'] * 1000:.0f}->{s2['lat'] * 1000:.0f} mm), {speed * 1000:.0f} mm/s")
+            pos_ref = np.array(shelf_view.get_world_poses()[0], float)
+            dev_t, dev_nb = 0.0, 0.0
+            n_mv = int(np.ceil(T_mv / DT))
+            for k in range(1, n_mv + 1):
+                tt_ = trc + (trc2 - trc) * (0.5 * (1 - np.cos(np.pi * k / n_mv)))
+                wf.GetAttribute('physics:localPos0').Set(Gf.Vec3f(*[float(x) for x in (Rrc @ wf_pos0 + tt_)]))
+                step(1)
+                if k % 12 == 0 or k == n_mv:
+                    dv = np.linalg.norm(np.array(shelf_view.get_world_poses()[0], float) - pos_ref, axis=1)
+                    dev_t = max(dev_t, float(dv[ti]))
+                    dev_nb = max(dev_nb, float(max(dv[i] for i in range(len(dv)) if i != ti)))
+            step(int(0.5 / DT))
+            say('sliders / lift to the stop-2 values (arms home)')
+            sl2, sr2, lf2 = float(s2['slider_left']), float(s2['slider_right']), float(s2['lift'])
+            a0 = np.array([tgt[sl_i], tgt[sr_i], tgt[lift_i]])
+            a1 = np.array([sl2, sr2, lf2])
+            n_sl = max(1, int(np.max(np.abs(a1 - a0)) / float(ts['amr_move'].get('slider_speed_mps', 0.05)) / DT))
+            for k in range(n_sl):
+                v_ = a0 + (a1 - a0) * (k + 1) / n_sl
+                tgt[sl_i], tgt[sr_i], tgt[lift_i] = v_
+                step(1)
+            step(int(0.5 / DT))
+            pos_end = np.array(shelf_view.get_world_poses()[0], float)
+            dv = np.linalg.norm(pos_end - pos_ref, axis=1)
+            dev_t, dev_nb = max(dev_t, float(dv[ti])), max(dev_nb, float(max(dv[i] for i in range(len(dv)) if i != ti)))
+            qj = art.get_joint_positions()[0]
+            S['5b_amr_move'] = dict(distance_mm=dist * 1000, time_s=T_mv, peak_speed_mps=speed, carton_shift_max_mm=dev_t * 1000, neighbour_shift_max_mm=dev_nb * 1000,
+                                    slider_left_err_mm=float(abs(qj[sl_i] - sl2) * 1000), slider_right_err_mm=float(abs(qj[sr_i] - sr2) * 1000), lift_err_mm=float(abs(qj[lift_i] - lf2) * 1000),
+                                    ok=dev_t < 0.002 and dev_nb < 0.002 and abs(qj[sl_i] - sl2) < 0.002 and abs(qj[sr_i] - sr2) < 0.002 and abs(qj[lift_i] - lf2) < 0.002)
+            M['parking_stop2'] = dict(d_mm=s2['d'] * 1000, lateral_mm=s2['lat'] * 1000, lift_m=s2['lift'], slider_left_m=s2['slider_left'], slider_right_m=s2['slider_right'])
+        if not args.left_only:                                 # --left-only: suction steps only, the gripper arm stays at home
+            # ---- right arm
+            trk['phase'] = '4_gripper_approach_clamp'
+            t_pre = (t + 0.004 - 0.008) / 2.0
+            say('gripper arm moves in front of the cabinet')
+            for sg in plan['arms']['right']:
+                if sg['name'].startswith(('R0', 'R1')) and 'descend' not in sg['name'] and 'down' not in sg['name']:
+                    run_traj('right', sg)
+            say('gripper pre-close to t + 4 mm')
+            close_profile(0.024, t_pre, False)
+            step(int(0.2 / DT))
+            c_pre = carton_pose()[0]
+            say('gripper ' + ('approaches horizontally' if args.mode == 'front' else 'descends') + ' (<= 20 mm/s)')
+            for sg in plan['arms']['right']:
+                if sg['name'].startswith('R2') or 'descend' in sg['name']:
+                    run_traj('right', sg)
+            step(int(0.3 / DT))
+            c_app = carton_pose()[0]
+            S['4a_approach'] = dict(carton_shift_mm=float(np.linalg.norm(c_app - c_pre) * 1000), neighbour_disp_mm=trk['nb_disp'] * 1000, ok=np.linalg.norm(c_app - c_pre) < 0.002)
+            say('clamp (24.3 N per finger)')
+            c_before_clamp = carton_pose()[0]
+            close_profile(t_pre, tool_api.GRIP_CLOSE_Q, True)
+            step(int(0.5 / DT))
+            qq_ = art.get_joint_positions()[0]
+            gap = 0.008 + qq_[il] + qq_[ir]
+            e = art.get_measured_joint_efforts()[0]
+            c_clamped = carton_pose()[0]
+            S['4b_clamp'] = dict(gap_mm=float(gap * 1000), gap_error_mm=float((gap - t) * 1000), carton_shift_during_close_mm=float(np.linalg.norm(c_clamped - c_before_clamp) * 1000),
+                                 finger_effort_N=float(abs(e[il])), ok=abs(gap - t) <= 0.001 and gap > 0.0085)
+            rel_ref = rel_to_gripper()
+            trk['phase'] = '6_extract_7_lift'
+            say('gripper pulls the carton straight out')
+            cz0, cy0 = float(carton_pose()[0][2]), float(carton_pose()[0][1])
+            gy0 = float(gripper_frame()[0][1])
+            ext = next(s for s in plan['arms']['right'] if s['name'].startswith('R4'))
+            run_traj('right', ext)
+            step(int(0.3 / DT))
+            cy1, gy1 = float(carton_pose()[0][1]), float(gripper_frame()[0][1])
+            rel1 = rel_to_gripper()
+            S['6_extract'] = dict(carton_travel_mm=float((cy0 - cy1) * 1000), gripper_travel_mm=float((gy0 - gy1) * 1000), slip_mm=float(np.linalg.norm(rel1 - rel_ref) * 1000),
+                                  carton_lift_max_mm=float(trk['tgt_dz'] * 1000), neighbour_disp_mm=trk['nb_disp'] * 1000, neighbour_tilt_deg=trk['nb_tilt'], carton_rotation_deg=trk['tgt_tilt'],
+                                  carton_fully_clear=bool((carton_pose()[0][1] + l / 2) < cab.boxes['Body_Left'][0][1] - 0.005),
+                                  arm_joint_err_max_rad=trk['jerr_seg'].get(ext['name'], 0.0),
+                                  ok=abs((cy0 - cy1) - (gy0 - gy1)) < 0.002 and np.linalg.norm(rel1 - rel_ref) < 0.002 and trk['tgt_dz'] < 0.002 and trk['nb_disp'] < 0.003 and trk['nb_tilt'] < 5.0)
+            say('lift 50 mm')
+            run_traj('right', next(s for s in plan['arms']['right'] if s['name'].startswith('R5')))
+            step(int(0.5 / DT))
+            cz2 = float(carton_pose()[0][2])
+            rel2 = rel_to_gripper()
+            S['7_lift50'] = dict(carton_rise_mm=float((cz2 - cz0) * 1000), slip_mm_total=float(np.linalg.norm(rel2 - rel_ref) * 1000), carton_rotation_deg=trk['tgt_tilt'],
+                                 carton_rotation_final_deg=angle_between(cq0, carton_pose()[1]),
+                                 ok=abs((cz2 - cz0) * 1000 - 50.0) <= 2.0 and np.linalg.norm(rel2 - rel_ref) < 0.002 and trk['tgt_tilt'] < 5.0 and angle_between(cq0, carton_pose()[1]) < 5.0)
+            sample()
 
         def classify(a):
             if a.startswith(tpath):
@@ -541,7 +592,7 @@ def main():
         M['success'] = all(v.get('ok', True) for v in S.values()) and not unexpected
         if rec['on']:
             failed = [k for k, v in S.items() if not v.get('ok', True)] + (['contacts'] if unexpected else [])
-            card = ('RESULT: SUCCESS  (all steps OK, no unexpected contact)', (120, 255, 120, 255)) if M['success'] else ('RESULT: FAIL  ' + ', '.join(failed), (255, 110, 110, 255))
+            card = (('RESULT: SUCCESS  (' + ('suction steps only, ' if args.left_only else 'all steps OK, ') + 'no unexpected contact)'), (120, 255, 120, 255)) if M['success'] else ('RESULT: FAIL  ' + ', '.join(failed), (255, 110, 110, 255))
             for _ in range(60):
                 rec_frame(card)
             for nm, pr in rec['procs'].items():
@@ -563,7 +614,7 @@ def main():
 
     names = list(TARGETS) if args.targets == 'all' else args.targets.split(',')
     for tn in names:
-        if not (PLANS / f"{args.mode}_{tn}{'_yaw180' if args.yaw180 else ''}.json").exists():
+        if not (PLANS / f"{args.mode}_{tn}{'_yaw180' if args.yaw180 else ''}{args.plans_suffix}.json").exists():
             results['runs'].append(dict(target=tn, skipped='no feasible parking pose / plan'))
             continue
         try:

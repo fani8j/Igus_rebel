@@ -77,6 +77,20 @@ a{color:var(--accent)}
 tr.pick td{background:var(--accent-soft)}
 .tablewrap{background:linear-gradient(to right,var(--surface) 30%,rgba(255,255,255,0)),linear-gradient(to left,var(--surface) 30%,rgba(255,255,255,0)) 100% 0,linear-gradient(to right,rgba(0,0,0,.12),transparent) 0 0,linear-gradient(to left,rgba(0,0,0,.12),transparent) 100% 0;background-color:var(--surface);background-repeat:no-repeat;background-size:40px 100%,40px 100%,14px 100%,14px 100%;background-attachment:local,local,scroll,scroll}
 .placement td:nth-child(2),.placement td:last-child{white-space:normal;min-width:20ch}
+
+.gantt{min-width:760px;padding:12px 14px 8px;display:flex;flex-direction:column;gap:6px;font-size:.78rem}
+.gantt .lane{display:grid;grid-template-columns:78px 1fr;align-items:center;gap:8px}
+.gantt .lane>b{font-family:var(--f-mono);font-size:.72rem;color:var(--muted);font-weight:600;text-transform:uppercase}
+.gantt .track{position:relative;height:26px;background:var(--bg);border-radius:3px}
+.gantt .bar{position:absolute;top:2px;height:22px;border-radius:3px;background:var(--accent-soft);border:1px solid var(--accent);color:var(--fg);font-family:var(--f-mono);font-size:.68rem;line-height:20px;padding:0 4px;overflow:hidden;white-space:nowrap}
+.gantt .bar.ok{background:var(--ok-soft);border-color:var(--ok)} .gantt .bar.wait{background:var(--wait-soft);border-color:var(--wait)}
+.gantt .axis{position:relative;height:16px;margin-left:86px;font-family:var(--f-mono);font-size:.68rem;color:var(--muted)}
+.gantt .axis span{position:absolute;transform:translateX(-50%)}
+.gantt .grid{position:absolute;top:0;bottom:0;border-left:1px dashed var(--rule)}
+h4{font-family:var(--f-display);font-size:1rem;margin:0}
+.note{font-size:.88rem;color:var(--muted);max-width:80ch}
+.sub{display:flex;flex-direction:column;gap:14px}
+.sub>h3{border-top:1px solid var(--rule);padding-top:18px}
 </style>
 </head>
 <body>
@@ -86,51 +100,64 @@ tr.pick td{background:var(--accent-soft)}
 <header>
   <span class="eyebrow">Dual igus ReBeL on a lift stand · medicine carton shelf pick</span>
   <h1>Medicine Shelf-Pick Study</h1>
-  <div class="meta"><span>2026-10-15</span><span>Isaac Sim 5.1 · MoveIt 2 Humble (mock)</span></div>
-  <p class="lede">Can the dual-arm robot pull a medicine carton out of the real stocked cabinet with a suction tool and then take it with the gripper? This report covers the tool design, the vacuum pump choice, tool-only grasp tests, and the full-robot test.</p>
+  <div class="meta"><span>2026-11-20 (first version 2026-10-15, tool v5)</span><span>Isaac Sim 5.1 · MoveIt 2 Humble (mock)</span></div>
+  <p class="lede">Can the dual-arm robot pull a medicine carton out of the real stocked cabinet with a suction tool and then take it with the gripper? This report covers the tool design, the vacuum requirement, tool-only grasp tests, the full-robot test and, since 2026-10-29 and 2026-11-13, the v7 tool, the pick plans for shelf 2 and the simulation studies. Sections or sentences marked <span class="pill bad">SUPERSEDED</span> are kept as history; the current state is in the key findings and the sections after the full-robot test.</p>
 </header>
 
 <section>
-  <h2>Key findings</h2>
+  <h2>Key findings (2026-11-20)</h2>
   <ul class="findings">
-    <li><span class="pill wait">SIM</span><span><b>All results are from simulation (Isaac Sim 5.1); nothing has been built or measured yet.</b> The cabinet is measured, but carton mass, friction, side forces between cartons and pad leakage are estimates. The grasp runs test reach, clearances and how much the cartons move. They do not test suction holding force: the most loaded pad carried at most 0.7 N, against a release limit of about 5.8 N per pad (17.4 N for all three).</span></li>
-    <li><span class="pill ok">PASS</span><span><b>The front grasp passed for the 7 tested cartons on shelves 3–6.</b> One run each, on the full robot model: carton pulled 100 mm, neighbours moved ≤ 1.3 mm, slip ≤ 0.3 mm, no arm contact with the cabinet.</span></li>
-    <li><span class="pill bad">FAIL</span><span><b>Shelves 1 and 2 cannot be reached</b> (carton floors at 0.17 m and 0.49 m), even with the lift at its lowest. Shelf 1 is 12–20 cm short; shelf 2 is a near miss (the suction pose is 24 mm short with a pad touching a neighbour, and the path down from home is blocked); it would need about 250 mm more lift travel downward.</span></li>
-    <li><span class="pill bad">FAIL</span><span><b>The first carton next to the cabinet side wall (E2) cannot be picked.</b> The carton lies completely behind the cabinet's 18 mm front trim, so the suction pads hit the trim and the tool hits the side wall. With a straight approach, turning the tool 180° or making it longer does not help. Options: stock the first carton 25–33 mm from the wall, pick wall cartons by hand, or design a tool for an angled approach (not studied in detail).</span></li>
-    <li><span class="pill wait">RISK</span><span><b>The grasp does not tolerate a 3° tool angle.</b> At 3° of yaw the pull pushes the neighbour 4.4 mm and the run fails. Only 0° and 3° were tested, so the allowed angle is not known; the wrist camera should measure the spine angle before pressing.</span></li>
+    <li><span class="pill wait">SIM</span><span><b>All results are from simulation (Isaac Sim 5.1 and kinematic checks); the sources contain no real-robot result.</b> The cabinet is measured, but carton mass, friction, side forces between cartons, pad leakage and the camera model are estimates or assumptions. The pads carried at most 1.35 N in the sims (0.96 N in the single-stop run), against a release limit of 5.8 N per pad.</span></li>
+    <li><span class="pill ok">PASS</span><span><b>Front grasp, shelves 3&ndash;6 (tool v5, 2026-10-15): 7 of 7 cartons passed.</b> One run each on the full robot model: carton pulled 100 mm, neighbours moved &le; 1.3 mm, slip &le; 0.3 mm. With the v7 tool the same 7 targets still pass the kinematic regression (joint margins equal or larger) and the Isaac re-runs.</span></li>
+    <li><span class="pill ok">NEW</span><span><b>Left tool is now suction tool v7:</b> v6 with a 40&deg; bend in the one printed body. With it the left arm reaches shelf 2 (T2), but only with the robot 0.34&ndash;0.41 m from the cabinet front. Two plans pass in Isaac: the front two-stop plan (the robot moves 73 mm back between the arms) and a single-stop top-down plan (130 mm pull, gripper tilted 15&deg;).</span></li>
+    <li><span class="pill ok">NEW</span><span><b>Both arms on one clock: 14.9 s</b> from both arms at home to the carton clamped and lifted 50 mm (26.5 s at the old speeds), plan F, simulation only. Plan F is very tight against positioning error (lateral &lt; 2 mm, yaw &lt; 0.1&deg;). A camera capture stop of 0.6 s with the Gemini 305 on the left tool removes most of that sensitivity (17.8 s cycle), but only in a simulated camera with assumed parameters.</span></li>
+    <li><span class="pill bad">SUPERSEDED</span><span><s>Shelves 1 and 2 cannot be reached.</s> Shelf 2 can be reached with v7 (above). <b>Shelf 1 still cannot:</b> v7 best effort is 181.4 mm from the press pose, joint 2 at its 139&deg; limit.</span></li>
+    <li><span class="pill bad">FAIL</span><span><b>The first carton next to the cabinet side wall (E2) cannot be picked</b> (result of 2026-10-15 with the v5 tool; not re-run with v7). The pads hit the 18 mm front trim and the tool hits the side wall.</span></li>
+    <li><span class="pill wait">RISK</span><span><b>Tool pitch and angle matter.</b> At 3&deg; yaw the v5 grasp failed (neighbour dragged 4.4 mm). The flat 4.8 mm oval pad seals only to about 3&ndash;4&deg; (bench test 0 still to run). The 10 mm buffer is enough only if the camera corrects depth, and the sim correction did not correct pitch along the spine (section Buffer stroke).</span></li>
+    <li><span class="pill bad">SUPERSEDED</span><span><s>Preferred pump: Schmalz ECBPi 12; fallback KNF N 838.</s> The KNF N 838 is dropped (operator, 2026-11-19: lead time and price) and the operator is sourcing a pump locally. The pump comparison stays as the requirement: &minus;17 to &minus;44 kPa at the pads depending on how tightly the cartons are packed, and the leak per pad each pump tolerates.</span></li>
+    <li><span class="pill ok">DECIDED</span><span><b>No per-pad check valves</b> (operator, 2026-11-13). With valves the pump-side switch reads &minus;49 kPa with nothing attached, so the &minus;40 kPa gate goes blind.</span></li>
+    <li><span class="pill wait">RISK</span><span><b>Biggest open risks:</b> real gap contrast between cartons in Gemini 305 images (the lateral estimate depends on it), arm-to-arm calibration (needs &le; 6 mm and &le; 0.3&deg; for the 5 mm neighbour limit), lateral aliasing (unique only within &plusmn;8.5 mm), and the side force that packed neighbours put on the pulled carton (drag threshold about 0.3&ndash;1 N for T2).</span></li>
   </ul>
 </section>
 
 <section>
   <h2>Hardware</h2>
   <div class="spec">
-    <div><h3>Left arm · suction tool v5</h3><dl>
-      <dt>Pads</dt><dd>3 × SMC ZP2-T4030WNK10-B5</dd>
+    <div><h3>Left arm · suction tool v7</h3><dl>
+      <dt>Pads</dt><dd>3 × SMC ZP2-T4030WNK10-B5, 60 mm pitch</dd>
+      <dt>Bend</dt><dd>40° in the one printed body</dd>
+      <dt>Body</dt><dd>1 printed part, PA12-CF, 60.4 g</dd>
       <dt>Camera</dt><dd>1 × Orbbec Gemini 305</dd>
-      <dt>Body</dt><dd>1 printed part, PA12-CF</dd>
-      <dt>Mass</dt><dd>0.204 kg (0.209 with screws)</dd>
-      <dt>Barcode</dt><dd>decoded from colour stream</dd></dl></div>
+      <dt>Scanner</dt><dd>Zebra SE4710 + PL3307-B decoder (back since 2026-10-29)</dd>
+      <dt>Mass</dt><dd>0.2179 kg (0.2231 with screws)</dd>
+      <dt>CoG</dt><dd>25.5 mm off the flange axis (v6: 4.4 mm)</dd>
+      <dt>History</dt><dd>v5: 0.204 kg, no bend, no scanner (first version of this report)</dd></dl></div>
     <div><h3>Right arm · gripper</h3><dl>
       <dt>Model</dt><dd>SMC LEHF20K2-48</dd>
       <dt>Force</dt><dd>24.3 N per finger nominal (±25 %)</dd>
       <dt>Stroke</dt><dd>0–24 mm per finger</dd></dl></div>
     <div><h3>Vacuum pump</h3><dl>
-      <dt>Preferred</dt><dd>Schmalz ECBPi 12 24V-DC (pending bench test)</dd>
-      <dt>Part no.</dt><dd>10.03.01.00314</dd>
-      <dt>Rating</dt><dd>12 L/min · −75 kPa max · 13 W</dd>
-      <dt>Mass</dt><dd>0.775 kg</dd>
-      <dt>Location</dt><dd>lift carriage pocket P1</dd></dl></div>
+      <dt>Status</dt><dd>not chosen; operator is sourcing locally</dd>
+      <dt>Dropped</dt><dd>KNF N 838 (2026-11-19: lead time, price)</dd>
+      <dt>Earlier</dt><dd>Schmalz ECBPi 12 "preferred" (superseded)</dd>
+      <dt>Requirement</dt><dd>see Pump comparison</dd></dl></div>
     <div><h3>Robot</h3><dl>
       <dt>Lift</dt><dd>ZLW-20120, 1250 mm stroke</dd>
       <dt>Arms</dt><dd>2 × igus ReBeL, 460 mm apart</dd>
       <dt>Sliders</dt><dd>660 mm X rail</dd>
       <dt>Head camera</dt><dd>Gemini 336L, 1.79 m up the stand</dd></dl></div>
   </div>
-  <p class="caption">Pump sizing: the worst case modelled (cartons jammed at 6 N per side) needs −44 kPa at the pads. The ECBPi still holds about −51 kPa with a 1 L/min leak per pad. A single small on-tool pump (igus SLZ-100) drops to −17 kPa at a 0.5 L/min leak and is not enough. Carton mass, friction and side forces are estimates, not measurements.</p>
+  <p class="caption"><b>Pump sizing (requirement, still valid):</b> the worst case modelled (cartons jammed at 6 N per side) needs &minus;44 kPa at the pads. That is a requirement on the pump and the leak, not a pump choice. In the 2026-10-15 version the ECBPi held about &minus;51 kPa with a 1 L/min leak per pad, and a single small on-tool pump (igus SLZ-100) dropped to &minus;17 kPa at a 0.5 L/min leak. Carton mass, friction and side forces are estimates, not measurements.</p>
+  <div class="two">
+    <figure><img src="media/tool_v7_vs_v6_side.jpg" alt="Side view of suction tool v6 (straight) next to v7 (40 degree bend)" loading="lazy"><figcaption class="caption">v6 (straight, 0.2199 kg) and v7 (40&deg; bend built into the body). The bend sits just above the hub plate; the hub is flat on the flange.</figcaption></figure>
+    <figure><img src="media/tool_v7_iso.jpg" alt="Isometric view of suction tool v7 on the link6 housing" loading="lazy" style="max-height:380px;object-fit:contain;background:#fff"><figcaption class="caption">v7 isometric on the link6 housing (grey). Pad bar and body in orange, three pads and elbows, Gemini 305 beside the pad row.</figcaption></figure>
+  </div>
+  <figure><img src="media/tool_v7_shelf2_press.jpg" alt="Suction tool v7 pressed on a shelf 2 carton with the wrist at the planned pose" loading="lazy"><figcaption class="caption">v7 pressed on a shelf 2 carton (Terumo Accuforce 220 × 250 × 16 mm, neighbours 15 mm proud) at the planned T2 press pose: joint 5 = &minus;12&deg;, joint 6 = 44&deg;. Renders from <code>suction_tool_v7/renders/</code>.</figcaption></figure>
+  <p class="note">v7 facts: the pad frame sits 46.0 mm from the idealised 40&deg; study (45 mm closer to the flange axis, 9.4 mm higher). link6 to suction TCP: xyz = (57.208, 0, 131.178) mm, 40&deg; about y. Nearest approach of the tool to the wrist links over the whole joint 5/6 grid: 50.5 mm. Strength (first-order models, no FEA): min safety factor 6.9 at the pad bar root; layer adhesion of the bar, which prints at 50&deg; to the bed, is not covered. Nothing was run on a robot; <code>xacro</code> and <code>check_urdf</code> passed.</p>
 </section>
 
 <section>
-  <h2>Grasp sequence (front mode)</h2>
+  <h2>Grasp sequence (front mode, first version, tool v5)</h2>
   <ol class="steps">
     <li>The suction tool presses the carton spine about 5 mm past first contact; the pads compress under 1 mm and the loose carton is pushed back about 4.5 mm.</li>
     <li>Vacuum on, −50 kPa.</li>
@@ -142,7 +169,7 @@ tr.pick td{background:var(--accent-soft)}
 </section>
 
 <section>
-  <h2>Test 1: tools only, real cabinet</h2>
+  <h2>Test 1: tools only, real cabinet (2026-10-15, tool v5)</h2>
   <p class="prose">The two tools were moved along set paths without arms, to test only the contact physics (pull, effect on neighbours, clamp, slip). The simulated suction release is enforced by a software monitor set to the calculated pull-off force (pad area × vacuum): it released at 17.2 N against 17.4 N calculated at −50 kPa. This does not model real seal leakage, peeling or carton flex.</p>
   <p class="prose">Target names: T1–T8 are cartons in the middle of a row; E1 and E2 are cartons at the end of a row (E2 next to the cabinet side wall). Top-down: the gripper takes the carton from above after the pull. Front: it takes it from the front (the method used on the full robot).</p>
   <div class="tablewrap"><table>
@@ -169,7 +196,7 @@ tr.pick td{background:var(--accent-soft)}
 </section>
 
 <section>
-  <h2>Sensitivity checks</h2>
+  <h2>Sensitivity checks (2026-10-15, tool v5)</h2>
   <p class="prose">Target T5 (Angiolite, shelf 4) was repeated with one condition changed at a time, using the front grasp and the tools without arms.</p>
   <div class="tablewrap"><table>
     <thead><tr><th>Condition</th><th>Result</th><th>Pull mm</th><th>Neighbour moved mm</th><th>Carton turned °</th><th>Shift when gripper closes mm</th><th>Min gap to neighbour mm</th></tr></thead>
@@ -184,7 +211,7 @@ tr.pick td{background:var(--accent-soft)}
 </section>
 
 <section>
-  <h2>Test 2: full robot</h2>
+  <h2>Test 2: full robot (2026-10-15, tool v5)</h2>
   <p class="prose">The robot model (stand, lift and both arms with their tools) was placed in front of the cabinet. For each target, the lift height was chosen so that both arms can do the whole sequence: every point reachable within joint limits, straight-line contact moves, and clearance from the cabinet, the other cartons, the robot's own stand and the other arm. The robot's position in front of the cabinet was also adjusted per shelf group (410–440 mm from the cabinet front, up to 55 mm sideways). Each target was run once; the motions were time-scheduled joint paths, not a camera-driven run.</p>
 
   <div class="two">
@@ -210,7 +237,7 @@ tr.pick td{background:var(--accent-soft)}
         </g>
         <g>
           <text class="lab" x="246" y="400">S1</text><text x="268" y="400" fill="var(--bad)" style="fill:var(--bad)">no reach</text>
-          <text class="lab" x="246" y="340">S2</text><text x="268" y="340" style="fill:var(--bad)">no reach</text>
+          <text class="lab" x="246" y="340">S2</text><text x="268" y="340" style="fill:var(--wait)">v7: T2 only</text>
           <text class="lab" x="246" y="288">S3</text><text x="268" y="288" style="fill:var(--ok)">OK</text>
           <text class="lab" x="246" y="225">S4</text><text x="268" y="225" style="fill:var(--ok)">OK</text>
           <text class="lab" x="246" y="160">S5</text><text x="268" y="160" style="fill:var(--ok)">OK</text>
@@ -218,13 +245,13 @@ tr.pick td{background:var(--accent-soft)}
         </g>
         <text x="40" y="466">floor · heights in m · shelf floor tops</text>
       </svg>
-      <figcaption class="caption">Cabinet elevation to scale (2.16 m tall, 0.98 m inside width). The shaded band marks the shelves the robot can reach (3–6). Labels give the result per shelf.</figcaption>
+      <figcaption class="caption">Cabinet elevation to scale (2.16 m tall, 0.98 m inside width). The shaded band marks the shelves the robot reached with the v5 tool (3–6). Shelf 2 is now reachable with v7 (see Pick plans).</figcaption>
     </figure>
     <div class="tablewrap" style="align-self:start"><table>
       <thead><tr><th>Target</th><th>Shelf</th><th>Result</th><th>Lift</th></tr></thead>
       <tbody>
         <tr><td>T1</td><td class="n">1</td><td><span class="pill bad">not reachable</span></td><td class="n">–</td></tr>
-        <tr><td>T2</td><td class="n">2</td><td><span class="pill bad">not reachable</span></td><td class="n">–</td></tr>
+        <tr><td>T2</td><td class="n">2</td><td><span class="pill bad">not reachable (v5)</span> <span class="pill ok">v7: reachable</span></td><td class="n">–</td></tr>
         <tr><td>T3</td><td class="n">3</td><td><span class="pill ok">reachable</span></td><td class="n">24</td></tr>
         <tr><td>T4</td><td class="n">3</td><td><span class="pill ok">reachable</span></td><td class="n">24</td></tr>
         <tr><td>E1</td><td class="n">3</td><td><span class="pill ok">reachable</span></td><td class="n">24</td></tr>
@@ -262,7 +289,8 @@ tr.pick td{background:var(--accent-soft)}
 </section>
 
 <section>
-  <h2>Shelves 1 and 2: closest attempt</h2>
+  <h2>Shelves 1 and 2: closest attempt (2026-10-15, tool v5)</h2>
+  <div class="callout"><b><span class="pill bad">SUPERSEDED for shelf 2</span></b> With tool v7 shelf 2 (T2) is reachable (section Pick plans with tool v7). Shelf 1 is still not: v7 best effort for T1 is 181.4 mm (the straight v5 tool: 195 mm), joint 2 at its 139&deg; limit. The table below is the v5 result.</div>
   <p class="prose">With the robot 410 mm in front of the cabinet, the lift at its lowest position and the sliders at home, each arm was moved as close to its target pose as it can get under relaxed clearance checks. Gaps are tool point minus target; "above" means the tool stops higher than the target.</p>
   <div class="tablewrap"><table>
     <thead><tr><th>Target</th><th>Arm</th><th>Gap</th><th>Vertical</th><th>Depth</th><th>Sideways</th><th>Angle</th><th>Blocked by</th></tr></thead>
@@ -288,12 +316,12 @@ tr.pick td{background:var(--accent-soft)}
 </section>
 
 <section>
-  <h2>Tool and pump designs</h2>
-  <p class="prose">Drag to rotate, scroll to zoom, right-drag to pan. Models are in the tool flange frame (link6); the grid is 10 mm.</p>
+  <h2>Tool and pump designs (viewer)</h2>
+  <p class="prose">The suction tool is v7 (rebuilt from <code>suction_tool_v7/meshes/visual</code> with <code>pack_models.py</code>). The pump shown is the earlier ECBPi shape, kept only as a size reference. Drag to rotate, scroll to zoom, right-drag to pan. Models are in the tool flange frame (link6); the grid is 10 mm.</p>
   <div class="viewers">
     <figure class="viewer">
       <div class="vbox" id="v-suction"><span class="vmsg">Loading 3D model…</span></div>
-      <figcaption><div><b>Suction tool v5</b> · left arm</div><span class="caption">3 × ZP2 pads on a 60 mm pitch, Gemini 305 beside the pad row, one printed PA12-CF body. 0.204 kg.</span>
+      <figcaption><div><b>Suction tool v7</b> · left arm</div><span class="caption">3 × ZP2 pads on a 60 mm pitch, 40° bend in one printed PA12-CF body, Gemini 305 and SE4710 scanner. 0.2179 kg. (v5, the first version of this report, had no bend.)</span>
         <div class="legend" id="lg-suction"></div></figcaption>
     </figure>
     <figure class="viewer">
@@ -305,14 +333,15 @@ tr.pick td{background:var(--accent-soft)}
     </figure>
     <figure class="viewer">
       <div class="vbox" id="v-pump"><span class="vmsg">Loading 3D model…</span></div>
-      <figcaption><div><b>Vacuum pump</b> · Schmalz ECBPi 12 24V-DC</div><span class="caption">Simplified shape from the datasheet drawing: rounded-triangle body 151.5 mm across, Ø76 mm collar, 88.6 mm tall, 0.775 kg. Not the Schmalz CAD. Integrated sensor, vent valve and IO-Link; M12-8 connector.</span>
+      <figcaption><div><b>Vacuum pump</b> · Schmalz ECBPi 12 24V-DC (earlier preferred pump, superseded; reference only)</div><span class="caption">Simplified shape from the datasheet drawing: rounded-triangle body 151.5 mm across, Ø76 mm collar, 88.6 mm tall, 0.775 kg. Not the Schmalz CAD. Integrated sensor, vent valve and IO-Link; M12-8 connector.</span>
         <div class="legend"><span><i style="background:#c9ced6"></i>Housing</span><span><i style="background:#2b6fd6"></i>Ø76 collar</span><span><i style="background:#2b2f36"></i>M12 connector</span></div></figcaption>
     </figure>
   </div>
   <div class="two">
-    <figure><img src="media/pump_location_P1.png" alt="Pump box location P1 in the lift carriage bracket pocket" loading="lazy"><figcaption class="caption">Pump location P1: the pocket in the lift carriage bracket, under the X rail. The pump moves with the lift, so no drag chain is needed. The box shown is the 110 × 200 × 100 mm search envelope. The ECBPi body is 151.5 mm across and 88.6 mm tall, so it should fit the 194 mm wide pocket lying flat, but not across the search box's 110 mm side; confirm with the Schmalz CAD. Tube to the suction tool about 1.6 m, Ø4.</figcaption></figure>
+    <figure><img src="media/pump_location_P1.png" alt="Pump box location P1 in the lift carriage bracket pocket" loading="lazy"><figcaption class="caption">Pump location P1 (sized for the earlier ECBPi; the local pump is not chosen, so re-check with its real size): the pocket in the lift carriage bracket, under the X rail. The pump moves with the lift, so no drag chain is needed. The box shown is the 110 × 200 × 100 mm search envelope. The ECBPi body is 151.5 mm across and 88.6 mm tall, so it should fit the 194 mm wide pocket lying flat, but not across the search box's 110 mm side; confirm with the Schmalz CAD. Tube to the suction tool about 1.6 m, Ø4.</figcaption></figure>
     <div class="prose" style="display:flex;flex-direction:column;gap:12px">
-      <h3>Why this pump (preferred, pending tests)</h3>
+      <h3>Why this pump <span class="pill bad">SUPERSEDED</span></h3>
+      <p class="note">First-version text. The operator is now sourcing a pump locally; the sentences below describe the ECBPi only.</p>
       <p>The ECBPi is a 24 V electric vacuum generator with the vacuum sensor, the vent (release) valve and part-present output built in, so no extra valve block or sensor is needed. It draws 0.6 A at 24 V.</p>
       <p>There is no room for it on the platform beside the stand, and on the tool it would add 0.775 kg at the wrist, so it goes on the lift carriage. Fallback if more flow is needed: 2 × Thomas 1520VDP BLDC.</p>
     </div>
@@ -320,7 +349,8 @@ tr.pick td{background:var(--accent-soft)}
 </section>
 
 <section>
-  <h2>Pump comparison</h2>
+  <h2>Pump requirement and comparison (reference)</h2>
+  <div class="callout"><b>The KNF N 838 is dropped</b> (operator, 2026-11-19: lead time and price). The operator is sourcing a pump locally. The comparison below is kept as reference: read the &quot;vacuum needed&quot; table as the requirement, and the leak columns as what a pump with that flow and vacuum tolerates. A local pump needs its own flow and vacuum curve checked against these numbers.</div>
   <p class="prose">Five vacuum sources were simulated with the 3 suction pads, the tube from the pump to the tool, and air leaking past each pad. Leakage depends on the carton surface and is not measured yet, so the question is how much leak each pump can tolerate before the vacuum drops below what the pull needs.</p>
   <figure><img src="media/pump_vacuum_vs_leak.png" alt="Line chart of the vacuum each pump holds at the pads versus leakage per pad, with the vacuum needed for loose, packed, tight and jammed cartons" loading="lazy"><figcaption class="caption">Vacuum each pump holds at the pads versus air leaking past each pad. Dashed lines: vacuum needed to pull the carton for four packing cases (safety factor 2). A pump is good enough for a case as long as its curve stays above that line.</figcaption></figure>
   <h3>Vacuum needed to pull one carton</h3>
@@ -337,16 +367,35 @@ tr.pick td{background:var(--accent-soft)}
     <thead><tr><th>Pump</th><th>Where</th><th>Free flow</th><th>Max vacuum</th><th>Power</th><th>Mass</th><th>Loose</th><th>Packed</th><th>Tight</th><th>Jammed</th></tr></thead>
     <tbody>
       <tr><td>igus SLZ-100 (Schmalz ECBPMi)</td><td>on tool</td><td class="n">1.6 L/min</td><td class="n">60 kPa</td><td class="n">7 W</td><td class="n">–</td><td class="n">0.50</td><td class="n">0.40</td><td class="n">0.25</td><td class="n">0.11</td></tr>
-      <tr class="pick"><td><b>Schmalz ECBPi 12 (preferred)</b></td><td>stand P1</td><td class="n">12 L/min</td><td class="n">75 kPa</td><td class="n">13 W</td><td class="n">0.78 kg</td><td class="n">3.98</td><td class="n">3.30</td><td class="n">2.37</td><td class="n">1.36</td></tr>
+      <tr><td>Schmalz ECBPi 12 (earlier preferred, superseded)</td><td>stand P1</td><td class="n">12 L/min</td><td class="n">75 kPa</td><td class="n">13 W</td><td class="n">0.78 kg</td><td class="n">3.98</td><td class="n">3.30</td><td class="n">2.37</td><td class="n">1.36</td></tr>
       <tr><td>1 × Thomas 1520VDP BLDC</td><td>stand</td><td class="n">16 L/min</td><td class="n">80 kPa</td><td class="n">31 W</td><td class="n">0.42 kg</td><td class="n">5.31</td><td class="n">4.44</td><td class="n">3.23</td><td class="n">2.01</td></tr>
       <tr><td>2 × Thomas 1520VDP BLDC</td><td>stand</td><td class="n">32 L/min</td><td class="n">80 kPa</td><td class="n">62 W</td><td class="n">0.84 kg</td><td class="n">9.52</td><td class="n">7.97</td><td class="n">5.81</td><td class="n">3.60</td></tr>
-      <tr><td>KNF N 838 KN.29DC-B</td><td>stand</td><td class="n">34 L/min</td><td class="n">90 kPa</td><td class="n">55 W</td><td class="n">1.9 kg</td><td class="n">10.43</td><td class="n">8.82</td><td class="n">6.63</td><td class="n">4.42</td></tr>
+      <tr><td>KNF N 838 KN.29DC-B <span class="pill bad">DROPPED</span></td><td>stand</td><td class="n">34 L/min</td><td class="n">90 kPa</td><td class="n">55 W</td><td class="n">1.9 kg</td><td class="n">10.43</td><td class="n">8.82</td><td class="n">6.63</td><td class="n">4.42</td></tr>
     </tbody></table></div>
-  <p class="caption">Leak values in L/min per pad. The ECBPi evacuates the pads in 0.05–0.18 s (at half the leak it tolerates in each case) and has the sensor, vent valve and part-present output built in. The on-tool SLZ-100 only works if the pads hardly leak. Assumptions: carton 0.15 kg, floor friction 0.5, side friction 0.4, pull acceleration 1 m/s², safety factor 2, pad area 1.16 cm², choked leak model (ISO 6358, b = 0.5), Ø4 tube 1.6 m from the stand (0.15 m for the on-tool pump), no filter or valve losses. Only the KNF curve is published; the other curves use the KNF shape scaled to each pump's rated flow and vacuum. Side forces between cartons are estimates and dominate the result.</p>
+  <p class="caption">Leak values in L/min per pad. (Old text) The ECBPi evacuates the pads in 0.05–0.18 s (at half the leak it tolerates in each case) and has the sensor, vent valve and part-present output built in. The on-tool SLZ-100 only works if the pads hardly leak. Assumptions: carton 0.15 kg, floor friction 0.5, side friction 0.4, pull acceleration 1 m/s², safety factor 2, pad area 1.16 cm², choked leak model (ISO 6358, b = 0.5), Ø4 tube 1.6 m from the stand (0.15 m for the on-tool pump), no filter or valve losses. Only the KNF curve is published; the other curves use the KNF shape scaled to each pump's rated flow and vacuum. Side forces between cartons are estimates and dominate the result.</p>
 </section>
 
 <section>
-  <h2>Pump placement on the stand</h2>
+  <h2>Per-pad check valves: evaluated, not adopted</h2>
+  <p class="prose">Question: if one of the three pads loses its seal, can a vacuum-saving valve in each pad line keep the other two pads at vacuum? Model: the same pump, trunk and leak model as the pump comparison, with SMC ZP2V-W4 valves (orifice 0.7 mm: effective area 1.95 mm&sup2; open, 0.38 mm&sup2; closed, closing flow 8 L/min, from the catalogue ES100-81) in series with each pad. The model pump is the KNF N 838 curve (2 m &Oslash;6&times;4 trunk). That pump is dropped, so read the numbers as the effect of the valves, not as numbers for the final pump.</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Case</th><th>No valves (v7 plumbing): pads / switch kPa</th><th>ZP2V-W4-07: pads / switch kPa</th></tr></thead>
+    <tbody>
+      <tr><td>3 pads sealed, 1 L/min each</td><td class="n">&minus;78.6 / &minus;80.0</td><td class="n">&minus;78.4 / &minus;80.0</td></tr>
+      <tr><td>3 pads on rough carton, 4 L/min each</td><td class="n">&minus;46.6 / &minus;52.5</td><td class="n">&minus;45.2 / &minus;52.6</td></tr>
+      <tr><td>one pad lost, 2 sealed</td><td class="n"><b>&minus;18.3</b> (all 3) / &minus;29.7</td><td class="n"><b>&minus;65.2</b> (the 2 sealed) / &minus;67.2</td></tr>
+      <tr><td>nothing attached</td><td class="n">&minus;2.0 / &minus;16.2</td><td class="n">&minus;0.6 / <b>&minus;49.3</b></td></tr>
+    </tbody></table></div>
+  <ul class="steps">
+    <li><b>Benefit:</b> with the 0.7 mm valves two remaining pads keep &minus;65 kPa after one pad is lost. Without valves all three drop to &minus;18 kPa.</li>
+    <li><b>Cost:</b> with nothing attached all three valves close, but their orifices still pass about 13 L/min, so the pump-side switch reads &minus;49 kPa. A correctly held rough carton reads &minus;52.6 kPa, and the gate is &minus;40 kPa. The gate can no longer tell a missed grasp from a hold. Valves only make sense together with pad-side (on-tool) vacuum sensing.</li>
+    <li>The 0.5 mm valve closes at 5 L/min, only 1 L/min above a rough-carton pad. A fixed 0.8 mm orifice starves a rough-carton pad to &minus;24 kPa.</li>
+  </ul>
+  <div class="callout"><b>Decision (operator, 2026-11-13): no valves.</b> The v7 plumbing and the pump-side &minus;40 kPa gate stay. A pad lost during the pull drops all three pads; the carton stays on the shelf, partly pulled, and the pick is retried.</div>
+</section>
+
+<section>
+  <h2>Pump placement on the stand (sized for the earlier pump)</h2>
   <p class="prose">The team reports no room for the pump on the platform beside the stand, so six spots on the stand were ranked for a 110 × 200 × 100 mm box (room for the pump, valve and wiring) with at least 10 mm clearance over the full lift stroke and slider travel.</p>
   <figure><img src="media/pump_candidates.png" alt="Stand with the candidate pump box locations highlighted" loading="lazy"><figcaption class="caption">Candidate locations on the stand.</figcaption></figure>
   <div class="tablewrap"><table class="placement">
@@ -363,11 +412,312 @@ tr.pick td{background:var(--accent-soft)}
 </section>
 
 <section>
-  <h2>Highlight reel</h2>
+  <h2>Buffer stroke of the pads</h2>
+  <p class="prose">The pads are SMC ZP2-T4030WNK10-B5: a 10 mm non-rotating buffer with a spring of 1&ndash;3 N. The question is whether 10 mm of stroke is enough once the robot has to seat three pads on a carton spine.</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Budget item (with camera depth correction)</th><th>mm</th></tr></thead>
+    <tbody>
+      <tr><td>Minimum seat (pad lip touches and seals)</td><td class="n">1.5</td></tr>
+      <tr><td>Depth residual after correction, each side of the nominal press</td><td class="n">1.5</td></tr>
+      <tr><td>Tilt residual across &plusmn;60 mm (outer pads), each side</td><td class="n">0.5</td></tr>
+      <tr><td>No-bottom-out reserve</td><td class="n">1.0</td></tr>
+      <tr><td><b>Total = 1.5 + 2 &times; (1.5 + 0.5) + 1.0</b></td><td class="n"><b>6.5</b></td></tr>
+    </tbody></table></div>
+  <ul class="steps">
+    <li><b>With the camera correction, 10 mm is enough</b> at a nominal press of about 5 mm. The sim press was 4.6 &plusmn; 1.5 mm past first contact (plan F).</li>
+    <li><b>Without the camera depth correction</b> (cartons up to 15 mm proud of the row) the stroke would have to be 15&ndash;20 mm, more than the 10 mm pad has.</li>
+    <li><b>Tool pitch must follow the measured spine angle.</b> Uncorrected, 3&deg; of pitch makes the outer pads (60 mm from the centre) differ by &plusmn;3 mm (60 mm &times; tan 3&deg; = 3.1 mm), and a 10&deg; lean by &plusmn;10 mm (10.6 mm). The flat 4.8 mm oval pad seals only to about 3&ndash;4&deg; (bench test 0 will measure it).</li>
+  </ul>
+  <div class="callout"><b>Assumptions.</b> The two residuals (1.5 mm depth, 0.5 mm tilt) are sim-based assumptions, not measurements. In the camera study the estimator corrects lateral, depth, height and yaw about the vertical axis, but <b>not</b> the plane tilt (pitch along the spine). The tilt residual therefore has no sim backing yet. The sim estimator depth error was 0.34 mm rms; the 1.5 mm is the press criterion of the open-loop band, not the camera error.</div>
+</section>
+
+<section>
+  <h2>Pick plans with tool v7</h2>
+  <p class="prose">All numbers in this section are kinematic checks and Isaac runs; MoveIt has not confirmed the transits (the free-space transits use a strict RRT as a stand-in).</p>
+  <h3>Reach of the left arm to shelf 2 (T2)</h3>
+  <p class="prose">Left suction sequence only (stage, press, pull 100 mm, release, retract, transits from home). <i>d</i> = distance from the robot front to the cabinet front. Best pose per <i>d</i> from a search over lateral offset, lift and left slider.</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>d mm</th><th>Feasible</th><th>Min joint margin</th><th>Tool to neighbours</th><th>Left stand clearance</th><th>Parking corners passed (&plusmn;20 mm, &plusmn;1.5&deg;)</th></tr></thead>
+    <tbody>
+      <tr><td class="n">300 / 320</td><td><span class="pill bad">no</span></td><td class="n">&ndash;</td><td class="n">&ndash;</td><td class="n">&ndash;</td><td>IK exists, every pose collides</td></tr>
+      <tr><td class="n">340</td><td><span class="pill ok">yes</span></td><td class="n">0.1&deg;</td><td class="n">6.0 mm</td><td class="n">18 mm</td><td class="n">3/8</td></tr>
+      <tr><td class="n">360</td><td><span class="pill ok">yes</span></td><td class="n">21.2&deg;</td><td class="n">6.0 mm</td><td class="n">33 mm</td><td class="n">0/8</td></tr>
+      <tr><td class="n">380</td><td><span class="pill ok">yes</span></td><td class="n">24.2&deg;</td><td class="n">6.0 mm</td><td class="n">19 mm</td><td class="n">4/8</td></tr>
+      <tr><td class="n">400</td><td><span class="pill ok">yes</span></td><td class="n">27.0&deg;</td><td class="n">6.0 mm</td><td class="n">18 mm</td><td class="n">3/8</td></tr>
+      <tr><td class="n">410</td><td><span class="pill ok">yes</span></td><td class="n">&ndash;</td><td class="n">&ndash;</td><td class="n">&ndash;</td><td>wider grid only; 23 collision-free poses</td></tr>
+      <tr><td class="n">420 and up</td><td><span class="pill bad">no</span></td><td class="n">&ndash;</td><td class="n">&ndash;</td><td class="n">&ndash;</td><td>no IK at 430 and up (0 of 2205 poses)</td></tr>
+    </tbody></table></div>
+  <p class="caption">So T2 works only at d = 0.34&ndash;0.41 m. The report text of the reach check says "0.34, 0.36, 0.38, 0.40" and its extended probe also finds 0.41 (the suction tool README says 0.34&ndash;0.41; 0.42 fails). The right gripper needs d about 0.45&ndash;0.47 for a straight 182 mm extract, so a <b>single front stop is not possible</b> (no left pose at d &ge; 0.43). Parking error is thin: 0&ndash;4 of 8 corners pass at &plusmn;20 mm / &plusmn;1.5&deg;. The other shelves still pass with v7: T3&ndash;T8 and E1, joint margins equal or larger (T5 6.2 &rarr; 11.05&deg;, T6 7.2 &rarr; 13.3&deg;). T1 still fails (181.4 mm error, joint 2 at its limit).</p>
+
+  <h3>Plan 1: front two-stop (T2)</h3>
+  <ul class="steps">
+    <li><b>Stop 1, left suction:</b> d 380 mm, lateral 120 mm, lift &minus;0.6235, left joint margin 33.0&deg;. Pull 100 mm, release, retract.</li>
+    <li><b>Move the robot:</b> 73 mm away from the cabinet, 80 mm sideways (108.3 mm, 3.4 s; whole-robot clearance 350 mm).</li>
+    <li><b>Stop 2, right gripper:</b> d 453 mm, straight extract 182 mm, lift 50 mm. Right joint margin only 3.00&deg;; worst clearance 2.87 mm to the stand.</li>
+    <li>Parking tolerance (corners passed, stop 1 / stop 2): 3 mm and 0.3&deg; 8/8 and 6/8; 5 mm and 0.5&deg; 7/8 and 3/8.</li>
+    <li>Isaac robot run (T2, JSON result): all 9 steps OK, neighbours &le; 0.15 mm, joint tracking error 0.049 rad.</li>
+  </ul>
+
+  <h3>Plan 2: single-stop top-down, 130 mm pull (T2)</h3>
+  <ul class="steps">
+    <li>The left suction pulls T2 by 130 mm and holds. The right gripper, tilted +15&deg; (fingertips into the cabinet), comes down from above, clamps 42.5 mm behind the pulled spine, the suction lets go, the left arm retracts, the right arm extracts 152 mm and lifts 50 mm.</li>
+    <li>One stop: d 380 mm, lateral 80 mm, lift &minus;0.6235. No robot move.</li>
+    <li>Why not a plain in-place top grasp: the headroom above T2 is 9 mm and the free slot beside it 0.5 mm per side, so the gripper cannot reach the carton without a pull.</li>
+    <li>The <b>left arm caps the pull at 130 mm</b>: at 145 mm no left pose passes the retract (stand clearance).</li>
+    <li>The CoM of the carton is 15 mm inside the shelf edge at 130 mm. This is why the release and tipping studies below were done.</li>
+  </ul>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Item</th><th>Top-down, single stop</th><th>Front, two-stop (v7)</th></tr></thead>
+    <tbody>
+      <tr><td>Stops</td><td>one</td><td>two (robot moves 73 mm back)</td></tr>
+      <tr><td>Pull</td><td class="n">130 mm</td><td class="n">100 mm</td></tr>
+      <tr><td>Right joint margin</td><td class="n">27.8&deg;</td><td class="n">3.00&deg;</td></tr>
+      <tr><td>Right worst clearance</td><td class="n">27.9 mm (tool to cabinet)</td><td class="n">2.87 mm (robot to stand)</td></tr>
+      <tr><td>Left joint margin</td><td class="n">30.7&deg;</td><td class="n">33.0&deg;</td></tr>
+      <tr><td>Right parking corners passed, 3 mm / 5 mm</td><td class="n">8/8 / 7/8</td><td class="n">6/8 / 3/8</td></tr>
+      <tr><td>Grasp</td><td>top edge, pads 80 % on the face, tool tilted +15&deg;</td><td>front, pads across the thickness</td></tr>
+    </tbody></table></div>
+  <p class="caption">The top-down plan has better kinematic margins but physical unknowns: the 130 mm pull (the Isaac pull test of 2026-10-15 covers 100 mm), the tilted grasp (the gripper README assumes &plusmn;1&deg;), and a pad grip 42.5 mm from the spine whose hold margin was not re-derived.</p>
+  <p class="note">Earlier angled-tool study (40&deg;, 30&ndash;50&deg; acceptable): no tool angle makes T2 pickable by the full front sequence because the right gripper blocks it independently of the angle. That is why the two-stop and top-down plans exist. In the extract study (40&deg; adapter) a front straight 182 mm extract at a left-feasible pose had 0 feasible candidates; the best one broke the 15 mm stand rule by 12.7 mm. A re-planned T5 front sequence passes with v7 in Isaac; the earlier committed T5 plan with the v7 tool failed (JSON result, needs the new plan).</p>
+</section>
+
+<section>
+  <h2>Simulation studies of 2026-11-13</h2>
+  <p class="prose">Seven studies on the T2 pick (shelf 2, Accuforce 220 &times; 250 &times; 16 mm), Isaac Sim 5.1 with the real D200 dual-arm model and tool v7. All are simulation only: the pad is a rigid constraint that opens instantly (no leakage or seal dynamics), cartons are rigid boxes with the CoM at the centre, one deterministic run per case.</p>
+
+  <div class="sub">
+  <h3>1. Tipping at release</h3>
+  <p class="prose"><b>Verdict:</b> a partly pulled carton stays standing after the suction lets go while its CoM is inside the shelf front edge. 68 of 72 runs pass. The 4 fails are all the zero-margin case: 15 mm proud and a 130 mm pull (margin &minus;0.2 mm).</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Initially proud</th><th>Pull 100 mm</th><th>Pull 115 mm</th><th>Pull 130 mm</th></tr></thead>
+    <tbody>
+      <tr><td>0 mm</td><td><span class="pill ok">PASS</span> margin 45 mm</td><td><span class="pill ok">PASS</span> 30 mm</td><td><span class="pill ok">PASS</span> 15 mm</td></tr>
+      <tr><td>10 mm</td><td><span class="pill ok">PASS</span> 35 mm</td><td><span class="pill ok">PASS</span> 20 mm</td><td><span class="pill ok">PASS</span> 5 mm</td></tr>
+      <tr><td>15 mm</td><td><span class="pill ok">PASS</span> 30 mm</td><td><span class="pill ok">PASS</span> 15 mm</td><td><span class="pill bad">FAIL</span> 0 mm (2 of 4 runs)</td></tr>
+    </tbody></table></div>
+  <ul class="steps">
+    <li>Every cell with a CoM margin of +4.8 mm or more passes, for both shelves (T2, T5), both masses (0.10, 0.15 kg) and both release modes. Final tilt 0.00&deg;, movement after release 0.0 mm (dwell) or 0.3&ndash;0.6 mm (release while the tool still decelerates).</li>
+    <li>At margin &minus;0.2 mm, T2 tips 5&deg; against the board above and slides 10 mm. T5 (more headroom) falls to the floor. The tip starts about 0.3 s after the vent.</li>
+    <li>Mass has no effect; tipping is geometric. The dynamic release is not worse than the dwell, but its pull ended 1.2 mm early, so do not read it as safer.</li>
+    <li>For the single-stop top-down plan: release-first is stable when the carton starts flush or &le; 10 mm proud, with no margin against a CoM 15 mm further out. The hold sequence (study 3) does not depend on this margin.</li>
+  </ul>
+  <p class="caption"><b>Caveats:</b> margins are geometric for a uniform box; a &plusmn;3 mm CoM offset (product, flap) moves the limit by the same amount, so results at margin &le; 5 mm are &quot;at the limit&quot;. Real pad venting over 10&ndash;100 ms is not modelled. Bench test 12 checks this on real cartons.</p>
+
+  <h3>2. Neighbour drag</h3>
+  <p class="prose"><b>Verdict:</b> drag is set by the sideways pressure of the neighbours on the target. With no side pressure no neighbour moves (all 32 zero-force runs: &le; 0.0004 mm). Above a threshold the two immediate neighbours ride out with the target, usually by the whole pull distance.</p>
+  <p class="prose">Threshold: the neighbour rides along once the carton-carton friction mu<sub>cc</sub> &times; F exceeds its shelf friction 0.25 &times; m g, so <b>F* = 0.25 m g / mu<sub>cc</sub></b>.</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Target</th><th>Mass</th><th>F* at mu<sub>cc</sub> 0.2</th><th>F* at 0.4</th><th>F* at 0.6</th><th>Sim result</th></tr></thead>
+    <tbody>
+      <tr><td>T2 Accuforce</td><td class="n">0.082 kg (0.80 N)</td><td class="n">1.0 N</td><td class="n">0.50 N</td><td class="n">0.33 N</td><td style="white-space:normal;min-width:34ch">no drag up to 0.25 N at every mu<sub>cc</sub>; at 0.5 N: mu 0.2 none, mu 0.4 one neighbour 26&ndash;38 mm, mu 0.6 both full distance; at 1 N almost all fail</td></tr>
+      <tr><td>T5 Angiolite</td><td class="n">0.128 kg (1.26 N)</td><td class="n">1.6 N</td><td class="n">0.8 N</td><td class="n">0.5 N</td><td style="white-space:normal;min-width:34ch">no drag up to 0.5 N; at 1 N mu 0.2 none, 0.4 and 0.6 full drag</td></tr>
+    </tbody></table></div>
+  <ul class="steps">
+    <li>Only the 2 immediate neighbours move; the second neighbours stay within 0.6 mm. A dragged neighbour stays pressed against the target and does not fall into the gap. Pull speed (10 or 50 mm/s) has no systematic effect.</li>
+    <li>The suction never let go: peak pad tension 0.73 N against 5.8 N per pad, in all 148 runs.</li>
+    <li>Consequence: the pull works without dragging only while the side pressure per neighbour stays below about 0.3&ndash;1 N for T2. That is a few tens of grams. A real packed row (1 mm clearance per 17 mm pitch) may or may not have it, so the packing force must be measured on a real shelf before the pull is relied on.</li>
+  </ul>
+  <p class="caption"><b>Caveats:</b> one sample per case; static friction of real cardboard scatters much more than the three values tested; the contact solver may mis-estimate drag at small normal forces.</p>
+
+  <h3>3. Top-down T2, single stop, with the robot</h3>
+  <p class="prose"><b>Verdict:</b> the single-stop top-down plan works in Isaac in both sequences, with no unexpected contact. The hold sequence (the gripper clamps before the suction releases) loses nothing against release-first.</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Metric</th><th>Hold (clamp, then release)</th><th>Release first</th></tr></thead>
+    <tbody>
+      <tr><td>Result</td><td><span class="pill ok">all 9 steps OK</span></td><td><span class="pill ok">all steps OK</span></td></tr>
+      <tr><td>Net pull from rest pose</td><td class="n">130.83 mm</td><td class="n">130.83 mm</td></tr>
+      <tr><td>Max pad tension (limit 5.8 N)</td><td class="n">0.96 N</td><td class="n">0.96 N</td></tr>
+      <tr><td>Carton shift when the suction lets go</td><td class="n">0.28 mm</td><td class="n">0.78 mm</td></tr>
+      <tr><td>CoM margin to the shelf edge at release</td><td class="n">14.1 mm</td><td class="n">14.9 mm</td></tr>
+      <tr><td>Clamp gap (carton 16 mm)</td><td class="n">15.96 mm</td><td class="n">16.00 mm</td></tr>
+      <tr><td>Extract: slip / neighbour movement</td><td class="n">0.03 / 0.68 mm</td><td class="n">0.05 / 0.59 mm</td></tr>
+      <tr><td>Lift rise</td><td class="n">49.94 mm</td><td class="n">49.95 mm</td></tr>
+      <tr><td>Carton rotation max</td><td class="n">0.25&deg;</td><td class="n">0.25&deg;</td></tr>
+      <tr><td>Joint tracking error max / effort max</td><td class="n">0.058 rad / 17.7 %</td><td class="n">0.058 rad / 17.6 %</td></tr>
+    </tbody></table></div>
+  <figure><img src="media/sim_topdown_single130_hold.jpg" alt="Right gripper descending, tilted 15 degrees, beside the pulled carton" loading="lazy"><figcaption class="caption">Hold run: the right gripper (tilted +15&deg;) transits and descends while the left arm holds the carton. Still from the tiled video (front-left, side close-up, head camera).</figcaption></figure>
+  <p class="caption"><b>Small margins by design:</b> tool to neighbours 6.4 mm (rule 3 mm), tool to tool 23 mm in the hold run (rule 10 mm), planner slack 2.6 mm (tool to cabinet) and 3.7 mm (robot to stand). <b>Caveats:</b> one run per sequence; no parking error, pad leakage or real cardboard; the AMR is a static placeholder; slider L is &minus;0.005973 for both arms (deviation from the earlier study).</p>
+
+  <h3>4. Both arms on one clock (parallel pre-seat)</h3>
+  <p class="prose"><b>Verdict:</b> running both arms on one clock cuts the pick from about 43 s plus dwells (sequential plan) to 26.5 s at the old speeds and to <b>14.9 s</b> with faster transits, extract and lift (plan F). All Isaac checks pass, no unexpected contact, and the dense two-arm clearance check (10 ms, all rules plus 3 mm margin) is clean. 14.9 s runs from both arms at home to the carton clamped and lifted 50 mm; the left arm is home at 16.8 s.</p>
+  <p class="caption">Plan F timeline (one clock, seconds). Bars are the segments of the table in <code>sim_parallel_preseat.md</code>; the suction bar runs from vacuum on to vent.</p>
+<div class="tablewrap"><div class="gantt" role="img" aria-label="Timeline of plan F, both arms on one clock, 14.9 seconds"><div class="lane"><b>left</b><div class="track"><div class="bar " style="left:0.00%;width:16.79%" title="L0 home&rarr;stage 0.00-2.82 s">L0 home&rarr;stage</div><div class="bar " style="left:16.79%;width:7.26%" title="L0b 2.82-4.04 s">L0b</div><div class="bar " style="left:24.05%;width:12.20%" title="L1 approach 4.04-6.09 s">L1 approach</div><div class="bar wait" style="left:39.23%;width:14.23%" title="L3 pull 65 mm/s 6.59-8.98 s">L3 pull 65 mm/s</div><div class="bar " style="left:68.27%;width:4.05%" title="L4a 11.47-12.15 s"></div><div class="bar " style="left:72.32%;width:6.25%" title="L4c 12.15-13.20 s"></div><div class="bar " style="left:78.57%;width:21.37%" title="L6 &rarr; home 13.20-16.79 s">L6 &rarr; home</div></div></div><div class="lane"><b>suction</b><div class="track"><div class="bar ok" style="left:37.44%;width:29.05%" title="vacuum on (close 6.29 s, vent 11.17 s) 6.29-11.17 s">vacuum on (close 6.29 s, vent 11.17 s)</div></div></div><div class="lane"><b>right</b><div class="track"><div class="bar " style="left:0.00%;width:22.20%" title="R0 &rarr; waiting pose 0.00-3.73 s">R0 &rarr; waiting pose</div><div class="bar " style="left:42.20%;width:15.65%" title="R1 descent 20 mm/s 7.09-9.72 s">R1 descent 20 mm/s</div><div class="bar wait" style="left:71.85%;width:11.01%" title="R4 extract 12.07-13.92 s">R4 extract</div></div></div><div class="lane"><b>gripper</b><div class="track"><div class="bar ok" style="left:58.45%;width:6.25%" title="clamp 9.82-10.87 s"></div></div></div><div class="lane"><b>lift</b><div class="track"><div class="bar ok" style="left:84.05%;width:4.76%" title="lift 14.12-14.92 s"></div></div></div><div class="axis" style="margin-right:0"><span style="left:0.00%">0 s</span><span style="left:11.90%">2 s</span><span style="left:23.81%">4 s</span><span style="left:35.71%">6 s</span><span style="left:47.62%">8 s</span><span style="left:59.52%">10 s</span><span style="left:71.43%">12 s</span><span style="left:83.33%">14 s</span><span style="left:95.24%">16 s</span></div></div></div>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Variant</th><th>Carton lifted [s]</th><th>Left arm home [s]</th><th>Isaac</th><th>Max pad tension [N]</th><th>Max tracking error [rad]</th></tr></thead>
+    <tbody>
+      <tr><td>cons: sequential-plan speeds, arms in parallel</td><td class="n">26.5</td><td class="n">29.3</td><td><span class="pill ok">PASS</span></td><td class="n">0.94</td><td class="n">0.058</td></tr>
+      <tr><td>mid: transits 80 %, pull / extract 80 mm/s</td><td class="n">17.7</td><td class="n">19.8</td><td><span class="pill bad">FAIL</span></td><td class="n">1.34</td><td class="n">0.072</td></tr>
+      <tr><td>fast: transits 100 %, pull / extract 100 mm/s</td><td class="n">14.6</td><td class="n">16.5</td><td><span class="pill bad">FAIL</span></td><td class="n">1.35</td><td class="n">0.078</td></tr>
+      <tr><td>transits 100 %, pull / extract 50 mm/s (validated speed)</td><td class="n">16.7</td><td class="n">17.2</td><td><span class="pill ok">PASS</span></td><td class="n">0.93</td><td class="n">0.078</td></tr>
+      <tr class="pick"><td><b>F: transits 100 %, pull 65 (first 30 mm at 50), extract 100 mm/s</b></td><td class="n">14.9</td><td class="n">16.8</td><td><span class="pill ok">PASS</span></td><td class="n">0.93</td><td class="n">0.078</td></tr>
+    </tbody></table></div>
+  <figure><img src="media/sim_parallel_F.jpg" alt="Plan F: right gripper descends beside the pulled carton while the left arm pulls" loading="lazy"><figcaption class="caption">Plan F: the right gripper descends to the grasp pose, its open fingers straddling the carton, while the left arm is already pulling.</figcaption></figure>
+  <ul class="steps">
+    <li>The right gripper cannot wait at the pre pose (arm-arm clearance 7.4 mm, rule 15 mm). The lowest waiting pose is 25 mm above it, and it descends about 82 mm during the pull.</li>
+    <li>Plan F speeds: joint transits at 100 % of the real ReBeL limits (0.785 rad/s, 5.24 rad/s&sup2;), pull 65 mm/s after a 30 mm breakaway at 50 mm/s, extract 100 mm/s, lift 0.8 s. Vacuum gate 0.5 s, clamp confirm 0.3 s, vent dwell 0.3 s.</li>
+    <li>A constant pull of 80 or 100 mm/s makes the pad let go in the first 14&ndash;18 mm (the physical monitor never trips; the 30 mm slow start was found by trial).</li>
+    <li>Variants A2 (open fingertips 1&ndash;3 mm in front of the neighbours' spines) and B (right arm holds the neighbours) are geometrically infeasible: the board above leaves 9 mm headroom, so the fingers stay at least 20.8 mm in front of the spines at best.</li>
+  </ul>
+  <p class="caption"><b>Caveats:</b> 14.9 s is valid only in the simulator. The real arm has only been run at lower speeds, the pad model has no leakage, and several segments exceed the 0.05 rad tracking-error flag (up to 0.078 rad). The conservative alternatives are 26.5 s (current speed scales) and 16.7 s (100 % transits, 50 mm/s pull and extract). The cycle target of the first brief was 20&ndash;30 s; the updated one 15 s.</p>
+
+  <h3>5. Positioning error of plan F (open loop)</h3>
+  <p class="prose"><b>Verdict:</b> the open-loop tolerance of plan F is very small. It is set by the straddle slide and the clamp, not by arm clearances. The camera correction of the target pose is not optional for this plan.</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Axis</th><th>Practical band</th><th>What happens outside</th></tr></thead>
+    <tbody>
+      <tr><td>Lateral</td><td class="n">&lt; 2 mm</td><td>2 mm: open fingers (3.5 mm per side) rub the sliding carton (705 contact events, pick completes); 4 mm: neighbours dragged 6.2 mm in the extract (fail)</td></tr>
+      <tr><td>Yaw about the AMR origin (1&deg; = 15 mm at the shelf)</td><td class="n">&lt; 0.1&deg;</td><td>0.1&deg;: rubbing (701 events); 0.25&deg;: pull shortened to 126.4 mm</td></tr>
+      <tr><td>Depth</td><td class="n">&plusmn;1.5 mm (press criterion)</td><td>&plusmn;2 mm: press travel 2.6 / 6.6 mm (nominal 4.6); +5 mm: pads touch with 0.0 mm preload, pull 134.1 mm; &minus;5 mm: tool pushes the carton back 9.3 mm, pull 124.5 mm. The rest of the pick completes; &plusmn;5 mm if a 0&ndash;9 mm pad preload is acceptable</td></tr>
+      <tr><td>Height</td><td class="n">0 to +2 mm</td><td>&minus;2 mm fails only the 50 mm lift (47.9 mm)</td></tr>
+    </tbody></table></div>
+  <ul class="steps">
+    <li>A wider straddle gap (6.5 mm per side, cycle 15.0 s) lets lateral 2 mm and yaw 0.1&deg; pass. Lateral 3 mm still fails in the extract (neighbours 4.3 mm) and yaw 0.25&deg; fails at the slide.</li>
+    <li>With pure arm-clearance rules the limit is wider: the left suction tool against the neighbours (6.0 mm nominal, rule 3 mm) fails at lateral 5 mm or yaw 0.25&deg;.</li>
+  </ul>
+
+  <h3>6. Tolerance-first variant W (wide fingers)</h3>
+  <p class="prose"><b>Verdict:</b> wide fingers (14 mm per side, last descent after the pull) cost +2.3 s (17.2 s) and remove the slide failures, but <b>lateral tolerance does not improve</b>: the clamp centres the carton on the gripper, so a lateral error e pushes the carton sideways by about e while its rear 120 mm are still in the row, and drags the neighbours.</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th></th><th>Plan F (3.5 mm per side)</th><th>Plan W (14 mm per side)</th></tr></thead>
+    <tbody>
+      <tr><td>Cycle (carton lifted 50 mm)</td><td class="n">14.9 s</td><td class="n">17.2 s (two-stage close 16.9 s; 50 mm/s pull and extract 19.1 s)</td></tr>
+      <tr><td>Lateral</td><td class="n">&lt; 2 mm</td><td class="n">about &plusmn;1.5 mm (2 mm: neighbours 3.4 mm; 3 mm: 3.3 mm; 6 mm: 8.7 mm)</td></tr>
+      <tr><td>Yaw about the AMR origin</td><td class="n">&lt; 0.1&deg;</td><td class="n">&plusmn;0.25&deg; passes; 0.5&deg; fails (pads miss the spine)</td></tr>
+      <tr><td>Yaw about the target spine</td><td class="n">not tested in Isaac</td><td class="n">&plusmn;1&deg; passes</td></tr>
+      <tr><td>Depth</td><td class="n">&plusmn;1.5 mm</td><td class="n">&plusmn;1.5 mm (same left-arm press)</td></tr>
+      <tr><td>Height</td><td class="n">0 to +2 mm</td><td class="n">&minus;1 to +4 mm</td></tr>
+    </tbody></table></div>
+  <figure><img src="media/sim_parallel_W.jpg" alt="Plan W: right gripper with wide-open fingers descending after the pull" loading="lazy"><figcaption class="caption">Plan W: the right gripper descends with the fingers open wide after the pull.</figcaption></figure>
+  <p class="caption">Closing in two stages does not help (carton shift 3.5 vs 3.8 mm at 3 mm lateral), and the gripper has one mimic-coupled finger drive, so closing one finger first is impossible. A larger lateral tolerance needs a re-measurement of the pulled carton before the clamp, or lateral compliance of the gripper, not wider fingers.</p>
+
+  <h3>7. Gemini 305 camera correction</h3>
+  <p class="prose"><b>Verdict:</b> with one Gemini 305 on the left tool, plan W becomes insensitive to cabinet and AMR positioning error. A capture stop of 0.6 s at the end of the left transit (camera 0.21 m from the spines, sees the target, both neighbours and 13 more spines) gives the spine pose, and a local IK shift of all later waypoints takes 16&ndash;35 ms (no re-plan). <b>Cycle time 17.8 s</b> (W 17.2 s + 0.6 s; up to 18.1 s with a large shift).</p>
+  <figure><img src="media/sim_camera_view.jpg" alt="Simulated Gemini 305 image of the carton row with detected gap lines" loading="lazy"><figcaption class="caption">Simulated Gemini 305 view at the capture pose, with the detected gap lines in red. This case: injected lateral error 6 mm plus yaw 1&deg; (aliased, see below); estimate lateral +6.68 mm, depth &minus;1.25 mm, yaw +1.00&deg;, height &minus;0.22 mm.</figcaption></figure>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Estimator accuracy (rendered RGB + depth, 29 injected errors)</th><th>rms error</th></tr></thead>
+    <tbody>
+      <tr><td>Lateral</td><td class="n">0.07 mm</td></tr>
+      <tr><td>Depth</td><td class="n">0.34 mm</td></tr>
+      <tr><td>Height</td><td class="n">0.15 mm</td></tr>
+      <tr><td>Yaw</td><td class="n">0.054&deg;</td></tr>
+    </tbody></table></div>
+  <p class="caption">Depth comes from a plane fit over the carton block. The 0.5&ndash;1 mm gaps between spines are below the depth noise (0.6 mm), so lateral comes from the dark gap lines in the colour image (3 px wide) against the 17 mm spine pitch.</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Axis (one at a time)</th><th>W open loop (Isaac)</th><th>W with camera (Isaac)</th></tr></thead>
+    <tbody>
+      <tr><td>Cycle</td><td class="n">17.2 s</td><td class="n">17.8 s (17.6&ndash;18.1)</td></tr>
+      <tr><td>Lateral</td><td class="n">1.5 mm (3 mm: 3.3 mm neighbours; 4 mm: 7.2 mm)</td><td class="n">&plusmn;8 mm tested, neighbours 0.65 / 0.69 mm; the limit is the 17 mm pitch</td></tr>
+      <tr><td>Yaw about the AMR origin</td><td class="n">&lt; 0.25&deg;</td><td class="n">2&deg; tested (30 mm at the shelf), neighbours 0.36 mm; gate 3&deg;</td></tr>
+      <tr><td>Depth</td><td class="n">&plusmn;1.5 mm</td><td class="n">&minus;10 mm tested (0.35 mm); +9 mm OK; +10 mm fails closed; gate 12 mm</td></tr>
+      <tr><td>Height</td><td class="n">&minus;1 to +4 mm</td><td class="n">&plusmn;4 mm tested; gate 8 mm</td></tr>
+      <tr><td>Combined (6 mm, 5 mm, 1&deg;, 4 mm)</td><td class="n">fails</td><td class="n">passes, neighbours 0.8 mm</td></tr>
+    </tbody></table></div>
+  <h4>What the camera cannot see (now the limit)</h4>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Error</th><th>Neighbour displacement</th><th>Result</th></tr></thead>
+    <tbody>
+      <tr><td>Arm-to-arm calibration, lateral 2 mm</td><td class="n">0.4 mm</td><td><span class="pill ok">PASS</span></td></tr>
+      <tr><td>Arm-to-arm calibration, lateral 4 mm</td><td class="n">2.6 mm</td><td><span class="pill ok">PASS (3 mm)</span></td></tr>
+      <tr><td>Arm-to-arm calibration, lateral 5 mm</td><td class="n">3.1 mm</td><td><span class="pill wait">over 3 mm, under 5 mm</span></td></tr>
+      <tr><td>Arm-to-arm calibration, lateral 6 mm</td><td class="n">4.6 mm</td><td><span class="pill wait">over 3 mm, under 5 mm</span></td></tr>
+      <tr><td>Arm-to-arm calibration, yaw 0.25&deg; (= 2.2 mm lateral plus finger tilt)</td><td class="n">3.6 mm</td><td><span class="pill wait">over 3 mm, under 5 mm</span></td></tr>
+      <tr><td>Arm-to-arm calibration, yaw 0.5&deg;</td><td class="n">8.6 mm</td><td><span class="pill bad">FAIL</span></td></tr>
+      <tr><td>Pad seating offset up to 4 mm</td><td class="n">0.38 mm</td><td><span class="pill ok">PASS</span></td></tr>
+      <tr><td>Pad seating offset 6 mm</td><td class="n">1.3 mm</td><td><span class="pill bad">FAIL</span> left tool touches the neighbours</td></tr>
+    </tbody></table></div>
+  <p class="prose"><b>Required arm-to-arm calibration:</b> &le; 4 mm and &le; 0.2&deg; for the 3 mm neighbour criterion; <b>&le; 6 mm and &le; 0.3&deg; for the 5 mm criterion</b>. The repository hover test reports 1&ndash;2 mm.</p>
+  <div class="callout bad"><b>Aliasing risk.</b> The lateral estimate is unique only modulo the 17 mm spine pitch, so only within &plusmn;8.5 mm. A larger error (&plusmn;10 mm, or yaw above about 0.7&deg; about the AMR origin) makes the arm pick the neighbouring carton, which is the same product, without any warning. A real system must count spines from a reference landmark and confirm the barcode before pressing.</div>
+  <p class="caption"><b>Camera model assumptions (not in the repository, to be confirmed against the Orbbec datasheet):</b> pinhole 90&deg; by 64&deg; (fx = fy = 640 px), depth minimum 0.07 m, depth noise 0.2 mm + 0.2 % of range (0.6 mm at 0.2 m), clean RGB (no sensor noise, glare, exposure change, label wear). <b>The real gap contrast between cartons is the key risk of the lateral estimate.</b> The estimator was tuned on these renders (an existence proof, not a validated detector). Hand-eye and left-arm calibration errors were not injected; plane tilt is not corrected. The 0.2 s estimate budget is not met by the unoptimised python (0.26 s per image).</p>
+
+  <h3>Comparison of the plans (simulation only)</h3>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Plan</th><th>Cycle time</th><th>Tolerance (neighbours &lt; 3 mm, per axis)</th><th>Status</th></tr></thead>
+    <tbody>
+      <tr><td>Top-down single stop, sequential (hold)</td><td class="n">about 43 s + dwells (as quoted in the parallel study)</td><td>parking corners (kinematic): 5 mm / 0.5&deg; left 8/8, right 7/8</td><td><span class="pill ok">Isaac PASS</span></td></tr>
+      <tr><td>Parallel, old speeds (cons)</td><td class="n">26.5 s</td><td>not measured separately</td><td><span class="pill ok">Isaac PASS</span></td></tr>
+      <tr><td>Parallel, validated 50 mm/s</td><td class="n">16.7 s</td><td>not measured separately</td><td><span class="pill ok">Isaac PASS</span></td></tr>
+      <tr class="pick"><td>Parallel F (fastest)</td><td class="n">14.9 s</td><td>lateral &lt; 2 mm, yaw &lt; 0.1&deg;, depth &plusmn;1.5 mm, height 0 to +2 mm</td><td><span class="pill ok">Isaac PASS</span> <span class="pill wait">very tight</span></td></tr>
+      <tr><td>F, wide straddle (6.5 mm per side)</td><td class="n">15.0 s</td><td>lateral 2 mm and yaw 0.1&deg; pass; 3 mm and 0.25&deg; fail</td><td><span class="pill wait">sim only</span></td></tr>
+      <tr><td>W (14 mm per side)</td><td class="n">17.2 s</td><td>lateral about &plusmn;1.5 mm, yaw &plusmn;0.25&deg; (origin) / &plusmn;1&deg; (spine), depth &plusmn;1.5 mm, height &minus;1 to +4 mm</td><td><span class="pill ok">Isaac PASS</span></td></tr>
+      <tr><td>W + Gemini 305 correction</td><td class="n">17.8 s</td><td>lateral &plusmn;8 mm, yaw 2&deg;, depth &minus;10 mm, height &plusmn;4 mm tested; limited by arm-to-arm calibration (&le; 4 mm / 0.2&deg; for 3 mm, &le; 6 mm / 0.3&deg; for 5 mm)</td><td><span class="pill wait">sim only, assumed camera</span></td></tr>
+    </tbody></table></div>
+  <p class="caption">Every row is simulation only. No row has been run on the real robot or with a real camera.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Bench tests (no robot arm needed)</h2>
+  <p class="prose">The plan <code>BENCH_TEST_PLAN.md</code> has tests 0&ndash;12. They check what the CAD and the sims cannot: leakage, friction, hold, force, threshold and tipping on real cartons. Everything is done by hand; any test that moves a ReBeL needs explicit operator approval. Test 0 was meant to decide the pump; the plan still names the KNF N 838 module, which is now dropped, so its pump wording is out of date. Results are recorded in <code>bench_results/&lt;date&gt;.md</code>, one row per trial.</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>#</th><th>Test</th><th>Checks</th><th>Pump needed?</th></tr></thead>
+    <tbody>
+      <tr><td class="n">0</td><td>Pad leakage on carton</td><td>1 L/min per sealed pad, 4 L/min on rough carton; oval seals to 3&deg;; angle matrix 0&ndash;6&deg;</td><td>yes (any vacuum source and a flowmeter)</td></tr>
+      <tr class="pick"><td class="n">1</td><td>Carton mass</td><td>105&ndash;120 g estimate, 150 g design value</td><td><span class="pill ok">no</span></td></tr>
+      <tr class="pick"><td class="n">2</td><td>Pad friction mu</td><td>mu &ge; 0.5 on the carton face (TPU, silicone)</td><td><span class="pill ok">no</span></td></tr>
+      <tr class="pick"><td class="n">3</td><td>Grip hold, hanging</td><td>hold margin 1.54&times; for box 4</td><td><span class="pill ok">no</span></td></tr>
+      <tr class="pick"><td class="n">4</td><td>Two-stage close capture</td><td>&plusmn;2 mm centring under the stop</td><td><span class="pill ok">no</span></td></tr>
+      <tr><td class="n">5</td><td>Suction hold on the spine</td><td>detach force at &minus;20 to &minus;80 kPa; flap does not peel; pads let go before a jammed carton tears</td><td>yes</td></tr>
+      <tr><td class="n">6</td><td>Extraction force from a packed shelf</td><td>100&ndash;130 mm partial pull, side force, neighbour movement &lt; 5 mm</td><td><span class="pill wait">hand parts only</span></td></tr>
+      <tr><td class="n">7</td><td>Vacuum-OK threshold</td><td>the gate separates 3 sealed pads from 1 lost pad</td><td>yes</td></tr>
+      <tr class="pick"><td class="n">8</td><td>Barcode read</td><td>SE4710 reads the spine codes at 100&ndash;150 mm, &ge; 19/20</td><td><span class="pill ok">no</span></td></tr>
+      <tr><td class="n">9</td><td>Pad orientation drift</td><td>nut + Loctite holds the pad angle &le; 3&deg; after 200 presses</td><td>not on the operator's no-pump list</td></tr>
+      <tr><td class="n">10</td><td>Cleaning</td><td>printed parts and pads survive 20 wipes</td><td>not on the operator's no-pump list</td></tr>
+      <tr><td class="n">11</td><td>Noise and heat of the vacuum module</td><td>dB(A) at 1 m, inside temperature &le; 40 &deg;C</td><td>yes</td></tr>
+      <tr class="pick"><td class="n">12</td><td>Tipping at release</td><td>carton 0 / 10 / 15 mm proud, pulled 100 / 115 / 130 mm by hand, then released</td><td><span class="pill ok">no</span></td></tr>
+    </tbody></table></div>
+  <p class="caption">Shaded rows need no pump: tests 1, 2, 3, 4, 8, 12, plus the hand parts of test 6. They can start now. Tests 9 and 10 are not on that list; the sources do not say whether they need vacuum.</p>
+  <h3>Next steps</h3>
+  <ol class="steps">
+    <li><b>Real Gemini 305 images of a stocked row.</b> The gap contrast between cartons is the biggest open risk of the camera correction.</li>
+    <li><b>Measure the arm-to-arm calibration yaw</b> against the 0.3&deg; limit (and lateral against 6 mm).</li>
+    <li><b>Spine counting and barcode check</b> before pressing, to defeat the 17 mm aliasing.</li>
+    <li><b>Measure the packing side force on a neighbour</b> (push gauge on a stocked shelf) against the drag threshold of about 0.3&ndash;1 N for T2.</li>
+  </ol>
+</section>
+
+<section>
+  <h2>Related sub-project: bag-peel cups</h2>
+  <p class="prose">Separate work in progress, not documented here: a cartridge with a round bellows cup on each arm for peeling bags, in <code>cad/medical_box_tooling_v1/bag_cup_module/</code>.</p>
+</section>
+
+<section>
+  <h2>Highlight reel (2026-10-15, tool v5)</h2>
   <figure>
     <video src="media/highlights_robot.mp4" controls muted playsinline preload="metadata" poster="media/front_T5_tiled.jpg"></video>
     <figcaption class="caption">Full robot, front grasp, shelves 3–6 (T3 to T8): front-left view with the side close-up and the stand head camera. </figcaption>
   </figure>
+</section>
+
+<section>
+  <h2>Sources</h2>
+  <p class="note">Repo-relative paths (repository root).</p>
+  <ul class="steps">
+    <li><code>cad/medical_box_tooling_v1/suction_tool_v7/README.md</code></li>
+    <li><code>cad/medical_box_tooling_v1/suction_tool_v7/params.py</code></li>
+    <li><code>cad/medical_box_tooling_v1/suction_tool_v7/renders/ (compare_v6_v7_side.png, assembly_iso.png, pressed_on_shelf2_side.png)</code></li>
+    <li><code>cad/medical_box_tooling_v1/suction_tool_v7/meshes/visual/ (viewer models)</code></li>
+    <li><code>cad/medical_box_tooling_v1/common/params.py (pad: 10 mm buffer, spring 1&ndash;3 N)</code></li>
+    <li><code>cad/medical_box_tooling_v1/vacuum_sim/README.md</code></li>
+    <li><code>cad/medical_box_tooling_v1/vacuum_sim/valve_sim.py</code></li>
+    <li><code>cad/medical_box_tooling_v1/vacuum_sim/data/valve_sim.json</code></li>
+    <li><code>cad/medical_box_tooling_v1/BENCH_TEST_PLAN.md</code></li>
+    <li><code>sim_assets/medical_box_tools/tests/results/v7_reach_check.md</code></li>
+    <li><code>sim_assets/medical_box_tools/tests/results/t2_two_stop_v7.md</code></li>
+    <li><code>sim_assets/medical_box_tools/tests/results/t2_topdown_study.md</code></li>
+    <li><code>sim_assets/medical_box_tools/tests/results/t2_extract_study.md</code></li>
+    <li><code>sim_assets/medical_box_tools/tests/results/angled_suction_study.md</code></li>
+    <li><code>sim_assets/medical_box_tools/tests/results/cabinet_grasp_robot_front_v7_T2_2stop.json, cabinet_grasp_robot_front_v7_rest.json, cabinet_grasp_robot_front_v7_T5.json, cabinet_grasp_robot_front_v7_T5_committedplan_FAILED.json</code></li>
+    <li><code>sim_assets/medical_box_tools/tests/results/sim_release_tip.md</code></li>
+    <li><code>sim_assets/medical_box_tools/tests/results/sim_neighbour_drag.md</code></li>
+    <li><code>sim_assets/medical_box_tools/tests/results/sim_topdown_t2_single_stop.md</code></li>
+    <li><code>sim_assets/medical_box_tools/tests/results/sim_parallel_preseat.md</code></li>
+    <li><code>sim_assets/medical_box_tools/tests/results/sim_pose_error.md</code></li>
+    <li><code>sim_assets/medical_box_tools/tests/results/sim_parallel_tolerant.md</code></li>
+    <li><code>sim_assets/medical_box_tools/tests/results/sim_camera_correction.md</code></li>
+    <li>First version (2026-10-15): the sections marked 2026-10-15 come from the committed report (commit 2a7e7450) and its source studies.</li>
+    <li>Media: stills from /media/farhan/My Passport/igus_nvidia/scratch_usd/videos/sim_studies_20261113/ (topdown_T2_single130_hold_tiled, parallel_T2_fast_..._tiled, parallel_T2_tol_straddle_m0.014_video_tiled, parallel_T2_tol_cam_vid_camview.png); see media/VIDEOS.md.</li>
+    <li><code>cad/medical_box_tooling_v1/bag_cup_module/ (named only)</code></li>
+  </ul>
 </section>
 
 </div>

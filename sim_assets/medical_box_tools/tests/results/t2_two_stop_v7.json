@@ -1,0 +1,2618 @@
+{
+ "stop1_grid": [
+  {
+   "pose": {
+    "d": 0.38,
+    "lat": 0.04,
+    "lift": -0.6235,
+    "sl": -0.03
+   },
+   "dx": 0.0,
+   "dy": 0.0,
+   "dyaw": 0.0,
+   "ok": true,
+   "jm_deg": 26.52409005791067,
+   "clr_mm": {
+    "arm_cabinet": 90.7,
+    "arm_blocks": 72.6,
+    "arm_carton": 72.1,
+    "tool_cabinet": 35.4,
+    "tool_neighbours": 6.0,
+    "robot_amr": 335.0,
+    "robot_stand": 27.4,
+    "arm_arm": 118.1,
+    "tool_tool": 348.2
+   },
+   "slack_mm": 3.0
+  },
+  {
+   "pose": {
+    "d": 0.38,
+    "lat": 0.04,
+    "lift": -0.6235,
+    "sl": -0.06
+   },
+   "dx": 0.0,
+   "dy": 0.0,
+   "dyaw": 0.0,
+   "ok": true,
+   "jm_deg": 29.876722966222044,
+   "clr_mm": {
+    "arm_cabinet": 90.8,
+    "arm_blocks": 72.6,
+    "arm_carton": 72.1,
+    "tool_cabinet": 17.9,
+    "tool_neighbours": 6.0,
+    "robot_amr": 335.0,
+    "robot_stand": 17.3,
+    "arm_arm": 131.0,
+    "tool_tool": 318.4
+   },
+   "slack_mm": 2.3
+  },
+  {
+   "pose": {
+    "d": 0.38,
+    "lat": 0.04,
+    "lift": -0.6235,
+    "sl": -0.09
+   },
+   "dx": 0.0,
+   "dy": 0.0,
+   "dyaw": 0.0,
+   "ok": true,
+   "jm_deg": 32.00180244892891,
+   "clr_mm": {
+    "arm_cabinet": 92.5,
+    "arm_blocks": 72.6,
+    "arm_carton": 72.1,
+    "tool_cabinet": 25.7,
+    "tool_neighbours": 6.0,
+    "robot_amr": 335.0,
+    "robot_stand": 15.6,
+    "arm_arm": 85.8,
+    "tool_tool": 130.6
+   },
+   "slack_mm": 0.6
+  },
+  {
+   "pose": {
+    "d": 0.38,
+    "lat": 0.04,
+    "lift": -0.6,
+    "sl": -0.03
+   },
+   "dx": 0.0,
+   "dy": 0.0,
+   "dyaw": 0.0,
+   "ok": false,
+   "why": "left: L0 home->stage: collision in every tried joint-space transit (direct, joint-ordered, random via points) (all 1 IK "
+  },
+  {
+   "pose": {
+    "d": 0.38,
+    "lat": 0.04,
+    "lift": -0.6,
+    "sl": -0.06
+   },
+   "dx": 0.0,
+   "dy": 0.0,
+   "dyaw": 0.0,
+   "ok": false,
+   "why": "left: L0 home->stage: collision in every tried joint-space transit (direct, joint-ordered, random via points) (all 1 IK "
+  },
+  {
+   "pose": {
+    "d": 0.38,
+    "lat": 0.04,
+    "lift": -0.6,
+    "sl": -0.09
+   },
+   "dx": 0.0,
+   "dy": 0.0,
+   "dyaw": 0.0,
+   "ok": false,
+   "why": "left: L0 home->stage: collision in every tried joint-space transit (direct, joint-ordered, random via points) (all 1 IK "
+  },
+  {
+   "pose": {
+    "d": 0.38,
+    "lat": 0.08,
+    "lift": -0.6235,
+    "sl": -0.03
+   },
+   "dx": 0.0,
+   "dy": 0.0,
+   "dyaw": 0.0,
+   "ok": true,
+   "jm_deg": 30.68839474247157,
+   "clr_mm": {
+    "arm_cabinet": 91.5,
+    "arm_blocks": 72.6,
+    "arm_carton": 72.1,
+    "tool_cabinet": 17.4,
+    "tool_neighbours": 6.0,
+    "robot_amr": 335.0,
+    "robot_stand": 27.4,
+    "arm_arm": 125.6,
+    "tool_tool": 344.0
+   },
+   "slack_mm": 2.4
+  },
+  {
+   "pose": {
+    "d": 0.38,
+    "lat": 0.08,
+    "lift": -0.6235,
+    "sl": -0.06
+   },
+   "dx": 0.0,
+   "dy": 0.0,
+   "dyaw": 0.0,
+   "ok": true,
+   "jm_deg": 32.52992179248503,
+   "clr_mm": {
+    "arm_cabinet": 92.5,
+    "arm_blocks": 72.6,
+    "arm_carton": 72.1,
+    "tool_cabinet": 19.8,
+    "tool_neighbours": 6.0,
+    "robot_amr": 335.0,
+    "robot_stand": 16.1,
+    "arm_arm": 91.4,
+    "tool_tool": 124.1
+   },
+   "slack_mm": 1.1
+  },
+  {
+   "pose": {
+    "d": 0.38,
+    "lat": 0.08,
+    "lift": -0.6235,
+    "sl": -0.09
+   },
+   "dx": 0.0,
+   "dy": 0.0,
+   "dyaw": 0.0,
+   "ok": true,
+   "jm_deg": 33.6990294121635,
+   "clr_mm": {
+    "arm_cabinet": 78.5,
+    "arm_blocks": 72.6,
+    "arm_carton": 41.3,
+    "tool_cabinet": 21.1,
+    "tool_neighbours": 6.0,
+    "robot_amr": 335.0,
+    "robot_stand": 15.6,
+    "arm_arm": 97.9,
+    "tool_tool": 287.6
+   },
+   "slack_mm": 0.6
+  },
+  {
+   "pose": {
+    "d": 0.38,
+    "lat": 0.08,
+    "lift": -0.6,
+    "sl": -0.03
+   },
+   "dx": 0.0,
+   "dy": 0.0,
+   "dyaw": 0.0,
+   "ok": true,
+   "jm_deg": 21.259713833399992,
+   "clr_mm": {
+    "arm_cabinet": 90.3,
+    "arm_blocks": 72.6,
+    "arm_carton": 72.1,
+    "tool_cabinet": 30.7,
+    "tool_neighbours": 6.0,
+    "robot_amr": 335.0,
+    "robot_stand": 28.4,
+    "arm_arm": 143.6,
+    "tool_tool": 309.8
+   },
+   "slack_mm": 3.0
+  },
+  {
+   "pose": {
+    "d": 0.38,
+    "lat": 0.08,
+    "lift": -0.6,
+    "sl": -0.06
+   },
+   "dx": 0.0,
+   "dy": 0.0,
+   "dyaw": 0.0,
+   "ok": true,
+   "jm_deg": 24.17869246337317,
+   "clr_mm": {
+    "arm_cabinet": 66.7,
+    "arm_blocks": 72.6,
+    "arm_carton": 72.1,
+    "tool_cabinet": 16.4,
+    "tool_neighbours": 6.0,
+    "robot_amr": 335.0,
+    "robot_stand": 16.6,
+    "arm_arm": 110.6,
+    "tool_tool": 317.9
+   },
+   "slack_mm": 1.4
+  },
+  {
+   "pose": {
+    "d": 0.38,
+    "lat": 0.08,
+    "lift": -0.6,
+    "sl": -0.09
+   },
+   "dx": 0.0,
+   "dy": 0.0,
+   "dyaw": 0.0,
+   "ok": false,
+   "why": "left: L0 home->stage: collision in every tried joint-space transit (direct, joint-ordered, random via points) (all 1 IK "
+  },
+  {
+   "pose": {
+    "d": 0.38,
+    "lat": 0.12,
+    "lift": -0.6235,
+    "sl": -0.03
+   },
+   "dx": 0.0,
+   "dy": 0.0,
+   "dyaw": 0.0,
+   "ok": true,
+   "jm_deg": 32.98464360372631,
+   "clr_mm": {
+    "arm_cabinet": 92.5,
+    "arm_blocks": 72.6,
+    "arm_carton": 72.1,
+    "tool_cabinet": 18.8,
+    "tool_neighbours": 6.0,
+    "robot_amr": 326.3,
+    "robot_stand": 27.2,
+    "arm_arm": 92.0,
+    "tool_tool": 132.9
+   },
+   "slack_mm": 3.0
+  },
+  {
+   "pose": {
+    "d": 0.38,
+    "lat": 0.12,
+    "lift": -0.6235,
+    "sl": -0.06
+   },
+   "dx": 0.0,
+   "dy": 0.0,
+   "dyaw": 0.0,
+   "ok": false,
+   "why": "left: L0 home->stage: collision in every tried joint-space transit (direct, joint-ordered, random via points) (all 1 IK "
+  },
+  {
+   "pose": {
+    "d": 0.38,
+    "lat": 0.12,
+    "lift": -0.6235,
+    "sl": -0.09
+   },
+   "dx": 0.0,
+   "dy": 0.0,
+   "dyaw": 0.0,
+   "ok": false,
+   "why": "left: L0 home->stage: collision in every tried joint-space transit (direct, joint-ordered, random via points) (all 1 IK "
+  },
+  {
+   "pose": {
+    "d": 0.38,
+    "lat": 0.12,
+    "lift": -0.6,
+    "sl": -0.03
+   },
+   "dx": 0.0,
+   "dy": 0.0,
+   "dyaw": 0.0,
+   "ok": true,
+   "jm_deg": 24.8386636210347,
+   "clr_mm": {
+    "arm_cabinet": 92.5,
+    "arm_blocks": 72.6,
+    "arm_carton": 72.1,
+    "tool_cabinet": 22.5,
+    "tool_neighbours": 6.0,
+    "robot_amr": 297.3,
+    "robot_stand": 28.4,
+    "arm_arm": 168.1,
+    "tool_tool": 201.4
+   },
+   "slack_mm": 3.0
+  },
+  {
+   "pose": {
+    "d": 0.38,
+    "lat": 0.12,
+    "lift": -0.6,
+    "sl": -0.06
+   },
+   "dx": 0.0,
+   "dy": 0.0,
+   "dyaw": 0.0,
+   "ok": true,
+   "jm_deg": 26.21021096463435,
+   "clr_mm": {
+    "arm_cabinet": 92.5,
+    "arm_blocks": 72.6,
+    "arm_carton": 72.1,
+    "tool_cabinet": 19.4,
+    "tool_neighbours": 6.0,
+    "robot_amr": 336.1,
+    "robot_stand": 16.6,
+    "arm_arm": 90.8,
+    "tool_tool": 302.8
+   },
+   "slack_mm": 1.6
+  },
+  {
+   "pose": {
+    "d": 0.38,
+    "lat": 0.12,
+    "lift": -0.6,
+    "sl": -0.09
+   },
+   "dx": 0.0,
+   "dy": 0.0,
+   "dyaw": 0.0,
+   "ok": false,
+   "why": "left: L0 home->stage: collision in every tried joint-space transit (direct, joint-ordered, random via points) (all 1 IK "
+  },
+  {
+   "pose": {
+    "d": 0.39,
+    "lat": 0.04,
+    "lift": -0.6235,
+    "sl": -0.03
+   },
+   "dx": 0.0,
+   "dy": 0.0,
+   "dyaw": 0.0,
+   "ok": false,
+   "why": "left: L0 home->stage: collision in every tried joint-space transit (direct, joint-ordered, random via points) (all 1 IK "
+  },
+  {
+   "pose": {
+    "d": 0.39,
+    "lat": 0.04,
+    "lift": -0.6235,
+    "sl": -0.06
+   },
+   "dx": 0.0,
+   "dy": 0.0,
+   "dyaw": 0.0,
+   "ok": true,
+   "jm_deg": 26.774485255260583,
+   "clr_mm": {
+    "arm_cabinet": 90.3,
+    "arm_blocks": 72.6,
+    "arm_carton": 72.1,
+    "tool_cabinet": 30.1,
+    "tool_neighbours": 6.0,
+    "robot_amr": 340.3,
+    "robot_stand": 17.3,
+    "arm_arm": 132.9,
+    "tool_tool": 318.3
+   },
+   "slack_mm": 2.3
+  },
+  {
+   "pose": {
+    "d": 0.39,
+    "lat": 0.04,
+    "lift": -0.6235,
+    "sl": -0.09
+   },
+   "dx": 0.0,
+   "dy": 0.0,
+   "dyaw": 0.0,
+   "ok": true,
+   "jm_deg": 29.44686693754125,
+   "clr_mm": {
+    "arm_cabinet": 91.6,
+    "arm_blocks": 72.6,
+    "arm_carton": 72.1,
+    "tool_cabinet": 25.7,
+    "tool_neighbours": 6.0,
+    "robot_amr": 340.3,
+    "robot_stand": 15.6,
+    "arm_arm": 76.5,
+    "tool_tool": 272.6
+   },
+   "slack_mm": 0.6
+  },
+  {
+   "pose": {
+    "d": 0.39,
+    "lat": 0.04,
+    "lift": -0.6,
+    "sl": -0.03
+   },
+   "dx": 0.0,
+   "dy": 0.0,
+   "dyaw": 0.0,
+   "ok": false,
+   "why": "left: L0 home->stage: collision in every tried joint-space transit (direct, joint-ordered, random via points) (all 2 IK "
+  },
+  {
+   "pose": {
+    "d": 0.39,
+    "lat": 0.04,
+    "lift": -0.6,
+    "sl": -0.06
+   },
+   "dx": 0.0,
+   "dy": 0.0,
+   "dyaw": 0.0,
+   "ok": false,
+   "why": "left: L0 home->stage: collision in every tried joint-space transit (direct, joint-ordered, random via points) (all 1 IK "
+  },
+  {
+   "pose": {
+    "d": 0.39,
+    "lat": 0.04,
+    "lift": -0.6,
+    "sl": -0.09
+   },
+   "dx": 0.0,
+   "dy": 0.0,
+   "dyaw": 0.0,
+   "ok": false,
+   "why": "left: L0 home->stage: collision in every tried joint-space transit (direct, joint-ordered, random via points) (all 1 IK "
+  },
+  {
+   "pose": {
+    "d": 0.39,
+    "lat": 0.08,
+    "lift": -0.6235,
+    "sl": -0.03
+   },
+   "dx": 0.0,
+   "dy": 0.0,
+   "dyaw": 0.0,
+   "ok": true,
+   "jm_deg": 27.816884053209833,
+   "clr_mm": {
+    "arm_cabinet": 90.3,
+    "arm_blocks": 72.6,
+    "arm_carton": 72.1,
+    "tool_cabinet": 21.3,
+    "tool_neighbours": 6.0,
+    "robot_amr": 340.3,
+    "robot_stand": 27.4,
+    "arm_arm": 135.3,
+    "tool_tool": 347.6
+   },
+   "slack_mm": 3.0
+  },
+  {
+   "pose": {
+    "d": 0.39,
+    "lat": 0.08,
+    "lift": -0.6235,
+    "sl": -0.06
+   },
+   "dx": 0.0,
+   "dy": 0.0,
+   "dyaw": 0.0,
+   "ok": true,
+   "jm_deg": 30.086533902758315,
+   "clr_mm": {
+    "arm_cabinet": 92.5,
+    "arm_blocks": 72.6,
+    "arm_carton": 72.1,
+    "tool_cabinet": 26.6,
+    "tool_neighbours": 6.0,
+    "robot_amr": 340.3,
+    "robot_stand": 16.1,
+    "arm_arm": 91.6,
+    "tool_tool": 123.7
+   },
+   "slack_mm": 1.1
+  },
+  {
+   "pose": {
+    "d": 0.39,
+    "lat": 0.08,
+    "lift": -0.6235,
+    "sl": -0.09
+   },
+   "dx": 0.0,
+   "dy": 0.0,
+   "dyaw": 0.0,
+   "ok": true,
+   "jm_deg": 31.477951808751573,
+   "clr_mm": {
+    "arm_cabinet": 87.3,
+    "arm_blocks": 72.6,
+    "arm_carton": 72.1,
+    "tool_cabinet": 16.2,
+    "tool_neighbours": 6.0,
+    "robot_amr": 340.3,
+    "robot_stand": 15.6,
+    "arm_arm": 128.7,
+    "tool_tool": 287.7
+   },
+   "slack_mm": 0.6
+  },
+  {
+   "pose": {
+    "d": 0.39,
+    "lat": 0.08,
+    "lift": -0.6,
+    "sl": -0.03
+   },
+   "dx": 0.0,
+   "dy": 0.0,
+   "dyaw": 0.0,
+   "ok": false,
+   "why": "left: L0 home->stage: collision in every tried joint-space transit (direct, joint-ordered, random via points) (all 1 IK "
+  },
+  {
+   "pose": {
+    "d": 0.39,
+    "lat": 0.08,
+    "lift": -0.6,
+    "sl": -0.06
+   },
+   "dx": 0.0,
+   "dy": 0.0,
+   "dyaw": 0.0,
+   "ok": false,
+   "why": "left: L0 home->stage: collision in every tried joint-space transit (direct, joint-ordered, random via points) (all 1 IK "
+  },
+  {
+   "pose": {
+    "d": 0.39,
+    "lat": 0.08,
+    "lift": -0.6,
+    "sl": -0.09
+   },
+   "dx": 0.0,
+   "dy": 0.0,
+   "dyaw": 0.0,
+   "ok": false,
+   "why": "left: L0 home->stage: collision in every tried joint-space transit (direct, joint-ordered, random via points) (all 1 IK "
+  },
+  {
+   "pose": {
+    "d": 0.39,
+    "lat": 0.12,
+    "lift": -0.6235,
+    "sl": -0.03
+   },
+   "dx": 0.0,
+   "dy": 0.0,
+   "dyaw": 0.0,
+   "ok": true,
+   "jm_deg": 30.631438989708254,
+   "clr_mm": {
+    "arm_cabinet": 92.5,
+    "arm_blocks": 72.6,
+    "arm_carton": 72.1,
+    "tool_cabinet": 22.7,
+    "tool_neighbours": 6.0,
+    "robot_amr": 341.5,
+    "robot_stand": 27.4,
+    "arm_arm": 90.3,
+    "tool_tool": 197.0
+   },
+   "slack_mm": 3.0
+  },
+  {
+   "pose": {
+    "d": 0.39,
+    "lat": 0.12,
+    "lift": -0.6235,
+    "sl": -0.06
+   },
+   "dx": 0.0,
+   "dy": 0.0,
+   "dyaw": 0.0,
+   "ok": true,
+   "jm_deg": 31.793929879437155,
+   "clr_mm": {
+    "arm_cabinet": 89.1,
+    "arm_blocks": 72.6,
+    "arm_carton": 72.1,
+    "tool_cabinet": 18.0,
+    "tool_neighbours": 6.0,
+    "robot_amr": 341.5,
+    "robot_stand": 17.4,
+    "arm_arm": 99.7,
+    "tool_tool": 314.9
+   },
+   "slack_mm": 2.4
+  },
+  {
+   "pose": {
+    "d": 0.39,
+    "lat": 0.12,
+    "lift": -0.6235,
+    "sl": -0.09
+   },
+   "dx": 0.0,
+   "dy": 0.0,
+   "dyaw": 0.0,
+   "ok": true,
+   "jm_deg": 32.36622901756106,
+   "clr_mm": {
+    "arm_cabinet": 92.5,
+    "arm_blocks": 72.6,
+    "arm_carton": 72.1,
+    "tool_cabinet": 21.2,
+    "tool_neighbours": 6.0,
+    "robot_amr": 341.5,
+    "robot_stand": 15.6,
+    "arm_arm": 55.2,
+    "tool_tool": 287.6
+   },
+   "slack_mm": 0.6
+  },
+  {
+   "pose": {
+    "d": 0.39,
+    "lat": 0.12,
+    "lift": -0.6,
+    "sl": -0.03
+   },
+   "dx": 0.0,
+   "dy": 0.0,
+   "dyaw": 0.0,
+   "ok": false,
+   "why": "left: L0 home->stage: collision in every tried joint-space transit (direct, joint-ordered, random via points) (all 1 IK "
+  },
+  {
+   "pose": {
+    "d": 0.39,
+    "lat": 0.12,
+    "lift": -0.6,
+    "sl": -0.06
+   },
+   "dx": 0.0,
+   "dy": 0.0,
+   "dyaw": 0.0,
+   "ok": true,
+   "jm_deg": 23.066212785708707,
+   "clr_mm": {
+    "arm_cabinet": 92.5,
+    "arm_blocks": 72.6,
+    "arm_carton": 72.1,
+    "tool_cabinet": 18.4,
+    "tool_neighbours": 6.0,
+    "robot_amr": 297.9,
+    "robot_stand": 16.6,
+    "arm_arm": 91.6,
+    "tool_tool": 316.5
+   },
+   "slack_mm": 1.6
+  },
+  {
+   "pose": {
+    "d": 0.39,
+    "lat": 0.12,
+    "lift": -0.6,
+    "sl": -0.09
+   },
+   "dx": 0.0,
+   "dy": 0.0,
+   "dyaw": 0.0,
+   "ok": false,
+   "why": "left: L0 home->stage: collision in every tried joint-space transit (direct, joint-ordered, random via points) (all 1 IK "
+  },
+  {
+   "pose": {
+    "d": 0.4,
+    "lat": 0.04,
+    "lift": -0.6235,
+    "sl": -0.03
+   },
+   "dx": 0.0,
+   "dy": 0.0,
+   "dyaw": 0.0,
+   "ok": false,
+   "why": "left: L1 approach: branch flip at 7/10 (jump 0.12 rad) (all 1 IK branches of the stage pose tried)"
+  },
+  {
+   "pose": {
+    "d": 0.4,
+    "lat": 0.04,
+    "lift": -0.6235,
+    "sl": -0.06
+   },
+   "dx": 0.0,
+   "dy": 0.0,
+   "dyaw": 0.0,
+   "ok": false,
+   "why": "left: L0 home->stage: collision in every tried joint-space transit (direct, joint-ordered, random via points) (all 1 IK "
+  },
+  {
+   "pose": {
+    "d": 0.4,
+    "lat": 0.04,
+    "lift": -0.6235,
+    "sl": -0.09
+   },
+   "dx": 0.0,
+   "dy": 0.0,
+   "dyaw": 0.0,
+   "ok": false,
+   "why": "left: L0 home->stage: collision in every tried joint-space transit (direct, joint-ordered, random via points) (all 1 IK "
+  },
+  {
+   "pose": {
+    "d": 0.4,
+    "lat": 0.04,
+    "lift": -0.6,
+    "sl": -0.03
+   },
+   "dx": 0.0,
+   "dy": 0.0,
+   "dyaw": 0.0,
+   "ok": false,
+   "why": "left: L0 home->stage: collision in every tried joint-space transit (direct, joint-ordered, random via points) (all 1 IK "
+  },
+  {
+   "pose": {
+    "d": 0.4,
+    "lat": 0.04,
+    "lift": -0.6,
+    "sl": -0.06
+   },
+   "dx": 0.0,
+   "dy": 0.0,
+   "dyaw": 0.0,
+   "ok": false,
+   "why": "left: L0 home->stage: collision in every tried joint-space transit (direct, joint-ordered, random via points) (all 1 IK "
+  },
+  {
+   "pose": {
+    "d": 0.4,
+    "lat": 0.04,
+    "lift": -0.6,
+    "sl": -0.09
+   },
+   "dx": 0.0,
+   "dy": 0.0,
+   "dyaw": 0.0,
+   "ok": false,
+   "why": "left: L0 home->stage: collision in every tried joint-space transit (direct, joint-ordered, random via points) (all 1 IK "
+  },
+  {
+   "pose": {
+    "d": 0.4,
+    "lat": 0.08,
+    "lift": -0.6235,
+    "sl": -0.03
+   },
+   "dx": 0.0,
+   "dy": 0.0,
+   "dyaw": 0.0,
+   "ok": false,
+   "why": "left: L0 home->stage: collision in every tried joint-space transit (direct, joint-ordered, random via points) (all 1 IK "
+  },
+  {
+   "pose": {
+    "d": 0.4,
+    "lat": 0.08,
+    "lift": -0.6235,
+    "sl": -0.06
+   },
+   "dx": 0.0,
+   "dy": 0.0,
+   "dyaw": 0.0,
+   "ok": true,
+   "jm_deg": 26.960103117459504,
+   "clr_mm": {
+    "arm_cabinet": 90.6,
+    "arm_blocks": 72.6,
+    "arm_carton": 72.1,
+    "tool_cabinet": 33.4,
+    "tool_neighbours": 6.0,
+    "robot_amr": 345.9,
+    "robot_stand": 16.1,
+    "arm_arm": 91.8,
+    "tool_tool": 123.9
+   },
+   "slack_mm": 1.1
+  },
+  {
+   "pose": {
+    "d": 0.4,
+    "lat": 0.08,
+    "lift": -0.6235,
+    "sl": -0.09
+   },
+   "dx": 0.0,
+   "dy": 0.0,
+   "dyaw": 0.0,
+   "ok": true,
+   "jm_deg": 28.729716008705868,
+   "clr_mm": {
+    "arm_cabinet": 82.9,
+    "arm_blocks": 72.6,
+    "arm_carton": 72.1,
+    "tool_cabinet": 18.6,
+    "tool_neighbours": 6.0,
+    "robot_amr": 289.2,
+    "robot_stand": 15.6,
+    "arm_arm": 106.0,
+    "tool_tool": 288.2
+   },
+   "slack_mm": 0.6
+  },
+  {
+   "pose": {
+    "d": 0.4,
+    "lat": 0.08,
+    "lift": -0.6,
+    "sl": -0.03
+   },
+   "dx": 0.0,
+   "dy": 0.0,
+   "dyaw": 0.0,
+   "ok": false,
+   "why": "left: L0 home->stage: collision in every tried joint-space transit (direct, joint-ordered, random via points) (all 1 IK "
+  },
+  {
+   "pose": {
+    "d": 0.4,
+    "lat": 0.08,
+    "lift": -0.6,
+    "sl": -0.06
+   },
+   "dx": 0.0,
+   "dy": 0.0,
+   "dyaw": 0.0,
+   "ok": false,
+   "why": "left: L0 home->stage: collision in every tried joint-space transit (direct, joint-ordered, random via points) (all 1 IK "
+  },
+  {
+   "pose": {
+    "d": 0.4,
+    "lat": 0.08,
+    "lift": -0.6,
+    "sl": -0.09
+   },
+   "dx": 0.0,
+   "dy": 0.0,
+   "dyaw": 0.0,
+   "ok": false,
+   "why": "left: L0 home->stage: collision in every tried joint-space transit (direct, joint-ordered, random via points) (all 1 IK "
+  },
+  {
+   "pose": {
+    "d": 0.4,
+    "lat": 0.12,
+    "lift": -0.6235,
+    "sl": -0.03
+   },
+   "dx": 0.0,
+   "dy": 0.0,
+   "dyaw": 0.0,
+   "ok": true,
+   "jm_deg": 27.66312870192132,
+   "clr_mm": {
+    "arm_cabinet": 91.4,
+    "arm_blocks": 72.6,
+    "arm_carton": 72.1,
+    "tool_cabinet": 28.5,
+    "tool_neighbours": 6.0,
+    "robot_amr": 272.3,
+    "robot_stand": 27.4,
+    "arm_arm": 86.3,
+    "tool_tool": 347.2
+   },
+   "slack_mm": 3.0
+  },
+  {
+   "pose": {
+    "d": 0.4,
+    "lat": 0.12,
+    "lift": -0.6235,
+    "sl": -0.06
+   },
+   "dx": 0.0,
+   "dy": 0.0,
+   "dyaw": 0.0,
+   "ok": true,
+   "jm_deg": 29.120764096101823,
+   "clr_mm": {
+    "arm_cabinet": 92.5,
+    "arm_blocks": 72.6,
+    "arm_carton": 72.1,
+    "tool_cabinet": 19.5,
+    "tool_neighbours": 6.0,
+    "robot_amr": 347.0,
+    "robot_stand": 17.4,
+    "arm_arm": 99.9,
+    "tool_tool": 314.5
+   },
+   "slack_mm": 2.4
+  },
+  {
+   "pose": {
+    "d": 0.4,
+    "lat": 0.12,
+    "lift": -0.6235,
+    "sl": -0.09
+   },
+   "dx": 0.0,
+   "dy": 0.0,
+   "dyaw": 0.0,
+   "ok": true,
+   "jm_deg": 29.820905486968435,
+   "clr_mm": {
+    "arm_cabinet": 92.5,
+    "arm_blocks": 72.6,
+    "arm_carton": 72.1,
+    "tool_cabinet": 23.7,
+    "tool_neighbours": 6.0,
+    "robot_amr": 347.0,
+    "robot_stand": 15.6,
+    "arm_arm": 88.8,
+    "tool_tool": 269.5
+   },
+   "slack_mm": 0.6
+  },
+  {
+   "pose": {
+    "d": 0.4,
+    "lat": 0.12,
+    "lift": -0.6,
+    "sl": -0.03
+   },
+   "dx": 0.0,
+   "dy": 0.0,
+   "dyaw": 0.0,
+   "ok": false,
+   "why": "left: L0 home->stage: collision in every tried joint-space transit (direct, joint-ordered, random via points) (all 1 IK "
+  },
+  {
+   "pose": {
+    "d": 0.4,
+    "lat": 0.12,
+    "lift": -0.6,
+    "sl": -0.06
+   },
+   "dx": 0.0,
+   "dy": 0.0,
+   "dyaw": 0.0,
+   "ok": false,
+   "why": "left: L0 home->stage: collision in every tried joint-space transit (direct, joint-ordered, random via points) (all 1 IK "
+  },
+  {
+   "pose": {
+    "d": 0.4,
+    "lat": 0.12,
+    "lift": -0.6,
+    "sl": -0.09
+   },
+   "dx": 0.0,
+   "dy": 0.0,
+   "dyaw": 0.0,
+   "ok": false,
+   "why": "left: L0 home->stage: collision in every tried joint-space transit (direct, joint-ordered, random via points) (all 1 IK "
+  },
+  {
+   "pose": {
+    "d": 0.41,
+    "lat": 0.04,
+    "lift": -0.6235,
+    "sl": -0.03
+   },
+   "dx": 0.0,
+   "dy": 0.0,
+   "dyaw": 0.0,
+   "ok": false,
+   "why": "left: L1 approach: branch flip at 6/11 (jump 0.13 rad) (all 1 IK branches of the stage pose tried)"
+  },
+  {
+   "pose": {
+    "d": 0.41,
+    "lat": 0.04,
+    "lift": -0.6235,
+    "sl": -0.06
+   },
+   "dx": 0.0,
+   "dy": 0.0,
+   "dyaw": 0.0,
+   "ok": false,
+   "why": "left: L1 approach: branch flip at 8/11 (jump 0.14 rad) (all 1 IK branches of the stage pose tried)"
+  },
+  {
+   "pose": {
+    "d": 0.41,
+    "lat": 0.04,
+    "lift": -0.6235,
+    "sl": -0.09
+   },
+   "dx": 0.0,
+   "dy": 0.0,
+   "dyaw": 0.0,
+   "ok": false,
+   "why": "left: L0 home->stage: collision in every tried joint-space transit (direct, joint-ordered, random via points) (all 1 IK "
+  },
+  {
+   "pose": {
+    "d": 0.41,
+    "lat": 0.04,
+    "lift": -0.6,
+    "sl": -0.03
+   },
+   "dx": 0.0,
+   "dy": 0.0,
+   "dyaw": 0.0,
+   "ok": false,
+   "why": "left: L1 approach: branch flip at 3/11 (jump 0.16 rad) (all 1 IK branches of the stage pose tried)"
+  },
+  {
+   "pose": {
+    "d": 0.41,
+    "lat": 0.04,
+    "lift": -0.6,
+    "sl": -0.06
+   },
+   "dx": 0.0,
+   "dy": 0.0,
+   "dyaw": 0.0,
+   "ok": false,
+   "why": "left: L0 home->stage: collision in every tried joint-space transit (direct, joint-ordered, random via points) (all 1 IK "
+  },
+  {
+   "pose": {
+    "d": 0.41,
+    "lat": 0.04,
+    "lift": -0.6,
+    "sl": -0.09
+   },
+   "dx": 0.0,
+   "dy": 0.0,
+   "dyaw": 0.0,
+   "ok": false,
+   "why": "left: L0 home->stage: collision in every tried joint-space transit (direct, joint-ordered, random via points) (all 1 IK "
+  },
+  {
+   "pose": {
+    "d": 0.41,
+    "lat": 0.08,
+    "lift": -0.6235,
+    "sl": -0.03
+   },
+   "dx": 0.0,
+   "dy": 0.0,
+   "dyaw": 0.0,
+   "ok": false,
+   "why": "left: L0 home->stage: collision in every tried joint-space transit (direct, joint-ordered, random via points) (all 1 IK "
+  },
+  {
+   "pose": {
+    "d": 0.41,
+    "lat": 0.08,
+    "lift": -0.6235,
+    "sl": -0.06
+   },
+   "dx": 0.0,
+   "dy": 0.0,
+   "dyaw": 0.0,
+   "ok": false,
+   "why": "left: L0 home->stage: collision in every tried joint-space transit (direct, joint-ordered, random via points) (all 1 IK "
+  },
+  {
+   "pose": {
+    "d": 0.41,
+    "lat": 0.08,
+    "lift": -0.6235,
+    "sl": -0.09
+   },
+   "dx": 0.0,
+   "dy": 0.0,
+   "dyaw": 0.0,
+   "ok": false,
+   "why": "left: L0 home->stage: collision in every tried joint-space transit (direct, joint-ordered, random via points) (all 1 IK "
+  },
+  {
+   "pose": {
+    "d": 0.41,
+    "lat": 0.08,
+    "lift": -0.6,
+    "sl": -0.03
+   },
+   "dx": 0.0,
+   "dy": 0.0,
+   "dyaw": 0.0,
+   "ok": false,
+   "why": "left: L1 approach: branch flip at 5/11 (jump 0.13 rad) (all 1 IK branches of the stage pose tried)"
+  },
+  {
+   "pose": {
+    "d": 0.41,
+    "lat": 0.08,
+    "lift": -0.6,
+    "sl": -0.06
+   },
+   "dx": 0.0,
+   "dy": 0.0,
+   "dyaw": 0.0,
+   "ok": false,
+   "why": "left: L1 approach: branch flip at 7/11 (jump 0.16 rad) (all 1 IK branches of the stage pose tried)"
+  },
+  {
+   "pose": {
+    "d": 0.41,
+    "lat": 0.08,
+    "lift": -0.6,
+    "sl": -0.09
+   },
+   "dx": 0.0,
+   "dy": 0.0,
+   "dyaw": 0.0,
+   "ok": false,
+   "why": "left: L1 approach: branch flip at 8/11 (jump 0.15 rad) (all 1 IK branches of the stage pose tried)"
+  },
+  {
+   "pose": {
+    "d": 0.41,
+    "lat": 0.12,
+    "lift": -0.6235,
+    "sl": -0.03
+   },
+   "dx": 0.0,
+   "dy": 0.0,
+   "dyaw": 0.0,
+   "ok": false,
+   "why": "left: L0 home->stage: collision in every tried joint-space transit (direct, joint-ordered, random via points) (all 1 IK "
+  },
+  {
+   "pose": {
+    "d": 0.41,
+    "lat": 0.12,
+    "lift": -0.6235,
+    "sl": -0.06
+   },
+   "dx": 0.0,
+   "dy": 0.0,
+   "dyaw": 0.0,
+   "ok": false,
+   "why": "left: L0 home->stage: collision in every tried joint-space transit (direct, joint-ordered, random via points) (all 1 IK "
+  },
+  {
+   "pose": {
+    "d": 0.41,
+    "lat": 0.12,
+    "lift": -0.6235,
+    "sl": -0.09
+   },
+   "dx": 0.0,
+   "dy": 0.0,
+   "dyaw": 0.0,
+   "ok": true,
+   "jm_deg": 26.52141086823753,
+   "clr_mm": {
+    "arm_cabinet": 92.5,
+    "arm_blocks": 72.6,
+    "arm_carton": 72.1,
+    "tool_cabinet": 25.1,
+    "tool_neighbours": 6.0,
+    "robot_amr": 352.7,
+    "robot_stand": 15.6,
+    "arm_arm": 89.4,
+    "tool_tool": 287.7
+   },
+   "slack_mm": 0.6
+  },
+  {
+   "pose": {
+    "d": 0.41,
+    "lat": 0.12,
+    "lift": -0.6,
+    "sl": -0.03
+   },
+   "dx": 0.0,
+   "dy": 0.0,
+   "dyaw": 0.0,
+   "ok": false,
+   "why": "left: L1 approach: branch flip at 7/11 (jump 0.14 rad) (all 1 IK branches of the stage pose tried)"
+  },
+  {
+   "pose": {
+    "d": 0.41,
+    "lat": 0.12,
+    "lift": -0.6,
+    "sl": -0.06
+   },
+   "dx": 0.0,
+   "dy": 0.0,
+   "dyaw": 0.0,
+   "ok": false,
+   "why": "left: L1 approach: branch flip at 9/11 (jump 0.24 rad) (all 1 IK branches of the stage pose tried)"
+  },
+  {
+   "pose": {
+    "d": 0.41,
+    "lat": 0.12,
+    "lift": -0.6,
+    "sl": -0.09
+   },
+   "dx": 0.0,
+   "dy": 0.0,
+   "dyaw": 0.0,
+   "ok": false,
+   "why": "left: L0 home->stage: collision in every tried joint-space transit (direct, joint-ordered, random via points) (all 1 IK "
+  }
+ ],
+ "stop1_tolerance": {
+  "d0.400_lat0.080_lift-0.6235_sl-0.060": {
+   "pose": {
+    "d": 0.4,
+    "lat": 0.08,
+    "lift": -0.6235,
+    "sl": -0.06
+   },
+   "tolerance": {
+    "1mm_0.1deg": {
+     "mm": 1,
+     "deg": 0.1,
+     "n_pass": 7,
+     "all_pass": false,
+     "min_jm_deg": 26.510838335408828,
+     "failures": [
+      [
+       0.001,
+       -0.001,
+       -0.1,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ]
+     ]
+    },
+    "2mm_0.2deg": {
+     "mm": 2,
+     "deg": 0.2,
+     "n_pass": 5,
+     "all_pass": false,
+     "min_jm_deg": 26.680647684368534,
+     "failures": [
+      [
+       0.002,
+       -0.002,
+       -0.2,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ],
+      [
+       0.002,
+       -0.002,
+       0.2,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ],
+      [
+       0.002,
+       0.002,
+       -0.2,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ]
+     ]
+    },
+    "3mm_0.3deg": {
+     "mm": 3,
+     "deg": 0.3,
+     "n_pass": 4,
+     "all_pass": false,
+     "min_jm_deg": 27.333266316082447,
+     "failures": [
+      [
+       0.003,
+       -0.003,
+       -0.3,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ],
+      [
+       0.003,
+       -0.003,
+       0.3,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ],
+      [
+       0.003,
+       0.003,
+       -0.3,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ],
+      [
+       0.003,
+       0.003,
+       0.3,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ]
+     ]
+    },
+    "5mm_0.5deg": {
+     "mm": 5,
+     "deg": 0.5,
+     "n_pass": 4,
+     "all_pass": false,
+     "min_jm_deg": 27.553567142499826,
+     "failures": [
+      [
+       0.005,
+       -0.005,
+       -0.5,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ],
+      [
+       0.005,
+       -0.005,
+       0.5,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ],
+      [
+       0.005,
+       0.005,
+       -0.5,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ],
+      [
+       0.005,
+       0.005,
+       0.5,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ]
+     ]
+    },
+    "10mm_1.0deg": {
+     "mm": 10,
+     "deg": 1.0,
+     "n_pass": 4,
+     "all_pass": false,
+     "min_jm_deg": 28.01355553788958,
+     "failures": [
+      [
+       0.01,
+       -0.01,
+       -1.0,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ],
+      [
+       0.01,
+       -0.01,
+       1.0,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ],
+      [
+       0.01,
+       0.01,
+       -1.0,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ],
+      [
+       0.01,
+       0.01,
+       1.0,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ]
+     ]
+    },
+    "15mm_1.0deg": {
+     "mm": 15,
+     "deg": 1.0,
+     "n_pass": 4,
+     "all_pass": false,
+     "min_jm_deg": 29.117308506476757,
+     "failures": [
+      [
+       0.015,
+       -0.015,
+       -1.0,
+       "left: L1 approach: branch flip at 7/11 (jump 0.14 rad) (all 1 IK branches of the"
+      ],
+      [
+       0.015,
+       -0.015,
+       1.0,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ],
+      [
+       0.015,
+       0.015,
+       -1.0,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ],
+      [
+       0.015,
+       0.015,
+       1.0,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ]
+     ]
+    },
+    "20mm_1.5deg": {
+     "mm": 20,
+     "deg": 1.5,
+     "n_pass": 3,
+     "all_pass": false,
+     "min_jm_deg": 29.370980561207702,
+     "failures": [
+      [
+       -0.02,
+       0.02,
+       1.5,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ],
+      [
+       0.02,
+       -0.02,
+       -1.5,
+       "left: L1 approach: branch flip at 4/10 (jump 0.12 rad) (all 1 IK branches of the"
+      ],
+      [
+       0.02,
+       -0.02,
+       1.5,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ],
+      [
+       0.02,
+       0.02,
+       -1.5,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ]
+     ]
+    }
+   }
+  },
+  "d0.380_lat0.080_lift-0.6000_sl-0.060": {
+   "pose": {
+    "d": 0.38,
+    "lat": 0.08,
+    "lift": -0.6,
+    "sl": -0.06
+   },
+   "tolerance": {
+    "1mm_0.1deg": {
+     "mm": 1,
+     "deg": 0.1,
+     "n_pass": 8,
+     "all_pass": true,
+     "min_jm_deg": 23.626397522770887,
+     "failures": []
+    },
+    "2mm_0.2deg": {
+     "mm": 2,
+     "deg": 0.2,
+     "n_pass": 8,
+     "all_pass": true,
+     "min_jm_deg": 23.037208518719382,
+     "failures": []
+    },
+    "3mm_0.3deg": {
+     "mm": 3,
+     "deg": 0.3,
+     "n_pass": 8,
+     "all_pass": true,
+     "min_jm_deg": 22.405971691816244,
+     "failures": []
+    },
+    "5mm_0.5deg": {
+     "mm": 5,
+     "deg": 0.5,
+     "n_pass": 7,
+     "all_pass": false,
+     "min_jm_deg": 21.999683708440717,
+     "failures": [
+      [
+       0.005,
+       -0.005,
+       -0.5,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ]
+     ]
+    },
+    "10mm_1.0deg": {
+     "mm": 10,
+     "deg": 1.0,
+     "n_pass": 5,
+     "all_pass": false,
+     "min_jm_deg": 22.737915009990438,
+     "failures": [
+      [
+       0.01,
+       -0.01,
+       -1.0,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ],
+      [
+       0.01,
+       -0.01,
+       1.0,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ],
+      [
+       0.01,
+       0.01,
+       -1.0,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ]
+     ]
+    },
+    "15mm_1.0deg": {
+     "mm": 15,
+     "deg": 1.0,
+     "n_pass": 4,
+     "all_pass": false,
+     "min_jm_deg": 26.045710225236746,
+     "failures": [
+      [
+       0.015,
+       -0.015,
+       -1.0,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ],
+      [
+       0.015,
+       -0.015,
+       1.0,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ],
+      [
+       0.015,
+       0.015,
+       -1.0,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ],
+      [
+       0.015,
+       0.015,
+       1.0,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ]
+     ]
+    },
+    "20mm_1.5deg": {
+     "mm": 20,
+     "deg": 1.5,
+     "n_pass": 4,
+     "all_pass": false,
+     "min_jm_deg": 26.2446398780021,
+     "failures": [
+      [
+       0.02,
+       -0.02,
+       -1.5,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ],
+      [
+       0.02,
+       -0.02,
+       1.5,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ],
+      [
+       0.02,
+       0.02,
+       -1.5,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ],
+      [
+       0.02,
+       0.02,
+       1.5,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ]
+     ]
+    }
+   }
+  },
+  "d0.380_lat0.080_lift-0.6235_sl-0.090": {
+   "pose": {
+    "d": 0.38,
+    "lat": 0.08,
+    "lift": -0.6235,
+    "sl": -0.09
+   },
+   "tolerance": {
+    "1mm_0.1deg": {
+     "mm": 1,
+     "deg": 0.1,
+     "n_pass": 8,
+     "all_pass": true,
+     "min_jm_deg": 33.39527366773608,
+     "failures": []
+    },
+    "2mm_0.2deg": {
+     "mm": 2,
+     "deg": 0.2,
+     "n_pass": 5,
+     "all_pass": false,
+     "min_jm_deg": 33.08167599602537,
+     "failures": [
+      [
+       -0.002,
+       -0.002,
+       0.2,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ],
+      [
+       -0.002,
+       0.002,
+       -0.2,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ],
+      [
+       -0.002,
+       0.002,
+       0.2,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ]
+     ]
+    },
+    "3mm_0.3deg": {
+     "mm": 3,
+     "deg": 0.3,
+     "n_pass": 5,
+     "all_pass": false,
+     "min_jm_deg": 32.75762079699526,
+     "failures": [
+      [
+       -0.003,
+       -0.003,
+       0.3,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ],
+      [
+       -0.003,
+       0.003,
+       -0.3,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ],
+      [
+       -0.003,
+       0.003,
+       0.3,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ]
+     ]
+    },
+    "5mm_0.5deg": {
+     "mm": 5,
+     "deg": 0.5,
+     "n_pass": 5,
+     "all_pass": false,
+     "min_jm_deg": 32.075695993282054,
+     "failures": [
+      [
+       -0.005,
+       -0.005,
+       0.5,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ],
+      [
+       -0.005,
+       0.005,
+       -0.5,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ],
+      [
+       -0.005,
+       0.005,
+       0.5,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ]
+     ]
+    },
+    "10mm_1.0deg": {
+     "mm": 10,
+     "deg": 1.0,
+     "n_pass": 5,
+     "all_pass": false,
+     "min_jm_deg": 30.134617257588502,
+     "failures": [
+      [
+       -0.01,
+       -0.01,
+       1.0,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ],
+      [
+       -0.01,
+       0.01,
+       -1.0,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ],
+      [
+       -0.01,
+       0.01,
+       1.0,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ]
+     ]
+    },
+    "15mm_1.0deg": {
+     "mm": 15,
+     "deg": 1.0,
+     "n_pass": 5,
+     "all_pass": false,
+     "min_jm_deg": 28.36718173600478,
+     "failures": [
+      [
+       -0.015,
+       -0.015,
+       1.0,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ],
+      [
+       -0.015,
+       0.015,
+       -1.0,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ],
+      [
+       -0.015,
+       0.015,
+       1.0,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ]
+     ]
+    },
+    "20mm_1.5deg": {
+     "mm": 20,
+     "deg": 1.5,
+     "n_pass": 4,
+     "all_pass": false,
+     "min_jm_deg": 28.16481761563167,
+     "failures": [
+      [
+       -0.02,
+       -0.02,
+       1.5,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ],
+      [
+       -0.02,
+       0.02,
+       -1.5,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ],
+      [
+       -0.02,
+       0.02,
+       1.5,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ],
+      [
+       0.02,
+       -0.02,
+       -1.5,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ]
+     ]
+    }
+   }
+  },
+  "d0.380_lat0.120_lift-0.6235_sl-0.030": {
+   "pose": {
+    "d": 0.38,
+    "lat": 0.12,
+    "lift": -0.6235,
+    "sl": -0.03
+   },
+   "tolerance": {
+    "1mm_0.1deg": {
+     "mm": 1,
+     "deg": 0.1,
+     "n_pass": 8,
+     "all_pass": true,
+     "min_jm_deg": 32.62388274534177,
+     "failures": []
+    },
+    "2mm_0.2deg": {
+     "mm": 2,
+     "deg": 0.2,
+     "n_pass": 8,
+     "all_pass": true,
+     "min_jm_deg": 32.250020574125315,
+     "failures": []
+    },
+    "3mm_0.3deg": {
+     "mm": 3,
+     "deg": 0.3,
+     "n_pass": 8,
+     "all_pass": true,
+     "min_jm_deg": 31.86205628961144,
+     "failures": []
+    },
+    "5mm_0.5deg": {
+     "mm": 5,
+     "deg": 0.5,
+     "n_pass": 8,
+     "all_pass": true,
+     "min_jm_deg": 31.03968549713055,
+     "failures": []
+    },
+    "10mm_1.0deg": {
+     "mm": 10,
+     "deg": 1.0,
+     "n_pass": 7,
+     "all_pass": false,
+     "min_jm_deg": 28.64248208786962,
+     "failures": [
+      [
+       -0.01,
+       0.01,
+       1.0,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ]
+     ]
+    },
+    "15mm_1.0deg": {
+     "mm": 15,
+     "deg": 1.0,
+     "n_pass": 7,
+     "all_pass": false,
+     "min_jm_deg": 26.519825925450004,
+     "failures": [
+      [
+       -0.015,
+       0.015,
+       1.0,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ]
+     ]
+    },
+    "20mm_1.5deg": {
+     "mm": 20,
+     "deg": 1.5,
+     "n_pass": 4,
+     "all_pass": false,
+     "min_jm_deg": 26.66368448128167,
+     "failures": [
+      [
+       -0.02,
+       -0.02,
+       1.5,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ],
+      [
+       -0.02,
+       0.02,
+       -1.5,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ],
+      [
+       -0.02,
+       0.02,
+       1.5,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ],
+      [
+       0.02,
+       -0.02,
+       -1.5,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ]
+     ]
+    }
+   }
+  },
+  "d0.380_lat0.080_lift-0.6235_sl-0.060": {
+   "pose": {
+    "d": 0.38,
+    "lat": 0.08,
+    "lift": -0.6235,
+    "sl": -0.06
+   },
+   "tolerance": {
+    "1mm_0.1deg": {
+     "mm": 1,
+     "deg": 0.1,
+     "n_pass": 8,
+     "all_pass": true,
+     "min_jm_deg": 32.159481053987896,
+     "failures": []
+    },
+    "2mm_0.2deg": {
+     "mm": 2,
+     "deg": 0.2,
+     "n_pass": 8,
+     "all_pass": true,
+     "min_jm_deg": 31.775278775474217,
+     "failures": []
+    },
+    "3mm_0.3deg": {
+     "mm": 3,
+     "deg": 0.3,
+     "n_pass": 8,
+     "all_pass": true,
+     "min_jm_deg": 31.37619855299952,
+     "failures": []
+    },
+    "5mm_0.5deg": {
+     "mm": 5,
+     "deg": 0.5,
+     "n_pass": 8,
+     "all_pass": true,
+     "min_jm_deg": 30.52881984447566,
+     "failures": []
+    },
+    "10mm_1.0deg": {
+     "mm": 10,
+     "deg": 1.0,
+     "n_pass": 7,
+     "all_pass": false,
+     "min_jm_deg": 28.043395172237787,
+     "failures": [
+      [
+       -0.01,
+       0.01,
+       1.0,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ]
+     ]
+    },
+    "15mm_1.0deg": {
+     "mm": 15,
+     "deg": 1.0,
+     "n_pass": 6,
+     "all_pass": false,
+     "min_jm_deg": 28.36718173600477,
+     "failures": [
+      [
+       -0.015,
+       0.015,
+       1.0,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ],
+      [
+       0.015,
+       -0.015,
+       -1.0,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ]
+     ]
+    },
+    "20mm_1.5deg": {
+     "mm": 20,
+     "deg": 1.5,
+     "n_pass": 4,
+     "all_pass": false,
+     "min_jm_deg": 27.739090628377895,
+     "failures": [
+      [
+       -0.02,
+       -0.02,
+       1.5,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ],
+      [
+       -0.02,
+       0.02,
+       1.5,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ],
+      [
+       0.02,
+       -0.02,
+       -1.5,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ],
+      [
+       0.02,
+       0.02,
+       -1.5,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ]
+     ]
+    }
+   }
+  },
+  "d0.390_lat0.120_lift-0.6235_sl-0.090": {
+   "pose": {
+    "d": 0.39,
+    "lat": 0.12,
+    "lift": -0.6235,
+    "sl": -0.09
+   },
+   "tolerance": {
+    "1mm_0.1deg": {
+     "mm": 1,
+     "deg": 0.1,
+     "n_pass": 8,
+     "all_pass": true,
+     "min_jm_deg": 32.060751109895186,
+     "failures": []
+    },
+    "2mm_0.2deg": {
+     "mm": 2,
+     "deg": 0.2,
+     "n_pass": 7,
+     "all_pass": false,
+     "min_jm_deg": 31.744745391369182,
+     "failures": [
+      [
+       -0.002,
+       0.002,
+       0.2,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ]
+     ]
+    },
+    "3mm_0.3deg": {
+     "mm": 3,
+     "deg": 0.3,
+     "n_pass": 6,
+     "all_pass": false,
+     "min_jm_deg": 31.417484080723362,
+     "failures": [
+      [
+       -0.003,
+       -0.003,
+       0.3,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ],
+      [
+       -0.003,
+       0.003,
+       0.3,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ]
+     ]
+    },
+    "5mm_0.5deg": {
+     "mm": 5,
+     "deg": 0.5,
+     "n_pass": 4,
+     "all_pass": false,
+     "min_jm_deg": 30.726362721990355,
+     "failures": [
+      [
+       -0.005,
+       -0.005,
+       -0.5,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ],
+      [
+       -0.005,
+       -0.005,
+       0.5,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ],
+      [
+       -0.005,
+       0.005,
+       -0.5,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ],
+      [
+       -0.005,
+       0.005,
+       0.5,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ]
+     ]
+    },
+    "10mm_1.0deg": {
+     "mm": 10,
+     "deg": 1.0,
+     "n_pass": 4,
+     "all_pass": false,
+     "min_jm_deg": 28.738223742323488,
+     "failures": [
+      [
+       -0.01,
+       -0.01,
+       -1.0,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ],
+      [
+       -0.01,
+       -0.01,
+       1.0,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ],
+      [
+       -0.01,
+       0.01,
+       -1.0,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ],
+      [
+       -0.01,
+       0.01,
+       1.0,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ]
+     ]
+    },
+    "15mm_1.0deg": {
+     "mm": 15,
+     "deg": 1.0,
+     "n_pass": 4,
+     "all_pass": false,
+     "min_jm_deg": 26.85702583352738,
+     "failures": [
+      [
+       -0.015,
+       -0.015,
+       -1.0,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ],
+      [
+       -0.015,
+       -0.015,
+       1.0,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ],
+      [
+       -0.015,
+       0.015,
+       -1.0,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ],
+      [
+       -0.015,
+       0.015,
+       1.0,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ]
+     ]
+    },
+    "20mm_1.5deg": {
+     "mm": 20,
+     "deg": 1.5,
+     "n_pass": 3,
+     "all_pass": false,
+     "min_jm_deg": 25.33841512167654,
+     "failures": [
+      [
+       -0.02,
+       -0.02,
+       -1.5,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ],
+      [
+       -0.02,
+       -0.02,
+       1.5,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ],
+      [
+       -0.02,
+       0.02,
+       -1.5,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ],
+      [
+       -0.02,
+       0.02,
+       1.5,
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+      ]
+     ]
+    }
+   }
+  }
+ },
+ "plan_cmd": "tools/t2_two_stop_v7.py plan --stop1 0.38,0.12,-0.6235,-0.03 --workers 4",
+ "stop1": {
+  "d": 0.38,
+  "lat": 0.12,
+  "lift": -0.6235,
+  "sl": -0.03,
+  "sr": 0.005973
+ },
+ "stop2": {
+  "d": 0.453,
+  "lat": 0.04,
+  "lift": -0.6235,
+  "sl": -0.005973,
+  "sr": 0.105,
+  "roll": 0.0,
+  "D": 0.182
+ },
+ "left": {
+  "jm_deg": 32.98464360372631,
+  "clearance_planned_mm": {
+   "left.arm_cabinet": 92.5,
+   "left.arm_blocks": 72.6,
+   "left.arm_carton": 72.1,
+   "left.tool_cabinet": 18.8,
+   "left.tool_neighbours": 6.0,
+   "left.robot_amr": 326.3,
+   "left.robot_stand": 24.3,
+   "left.arm_arm": 92.0,
+   "left.tool_tool": 132.9
+  },
+  "recheck": {
+   "n_checked": 495,
+   "n_violations": 0,
+   "violations": [],
+   "min_slack_mm_overall": {
+    "arm_cabinet": 77.5,
+    "arm_blocks": 57.6,
+    "arm_carton": 57.1,
+    "tool_cabinet": 3.8,
+    "tool_neighbours": 3.0,
+    "robot_amr": 311.3,
+    "robot_stand": 9.3,
+    "arm_arm": 71.3,
+    "tool_tool": 117.3
+   },
+   "max_joint_step_rad_between_waypoints": 0.0423,
+   "max_tcp_step_mm_between_cart_waypoints": 5.0,
+   "min_joint_margin_deg_dense": 32.98
+  }
+ },
+ "stop2_eval": {
+  "ok": true,
+  "variant": 1,
+  "stage": [
+   -0.1,
+   0.08
+  ],
+  "jm_deg": 3.0014616558647687,
+  "jm_approach_deg": 9.598207242012297,
+  "jm_extract_deg": 3.0014616558647687,
+  "approach_clr_mm": {
+   "arm_cabinet": 184.8,
+   "arm_blocks": 205.1,
+   "arm_carton": 127.1,
+   "tool_cabinet": 49.1,
+   "tool_neighbours": 44.6,
+   "robot_amr": 298.7,
+   "robot_stand": 19.8,
+   "arm_arm": 82.7,
+   "tool_tool": 264.0
+  },
+  "approach_dense": {
+   "n": 150,
+   "min_slack_mm": {
+    "arm_cabinet": 168.9,
+    "arm_blocks": 190.1,
+    "arm_carton": 112.1,
+    "tool_cabinet": 33.4,
+    "tool_neighbours": 41.6,
+    "robot_amr": 283.7,
+    "robot_stand": 4.8,
+    "arm_arm": 67.4,
+    "tool_tool": 254.0
+   }
+  },
+  "extract_min_clr_mm": {
+   "arm_cabinet": 224.8,
+   "arm_blocks": 231.4,
+   "arm_carton": 127.1,
+   "tool_cabinet": 87.9,
+   "tool_neighbours": 49.5,
+   "robot_amr": 297.1,
+   "robot_stand": 17.9,
+   "arm_arm": 85.5,
+   "tool_tool": 1076.2,
+   "carton_cabinet": 1.0,
+   "carton_neighbours": 0.5,
+   "carton_stand": 270.1,
+   "carton_amr": 339.8,
+   "carton_left": 329.8
+  },
+  "extract_worst_slack_mm": 2.87,
+  "extract_worst_rule": "robot_stand",
+  "branch_q_deg": [
+   28.1,
+   129.4,
+   16.8,
+   32.7,
+   -60.6,
+   72.5
+  ]
+ },
+ "amr_move": {
+  "drive_then_slide": {
+   "order": "drive_then_slide",
+   "distance_m": 0.10830050784737807,
+   "time_s": 3.4023607983336666,
+   "speed_mps": 0.05,
+   "n_states": 44,
+   "min_clearance_mm": 350.1,
+   "ok": true,
+   "worst": {
+    "stand->pulled_carton": {
+     "mm": 350.1,
+     "at": "drive d=0.380 lat=0.120 lift=-0.624 sl=-0.030 sr=0.006"
+    },
+    "amr->cabinet": {
+     "mm": 380.0,
+     "at": "drive d=0.380 lat=0.120 lift=-0.624 sl=-0.030 sr=0.006"
+    },
+    "stand->cabinet": {
+     "mm": 395.2,
+     "at": "drive d=0.380 lat=0.120 lift=-0.624 sl=-0.030 sr=0.006"
+    },
+    "left_arm->pulled_carton": {
+     "mm": 405.9,
+     "at": "drive d=0.380 lat=0.120 lift=-0.624 sl=-0.030 sr=0.006"
+    },
+    "amr->pulled_carton": {
+     "mm": 424.7,
+     "at": "drive d=0.380 lat=0.120 lift=-0.624 sl=-0.030 sr=0.006"
+    },
+    "stand->neighbours": {
+     "mm": 442.8,
+     "at": "drive d=0.380 lat=0.120 lift=-0.624 sl=-0.030 sr=0.006"
+    },
+    "right_tool->cabinet": {
+     "mm": 443.4,
+     "at": "drive d=0.380 lat=0.120 lift=-0.624 sl=-0.030 sr=0.006"
+    },
+    "right_arm->cabinet": {
+     "mm": 447.2,
+     "at": "drive d=0.380 lat=0.120 lift=-0.624 sl=-0.030 sr=0.006"
+    }
+   }
+  },
+  "slide_then_drive": {
+   "order": "slide_then_drive",
+   "distance_m": 0.10830050784737807,
+   "time_s": 3.4023607983336666,
+   "speed_mps": 0.05,
+   "n_states": 44,
+   "min_clearance_mm": 350.1,
+   "ok": true,
+   "worst": {
+    "stand->pulled_carton": {
+     "mm": 350.1,
+     "at": "slide d=0.380 lat=0.120 lift=-0.624 sl=-0.030 sr=0.006"
+    },
+    "amr->cabinet": {
+     "mm": 380.0,
+     "at": "slide d=0.380 lat=0.120 lift=-0.624 sl=-0.030 sr=0.006"
+    },
+    "stand->cabinet": {
+     "mm": 395.2,
+     "at": "slide d=0.380 lat=0.120 lift=-0.624 sl=-0.030 sr=0.006"
+    },
+    "left_arm->pulled_carton": {
+     "mm": 405.9,
+     "at": "slide d=0.380 lat=0.120 lift=-0.624 sl=-0.030 sr=0.006"
+    },
+    "amr->pulled_carton": {
+     "mm": 424.7,
+     "at": "slide d=0.380 lat=0.120 lift=-0.624 sl=-0.030 sr=0.006"
+    },
+    "stand->neighbours": {
+     "mm": 442.8,
+     "at": "slide d=0.380 lat=0.120 lift=-0.624 sl=-0.030 sr=0.006"
+    },
+    "right_tool->cabinet": {
+     "mm": 443.4,
+     "at": "slide d=0.380 lat=0.120 lift=-0.624 sl=-0.030 sr=0.006"
+    },
+    "right_arm->cabinet": {
+     "mm": 447.2,
+     "at": "slide d=0.380 lat=0.120 lift=-0.624 sl=-0.030 sr=0.006"
+    }
+   }
+  }
+ },
+ "amr_move_vector_robot_frame_mm": {
+  "d_away_from_cabinet": 73.0,
+  "lateral": -80.0,
+  "dlift": 0.0,
+  "dsl": 24.0,
+  "dsr": 99.0
+ },
+ "return_transit": {
+  "ok": true,
+  "n_waypoints": 8
+ },
+ "stop2_tolerance": {
+  "1mm_0.1deg": {
+   "mm": 1,
+   "deg": 0.1,
+   "n_pass": 8,
+   "all_pass": true,
+   "min_jm_deg": 2.7664306482161773,
+   "failures": []
+  },
+  "2mm_0.2deg": {
+   "mm": 2,
+   "deg": 0.2,
+   "n_pass": 8,
+   "all_pass": true,
+   "min_jm_deg": 2.531933485187973,
+   "failures": []
+  },
+  "3mm_0.3deg": {
+   "mm": 3,
+   "deg": 0.3,
+   "n_pass": 6,
+   "all_pass": false,
+   "min_jm_deg": 2.2979344530589287,
+   "failures": [
+    [
+     -0.003,
+     -0.003,
+     0.3,
+     "v3b0: extract robot_stand -0.3mm"
+    ],
+    [
+     -0.003,
+     0.003,
+     0.3,
+     "v3b0: extract robot_stand -0.3mm"
+    ]
+   ]
+  },
+  "5mm_0.5deg": {
+   "mm": 5,
+   "deg": 0.5,
+   "n_pass": 3,
+   "all_pass": false,
+   "min_jm_deg": 2.5023322855790857,
+   "failures": [
+    [
+     -0.005,
+     -0.005,
+     -0.5,
+     "v3b0: extract robot_stand -0.5mm"
+    ],
+    [
+     -0.005,
+     -0.005,
+     0.5,
+     "v3b1: extract robot_stand -11.0mm"
+    ],
+    [
+     -0.005,
+     0.005,
+     -0.5,
+     "v3b0: extract robot_stand -1.7mm"
+    ],
+    [
+     -0.005,
+     0.005,
+     0.5,
+     "v3b0: extract robot_stand -1.2mm"
+    ]
+   ]
+  }
+ },
+ "stop1_tolerance_chosen": {
+  "1mm_0.1deg": {
+   "mm": 1,
+   "deg": 0.1,
+   "n_pass": 8,
+   "all_pass": true,
+   "min_jm_deg": 32.62388274534177,
+   "failures": []
+  },
+  "2mm_0.2deg": {
+   "mm": 2,
+   "deg": 0.2,
+   "n_pass": 8,
+   "all_pass": true,
+   "min_jm_deg": 32.250020574125315,
+   "failures": []
+  },
+  "3mm_0.3deg": {
+   "mm": 3,
+   "deg": 0.3,
+   "n_pass": 8,
+   "all_pass": true,
+   "min_jm_deg": 31.86205628961144,
+   "failures": []
+  },
+  "5mm_0.5deg": {
+   "mm": 5,
+   "deg": 0.5,
+   "n_pass": 7,
+   "all_pass": false,
+   "min_jm_deg": 31.03968549713055,
+   "failures": [
+    [
+     -0.005,
+     0.005,
+     0.5,
+     "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+    ]
+   ]
+  },
+  "10mm_1.0deg": {
+   "mm": 10,
+   "deg": 1.0,
+   "n_pass": 7,
+   "all_pass": false,
+   "min_jm_deg": 28.64248208786962,
+   "failures": [
+    [
+     -0.01,
+     0.01,
+     1.0,
+     "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+    ]
+   ]
+  },
+  "15mm_1.0deg": {
+   "mm": 15,
+   "deg": 1.0,
+   "n_pass": 5,
+   "all_pass": false,
+   "min_jm_deg": 26.519825925450004,
+   "failures": [
+    [
+     -0.015,
+     -0.015,
+     1.0,
+     "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+    ],
+    [
+     -0.015,
+     0.015,
+     -1.0,
+     "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+    ],
+    [
+     -0.015,
+     0.015,
+     1.0,
+     "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+    ]
+   ]
+  },
+  "20mm_1.5deg": {
+   "mm": 20,
+   "deg": 1.5,
+   "n_pass": 4,
+   "all_pass": false,
+   "min_jm_deg": 26.66368448128167,
+   "failures": [
+    [
+     -0.02,
+     -0.02,
+     1.5,
+     "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+    ],
+    [
+     -0.02,
+     0.02,
+     -1.5,
+     "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+    ],
+    [
+     -0.02,
+     0.02,
+     1.5,
+     "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+    ],
+    [
+     0.02,
+     -0.02,
+     -1.5,
+     "left: L0 home->stage: collision in every tried joint-space transit (direct, join"
+    ]
+   ]
+  }
+ },
+ "plan_file": "/home/farhan/orca/workspaces/igus_rebel_ros2/box-3d/sim_assets/medical_box_tools/data/plans/front_T2_v7_2stop.json",
+ "dense_stand": {
+  "hull_3mm": {
+   "left_stop1_min_mm": 22.6,
+   "left_samples": 493,
+   "right_stop2_min_mm": 0.2,
+   "right_samples": 199,
+   "rule_mm": 15.0
+  },
+  "mesh_3mm": {
+   "left_stop1_min_mm": 22.9,
+   "left_samples": 493,
+   "right_stop2_min_mm": 9.3,
+   "right_samples": 199,
+   "rule_mm": 15.0
+  }
+ },
+ "elapsed_s": 2145
+}

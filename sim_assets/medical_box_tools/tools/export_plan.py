@@ -80,8 +80,10 @@ def main():
     ap.add_argument('--mode', required=True)
     ap.add_argument('--targets', default='all')
     ap.add_argument('--yaw180', action='store_true')
+    ap.add_argument('--urdf', default='', help='URDF of a tool variant (default: the committed scratch URDF)')
+    ap.add_argument('--suffix', default='', help='appended to the plan file name, e.g. _v6')
     a = ap.parse_args()
-    R, cab = rk.Robot(), rk.Cabinet()
+    R, cab = (rk.Robot(urdf_path=a.urdf) if a.urdf else rk.Robot()), rk.Cabinet()
     pr = {r['target']: r for r in json.load(open(a.parking)) if r['mode'] == a.mode and r.get('feasible') and r.get('yaw180', False) == a.yaw180}
     names = list(pr) if a.targets == 'all' else a.targets.split(',')
     outdir = HERE.parent / 'data' / 'plans'
@@ -90,7 +92,7 @@ def main():
         if tn not in pr:
             print(tn, 'no feasible parking result'); continue
         plan = export(R, cab, tn, a.mode, pr[tn], a.yaw180)
-        fn = outdir / f"{a.mode}_{tn}{'_yaw180' if a.yaw180 else ''}.json"
+        fn = outdir / f"{a.mode}_{tn}{'_yaw180' if a.yaw180 else ''}{a.suffix}.json"
         fn.write_text(json.dumps(plan))
         print(tn, fn.name, {k: [round(s['duration'], 1) for s in v] for k, v in plan['arms'].items()})
 

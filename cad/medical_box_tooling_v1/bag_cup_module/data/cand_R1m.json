@@ -1,0 +1,469 @@
+{
+ "name": "R1m",
+ "arm": "right",
+ "size": "B30-2.37",
+ "T_LC": [
+  [
+   0.0,
+   1.0,
+   0.0,
+   0.0
+  ],
+  [
+   -1.0,
+   0.0,
+   0.0,
+   -55.0
+  ],
+  [
+   0.0,
+   -0.0,
+   1.0,
+   100.0
+  ],
+  [
+   0.0,
+   0.0,
+   0.0,
+   1.0
+  ]
+ ],
+ "notes": "mirrored foot on the -y stop side plate; bolts M5x60 turned round (heads in the foot counterbores), the 2 stock nylock nuts on the +y side",
+ "cup_axis_link6": [
+  0.0,
+  -1.0,
+  0.0
+ ],
+ "lip_centre_link6": [
+  0.0,
+  -102.2,
+  110.0
+ ],
+ "interference_module_internal": [
+  {
+   "a": "cup_cartridge",
+   "b": "insert_g18_cartridge",
+   "overlap_mm3": 154.37786299740213,
+   "designed": true
+  },
+  {
+   "a": "insert_g18_receiver",
+   "b": "receiver",
+   "overlap_mm3": 154.37786299740196,
+   "designed": true
+  },
+  {
+   "a": "dowel_0",
+   "b": "receiver",
+   "overlap_mm3": 1.8731746197030006,
+   "designed": true
+  },
+  {
+   "a": "dowel_1",
+   "b": "receiver",
+   "overlap_mm3": 1.8731746197030006,
+   "designed": true
+  },
+  {
+   "a": "o_ring",
+   "b": "receiver",
+   "overlap_mm3": 9.352710082415044,
+   "designed": true
+  },
+  {
+   "a": "pushin_fitting",
+   "b": "tube_stub",
+   "overlap_mm3": 14.137166941154062,
+   "designed": true
+  }
+ ],
+ "pairs_with_overlap": [],
+ "min_distance_to_tool_mm": {
+  "open": 0.0,
+  "closed16": 0.0
+ },
+ "nearest_tool_part_per_new_part": {
+  "cup_cartridge": {
+   "mm": 11.0,
+   "tool": "top_stop",
+   "state": "open"
+  },
+  "thumb_screw_m4": {
+   "mm": 12.0,
+   "tool": "top_stop",
+   "state": "open"
+  },
+  "retaining_clip": {
+   "mm": 14.32,
+   "tool": "top_stop",
+   "state": "open"
+  },
+  "receiver": {
+   "mm": 0.0,
+   "tool": "top_stop",
+   "state": "open"
+  },
+  "m5x60_foot_0": {
+   "mm": 0.1,
+   "tool": "smc_body",
+   "state": "open"
+  },
+  "m5x60_foot_1": {
+   "mm": 0.1,
+   "tool": "smc_body",
+   "state": "open"
+  },
+  "nut_m5_stop_0": {
+   "mm": 0.0,
+   "tool": "top_stop",
+   "state": "open"
+  },
+  "nut_m5_stop_1": {
+   "mm": 0.0,
+   "tool": "top_stop",
+   "state": "open"
+  }
+ },
+ "box_takeover": {
+  "max_z_new_parts_mm": 127.24,
+  "fingertip_z": 226.9,
+  "behind_fingertips_by_mm": 99.7,
+  "required_mm": 20.0,
+  "stop_face_z": 167.5,
+  "behind_stop_face_mm": 40.3,
+  "cup_axis_angle_to_tool_z_deg": 90.0,
+  "cup_points_sideways": true,
+  "pass_": true,
+  "min_distance_to_gripped_carton_block_mm": 40.26
+ },
+ "finger_stop_sweep": {
+  "open": {
+   "receiver~top_stop": 0.0,
+   "nut_m5_stop_0~top_stop": 0.0,
+   "nut_m5_stop_1~top_stop": 0.0,
+   "m5x60_foot_0~top_stop": 0.2,
+   "m5x60_foot_1~top_stop": 0.2,
+   "cup_cartridge~top_stop": 11.0
+  },
+  "closed16": {
+   "receiver~top_stop": 0.0,
+   "nut_m5_stop_0~top_stop": 0.0,
+   "nut_m5_stop_1~top_stop": 0.0,
+   "m5x60_foot_0~top_stop": 0.2,
+   "m5x60_foot_1~top_stop": 0.2,
+   "cup_cartridge~top_stop": 11.0
+  }
+ },
+ "flange_screw_access": {
+  "note": "right tool: the 6 M3 flange screws are installed before the gripper is mounted (README of gripper_tool); not reachable afterwards in either variant"
+ },
+ "wrist": {
+  "threshold_mm": 3.0,
+  "overall_min_mm": 101.54707756318597,
+  "overall_min_at_q5_q6_deg": [
+   -94.0,
+   44.0
+  ],
+  "closest_link_at_min": "link5",
+  "per_link_minimum_mm": {
+   "link5": {
+    "mm": 101.5,
+    "q5_deg": -94.0,
+    "q6_deg": 44.0
+   }
+  },
+  "fraction_of_grid_clear": 1.0,
+  "allowed_q5_for_all_q6_deg": [
+   -94.0,
+   94.0
+  ],
+  "full_q5_range_all_q6": true,
+  "q5_grid_deg": [
+   -94.0,
+   -88.0,
+   -82.0,
+   -76.0,
+   -70.0,
+   -64.0,
+   -58.0,
+   -52.0,
+   -46.0,
+   -40.0,
+   -34.0,
+   -28.0,
+   -22.0,
+   -16.0,
+   -10.0,
+   -4.0,
+   2.0,
+   8.0,
+   14.0,
+   20.0,
+   26.0,
+   32.0,
+   38.0,
+   44.0,
+   50.0,
+   56.0,
+   62.0,
+   68.0,
+   74.0,
+   80.0,
+   86.0,
+   92.0,
+   94.0
+  ],
+  "q6_grid_deg": [
+   -176.0,
+   -154.0,
+   -132.0,
+   -110.0,
+   -88.0,
+   -66.0,
+   -44.0,
+   -22.0,
+   0.0,
+   22.0,
+   44.0,
+   66.0,
+   88.0,
+   110.0,
+   132.0,
+   154.0,
+   176.0
+  ],
+  "allowed_q5_run_per_q6_deg": [
+   [
+    -94.0,
+    94.0
+   ],
+   [
+    -94.0,
+    94.0
+   ],
+   [
+    -94.0,
+    94.0
+   ],
+   [
+    -94.0,
+    94.0
+   ],
+   [
+    -94.0,
+    94.0
+   ],
+   [
+    -94.0,
+    94.0
+   ],
+   [
+    -94.0,
+    94.0
+   ],
+   [
+    -94.0,
+    94.0
+   ],
+   [
+    -94.0,
+    94.0
+   ],
+   [
+    -94.0,
+    94.0
+   ],
+   [
+    -94.0,
+    94.0
+   ],
+   [
+    -94.0,
+    94.0
+   ],
+   [
+    -94.0,
+    94.0
+   ],
+   [
+    -94.0,
+    94.0
+   ],
+   [
+    -94.0,
+    94.0
+   ],
+   [
+    -94.0,
+    94.0
+   ],
+   [
+    -94.0,
+    94.0
+   ]
+  ],
+  "n_points": 8000,
+  "lowest_z_mm": 85.09974109151644,
+  "n_below_flange_plane": 0,
+  "min_distance_below_flange_to_link6_mm": null,
+  "method": "module surface samples vs link4 / motor4 / motor5 / link5 meshes (v7 wrist.py, KD-tree ~1 mm), q5 -94..94 step 6, q6 -176..176 step 22, q4 = 0; link6 housing only for points below the flange plane",
+  "pass_": true
+ },
+ "free_cone": {
+  "lip_centre_link6": [
+   0.0,
+   -102.2,
+   110.0
+  ],
+  "cup_axis_link6": [
+   0.0,
+   -1.0,
+   0.0
+  ],
+  "lip_radius_mm": 15.0075,
+  "cone_half_angle_deg": 30.0,
+  "n_points_in_cone": 0,
+  "nearest_other_point_in_front_of_lip_plane_mm": -26.200000000000003,
+  "clearance_at_tilt_mm": {
+   "0": 26.2,
+   "5": 25.09,
+   "10": 23.79,
+   "15": 22.29,
+   "20": 20.62,
+   "25": 16.92,
+   "30": 9.65,
+   "35": -1.83,
+   "40": -13.29,
+   "45": -24.65,
+   "50": -35.83,
+   "55": -46.73,
+   "60": -57.28
+  },
+  "max_clear_tilt_deg": 30.0,
+  "clearance_at_30deg_mm": 9.65,
+  "pass_cone": true,
+  "pass_tilt30": true,
+  "pass_": true,
+  "max_axial_coordinate_of_other_points_mm": -26.200000000000003
+ },
+ "swap_access": {
+  "fingertip_cylinder_r7_h20_points": 432,
+  "fingertip_cylinder_points_inside_parts": 0,
+  "pinch_sectors_points": 200,
+  "pinch_sectors_points_inside_parts": 0,
+  "hand_space_free": true,
+  "fingertip_cylinder_free": true,
+  "removal_path": "lift 7.0 (+z_C), slide 30 (+x_C), lift 60 (+z_C)",
+  "removal_first_collision": null,
+  "removal_min_clearance_mm": 2.5000212327366613,
+  "removal_min_clearance_at_offset_mm": [
+   0.0,
+   0.0,
+   1.84
+  ],
+  "clearance_ge_2mm": true,
+  "pass_": true
+ },
+ "mass": {
+  "total_kg": 0.1148663779708077,
+  "com_link6_mm": [
+   6.263377106952389,
+   -40.37364148922347,
+   103.82460119330302
+  ],
+  "bodies": {
+   "bag_cup": 7.0,
+   "cup_cartridge": 11.97,
+   "insert_g18_cartridge": 6.0,
+   "insert_g18_receiver": 6.0,
+   "dowel_0": 0.9,
+   "dowel_1": 0.9,
+   "thumb_screw_m4": 6.0,
+   "retaining_clip": 0.1,
+   "o_ring": 0.2,
+   "pushin_fitting": 10.0,
+   "tube_stub": 1.2,
+   "receiver": 35.99,
+   "m5x60_foot_0": 12.5,
+   "m5x60_foot_1": 12.5,
+   "nut_m5_stop_0": 1.8,
+   "nut_m5_stop_1": 1.8
+  },
+  "replaced_hardware_kg": 0.026,
+  "tool_alone_kg": 0.9486878515266481,
+  "tool_alone_com_mm": [
+   2.902639586898232,
+   -0.03918473414661749,
+   110.29020537030819
+  ],
+  "combined_kg": 1.0375542294974558,
+  "combined_com_mm": [
+   3.265607205786479,
+   -4.395401677654093,
+   109.59190479229589
+  ],
+  "combined_com_off_axis_mm": 5.4757416237811105,
+  "tool_alone_com_off_axis_mm": 2.902904065727781,
+  "joint6_moment_Nm_combined": 0.05573432682642959,
+  "combined_inertia_kg_mm2": [
+   [
+    1520.2507590042173,
+    24.400488028661847,
+    16.15007198388283
+   ],
+   [
+    24.400488028661847,
+    2052.3787842666106,
+    -39.588634549668065
+   ],
+   [
+    16.15007198388283,
+    -39.588634549668065,
+    1330.692758072737
+   ]
+  ]
+ },
+ "tcp": {
+  "xyz_mm": [
+   0.0,
+   -102.2,
+   110.0
+  ],
+  "rpy_rad": [
+   1.570796,
+   -1.570796,
+   0.0
+  ],
+  "rpy_deg": [
+   90.0,
+   -90.0,
+   0.0
+  ],
+  "compressed_xyz_mm": [
+   0.0,
+   -92.2,
+   110.0
+  ]
+ },
+ "seconds": 332,
+ "attach_screw_access": {
+  "m5x60_foot_0": {
+   "free_at_tilt_deg": 10.0,
+   "azimuth_deg": 45.0,
+   "direction_straight": [
+    -0.0,
+    -1.0,
+    -0.0
+   ]
+  },
+  "m5x60_foot_1": {
+   "free_at_tilt_deg": 10.0,
+   "azimuth_deg": 225.0,
+   "direction_straight": [
+    -0.0,
+    -1.0,
+    -0.0
+   ]
+  }
+ }
+}

@@ -1,0 +1,567 @@
+{
+ "name": "L3",
+ "arm": "left",
+ "size": "B30-2.37",
+ "T_LC": [
+  [
+   0.0,
+   1.0,
+   0.0,
+   -18.0
+  ],
+  [
+   -1.0,
+   0.0,
+   0.0,
+   -70.0
+  ],
+  [
+   0.0,
+   -0.0,
+   1.0,
+   106.0
+  ],
+  [
+   0.0,
+   0.0,
+   0.0,
+   1.0
+  ]
+ ],
+ "notes": "screening candidate (receiver core only; the bridge to the tool body is not designed)",
+ "cup_axis_link6": [
+  0.0,
+  -1.0,
+  0.0
+ ],
+ "lip_centre_link6": [
+  -18.0,
+  -117.2,
+  116.0
+ ],
+ "interference_module_internal": [
+  {
+   "a": "cup_cartridge",
+   "b": "insert_g18_cartridge",
+   "overlap_mm3": 154.3778629974019,
+   "designed": true
+  },
+  {
+   "a": "insert_g18_receiver",
+   "b": "receiver",
+   "overlap_mm3": 154.3778629974022,
+   "designed": true
+  },
+  {
+   "a": "dowel_0",
+   "b": "receiver",
+   "overlap_mm3": 1.873174619703029,
+   "designed": true
+  },
+  {
+   "a": "dowel_1",
+   "b": "receiver",
+   "overlap_mm3": 1.873174619703029,
+   "designed": true
+  },
+  {
+   "a": "o_ring",
+   "b": "receiver",
+   "overlap_mm3": 9.352710082415044,
+   "designed": true
+  },
+  {
+   "a": "pushin_fitting",
+   "b": "tube_stub",
+   "overlap_mm3": 14.137166941154067,
+   "designed": true
+  }
+ ],
+ "pairs_with_overlap": [],
+ "min_distance_to_tool_mm": {
+  "v7": 2.92198491417062
+ },
+ "nearest_tool_part_per_new_part": {
+  "cup_cartridge": {
+   "mm": 11.06,
+   "tool": "tube_L",
+   "state": "v7"
+  },
+  "insert_g18_receiver": {
+   "mm": 38.19,
+   "tool": "tool_body",
+   "state": "v7"
+  },
+  "thumb_screw_m4": {
+   "mm": 12.21,
+   "tool": "tube_L",
+   "state": "v7"
+  },
+  "o_ring": {
+   "mm": 28.68,
+   "tool": "tool_body",
+   "state": "v7"
+  },
+  "receiver": {
+   "mm": 2.92,
+   "tool": "tube_L",
+   "state": "v7"
+  }
+ },
+ "keepout": {
+  "limit_z_P": 119.0,
+  "max_z_P_by_part": {
+   "bag_cup": 116.27,
+   "cup_cartridge": 109.03,
+   "insert_g18_cartridge": 105.03,
+   "insert_g18_receiver": 78.51,
+   "dowel_0": 103.75,
+   "dowel_1": 87.68,
+   "thumb_screw_m4": 103.65,
+   "o_ring": 95.48,
+   "pushin_fitting": 73.77,
+   "tube_stub": 54.68,
+   "receiver": 102.94
+  },
+  "max_z_P": 116.27,
+  "margin_mm": 2.73,
+  "pass_": true
+ },
+ "camera": {
+  "blocked_pct_tool_only": 0.0,
+  "blocked_pct_with_module": 0.0,
+  "blocked_pct_by_new_part": {},
+  "n_rays": 4455,
+  "pass_": true
+ },
+ "scanner": {
+  "nominal_42x28": {
+   "n_rays": 225,
+   "clipped_tool_only": 0,
+   "clipped_with_module": 0
+  },
+  "with_pointing_tolerance_44x32": {
+   "n_rays": 225,
+   "clipped_tool_only": 9,
+   "clipped_with_module": 9
+  },
+  "pass_": true
+ },
+ "flange_screw_access": {
+  "0": {
+   "direction": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "blocked_by": []
+  },
+  "1": {
+   "direction": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "blocked_by": []
+  },
+  "2": {
+   "direction": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "blocked_by": []
+  },
+  "3": {
+   "direction": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "blocked_by": []
+  },
+  "4": {
+   "direction": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "blocked_by": []
+  },
+  "5": {
+   "direction": [
+    -0.0,
+    -0.174,
+    0.985
+   ],
+   "blocked_by": []
+  }
+ },
+ "pressed_pose": {
+  "per_box": {
+   "1": {
+    "box": "Boston Scientific Agent MONORAIL",
+    "per_part_min_distance_mm": {
+     "bag_cup": 66.53,
+     "cup_cartridge": 43.25,
+     "insert_g18_cartridge": 64.22,
+     "insert_g18_receiver": 75.46,
+     "dowel_0": 66.3,
+     "dowel_1": 76.22,
+     "thumb_screw_m4": 47.36,
+     "o_ring": 62.33,
+     "pushin_fitting": 79.61,
+     "tube_stub": 96.31,
+     "receiver": 45.72
+    },
+    "min_overall_mm": 43.25
+   },
+   "2": {
+    "box": "iVascular angiolite",
+    "per_part_min_distance_mm": {
+     "bag_cup": 65.26,
+     "cup_cartridge": 42.29,
+     "insert_g18_cartridge": 62.95,
+     "insert_g18_receiver": 74.6,
+     "dowel_0": 65.05,
+     "dowel_1": 75.13,
+     "thumb_screw_m4": 46.43,
+     "o_ring": 61.3,
+     "pushin_fitting": 78.79,
+     "tube_stub": 95.61,
+     "receiver": 44.85
+    },
+    "min_overall_mm": 42.29
+   },
+   "3": {
+    "box": "Terumo Accuforce",
+    "per_part_min_distance_mm": {
+     "bag_cup": 65.26,
+     "cup_cartridge": 42.29,
+     "insert_g18_cartridge": 62.95,
+     "insert_g18_receiver": 74.6,
+     "dowel_0": 65.05,
+     "dowel_1": 75.13,
+     "thumb_screw_m4": 46.43,
+     "o_ring": 61.3,
+     "pushin_fitting": 78.79,
+     "tube_stub": 95.61,
+     "receiver": 44.85
+    },
+    "min_overall_mm": 42.29
+   },
+   "4": {
+    "box": "Terumo Ultimaster Nagomi",
+    "per_part_min_distance_mm": {
+     "bag_cup": 65.26,
+     "cup_cartridge": 42.29,
+     "insert_g18_cartridge": 62.95,
+     "insert_g18_receiver": 74.6,
+     "dowel_0": 65.05,
+     "dowel_1": 75.13,
+     "thumb_screw_m4": 46.43,
+     "o_ring": 61.3,
+     "pushin_fitting": 78.79,
+     "tube_stub": 95.61,
+     "receiver": 44.85
+    },
+    "min_overall_mm": 42.29
+   },
+   "5": {
+    "box": "unknown (photo missing)",
+    "per_part_min_distance_mm": {
+     "bag_cup": 70.39,
+     "cup_cartridge": 46.29,
+     "insert_g18_cartridge": 68.08,
+     "insert_g18_receiver": 78.13,
+     "dowel_0": 70.12,
+     "dowel_1": 79.57,
+     "thumb_screw_m4": 50.3,
+     "o_ring": 65.51,
+     "pushin_fitting": 82.2,
+     "tube_stub": 98.53,
+     "receiver": 48.53
+    },
+    "min_overall_mm": 46.29
+   }
+  },
+  "min_overall_mm": 42.29,
+  "method": "common/handoff.py suction_link6_pose(pulled=False), neighbours 15 mm proud; surface-sample to box-mesh distance"
+ },
+ "wrist": {
+  "threshold_mm": 3.0,
+  "overall_min_mm": 109.25564136495461,
+  "overall_min_at_q5_q6_deg": [
+   -94.0,
+   66.0
+  ],
+  "closest_link_at_min": "link5",
+  "per_link_minimum_mm": {
+   "link5": {
+    "mm": 109.3,
+    "q5_deg": -94.0,
+    "q6_deg": 66.0
+   }
+  },
+  "fraction_of_grid_clear": 1.0,
+  "allowed_q5_for_all_q6_deg": [
+   -94.0,
+   92.0
+  ],
+  "full_q5_range_all_q6": false,
+  "q5_grid_deg": [
+   -94.0,
+   -88.0,
+   -82.0,
+   -76.0,
+   -70.0,
+   -64.0,
+   -58.0,
+   -52.0,
+   -46.0,
+   -40.0,
+   -34.0,
+   -28.0,
+   -22.0,
+   -16.0,
+   -10.0,
+   -4.0,
+   2.0,
+   8.0,
+   14.0,
+   20.0,
+   26.0,
+   32.0,
+   38.0,
+   44.0,
+   50.0,
+   56.0,
+   62.0,
+   68.0,
+   74.0,
+   80.0,
+   86.0,
+   92.0
+  ],
+  "q6_grid_deg": [
+   -176.0,
+   -154.0,
+   -132.0,
+   -110.0,
+   -88.0,
+   -66.0,
+   -44.0,
+   -22.0,
+   0.0,
+   22.0,
+   44.0,
+   66.0,
+   88.0,
+   110.0,
+   132.0,
+   154.0,
+   176.0
+  ],
+  "allowed_q5_run_per_q6_deg": [
+   [
+    -94.0,
+    92.0
+   ],
+   [
+    -94.0,
+    92.0
+   ],
+   [
+    -94.0,
+    92.0
+   ],
+   [
+    -94.0,
+    92.0
+   ],
+   [
+    -94.0,
+    92.0
+   ],
+   [
+    -94.0,
+    92.0
+   ],
+   [
+    -94.0,
+    92.0
+   ],
+   [
+    -94.0,
+    92.0
+   ],
+   [
+    -94.0,
+    92.0
+   ],
+   [
+    -94.0,
+    92.0
+   ],
+   [
+    -94.0,
+    92.0
+   ],
+   [
+    -94.0,
+    92.0
+   ],
+   [
+    -94.0,
+    92.0
+   ],
+   [
+    -94.0,
+    92.0
+   ],
+   [
+    -94.0,
+    92.0
+   ],
+   [
+    -94.0,
+    92.0
+   ],
+   [
+    -94.0,
+    92.0
+   ]
+  ],
+  "n_points": 8000,
+  "lowest_z_mm": 91.0,
+  "n_below_flange_plane": 0,
+  "min_distance_below_flange_to_link6_mm": null,
+  "method": "module surface samples vs link4 / motor4 / motor5 / link5 meshes (v7 wrist.py, KD-tree ~1 mm), q5 -94..94 step 6, q6 -176..176 step 22, q4 = 0; link6 housing only for points below the flange plane",
+  "pass_": true
+ },
+ "free_cone": {
+  "lip_centre_link6": [
+   -18.0,
+   -117.2,
+   116.0
+  ],
+  "cup_axis_link6": [
+   0.0,
+   -1.0,
+   0.0
+  ],
+  "lip_radius_mm": 15.0075,
+  "cone_half_angle_deg": 30.0,
+  "n_points_in_cone": 0,
+  "nearest_other_point_in_front_of_lip_plane_mm": -26.200000000000003,
+  "clearance_at_tilt_mm": {
+   "0": 26.2,
+   "5": 25.09,
+   "10": 23.79,
+   "15": 22.29,
+   "20": 20.62,
+   "25": 16.92,
+   "30": 10.9,
+   "35": 4.79,
+   "40": -1.35,
+   "45": -10.07,
+   "50": -18.9,
+   "55": -32.97,
+   "60": -47.17
+  },
+  "max_clear_tilt_deg": 35.0,
+  "clearance_at_30deg_mm": 10.9,
+  "pass_cone": true,
+  "pass_tilt30": true,
+  "pass_": true,
+  "max_axial_coordinate_of_other_points_mm": -26.200000000000003
+ },
+ "swap_access": {
+  "fingertip_cylinder_r7_h20_points": 432,
+  "fingertip_cylinder_points_inside_parts": 0,
+  "pinch_sectors_points": 200,
+  "pinch_sectors_points_inside_parts": 0,
+  "hand_space_free": true,
+  "fingertip_cylinder_free": true,
+  "removal_path": "lift 4.6 (+z_C), slide 30 (+x_C), lift 60 (+z_C)",
+  "removal_first_collision": null,
+  "removal_min_clearance_mm": 0.9200473894983776,
+  "pass_": true
+ },
+ "mass": {
+  "total_kg": 0.07266666489638446,
+  "com_link6_mm": [
+   -27.86761173886825,
+   -73.85775608466267,
+   106.20130911955887
+  ],
+  "bodies": {
+   "bag_cup": 7.0,
+   "cup_cartridge": 12.93,
+   "insert_g18_cartridge": 6.0,
+   "insert_g18_receiver": 6.0,
+   "dowel_0": 0.9,
+   "dowel_1": 0.9,
+   "thumb_screw_m4": 6.0,
+   "o_ring": 0.2,
+   "pushin_fitting": 10.0,
+   "tube_stub": 1.2,
+   "receiver": 21.53
+  },
+  "tool_alone_kg": 0.21767376796956012,
+  "tool_alone_com_mm": [
+   25.175707776825853,
+   4.282452601325088,
+   90.70061817801789
+  ],
+  "combined_kg": 0.2903404328659446,
+  "combined_com_mm": [
+   11.899978019894352,
+   -15.27454916886909,
+   94.58014506028114
+  ],
+  "combined_com_off_axis_mm": 19.362885352812686,
+  "tool_alone_com_off_axis_mm": 25.53733859169208,
+  "joint6_moment_Nm_combined": 0.05515013773086777,
+  "combined_inertia_kg_mm2": [
+   [
+    647.7826697481019,
+    -226.3856986830694,
+    94.39633463725538
+   ],
+   [
+    -226.3856986830694,
+    506.919943915757,
+    50.27698340857489
+   ],
+   [
+    94.39633463725538,
+    50.27698340857489,
+    823.6118865865487
+   ]
+  ]
+ },
+ "tcp": {
+  "xyz_mm": [
+   -18.0,
+   -117.2,
+   116.0
+  ],
+  "rpy_rad": [
+   1.570796,
+   -1.570796,
+   0.0
+  ],
+  "rpy_deg": [
+   90.0,
+   -90.0,
+   0.0
+  ],
+  "compressed_xyz_mm": [
+   -18.0,
+   -107.2,
+   116.0
+  ]
+ },
+ "seconds": 128
+}

@@ -1,0 +1,3019 @@
+{
+ "T3": {
+  "success": [
+   true,
+   true
+  ],
+  "n_leaves": 235,
+  "n_diff": 159,
+  "max_rel_diff": 1.753951951169198,
+  "diffs": [
+   {
+    "path": "/video_frames",
+    "committed": 1614,
+    "v6": null,
+    "diff": null,
+    "rel": null
+   },
+   {
+    "path": "/videos/3q",
+    "committed": "/media/farhan/My Passport/igus_nvidia/scratch_usd/videos/robot_20261015/front_T3_3q.mp4",
+    "v6": null,
+    "diff": null,
+    "rel": null
+   },
+   {
+    "path": "/videos/head",
+    "committed": "/media/farhan/My Passport/igus_nvidia/scratch_usd/videos/robot_20261015/front_T3_head.mp4",
+    "v6": null,
+    "diff": null,
+    "rel": null
+   },
+   {
+    "path": "/videos/side",
+    "committed": "/media/farhan/My Passport/igus_nvidia/scratch_usd/videos/robot_20261015/front_T3_side.mp4",
+    "v6": null,
+    "diff": null,
+    "rel": null
+   },
+   {
+    "path": "/videos/tiled",
+    "committed": "/media/farhan/My Passport/igus_nvidia/scratch_usd/videos/robot_20261015/front_T3_tiled.mp4",
+    "v6": null,
+    "diff": null,
+    "rel": null
+   },
+   {
+    "path": "/steps/4b_clamp/gap_error_mm",
+    "committed": 0.0005052257329232757,
+    "v6": -0.0006701033562414582,
+    "diff": -0.0011753290891647339,
+    "rel": 1.753951951169198
+   },
+   {
+    "path": "/neighbour_max_tilt_deg",
+    "committed": 0.41194283736234244,
+    "v6": 0.06139963702033289,
+    "diff": -0.35054320034200953,
+    "rel": 0.8509510751213131
+   },
+   {
+    "path": "/steps/6_extract/neighbour_tilt_deg",
+    "committed": 0.41194283736234244,
+    "v6": 0.06139963702033289,
+    "diff": -0.35054320034200953,
+    "rel": 0.8509510751213131
+   },
+   {
+    "path": "/neighbour_max_disp_mm",
+    "committed": 0.5799905786000971,
+    "v6": 0.1233165984377428,
+    "diff": -0.4566739801623543,
+    "rel": 0.7873817213800477
+   },
+   {
+    "path": "/shelf_max_disp_mm",
+    "committed": 0.5799905786000971,
+    "v6": 0.1233165984377428,
+    "diff": -0.4566739801623543,
+    "rel": 0.7873817213800477
+   },
+   {
+    "path": "/steps/6_extract/neighbour_disp_mm",
+    "committed": 0.5799905786000971,
+    "v6": 0.1233165984377428,
+    "diff": -0.4566739801623543,
+    "rel": 0.7873817213800477
+   },
+   {
+    "path": "/steps/3_pull/monitor_max_pad_tension_N",
+    "committed": 0.7396997213363647,
+    "v6": 0.3462236523628235,
+    "diff": -0.39347606897354126,
+    "rel": 0.5319402693064086
+   },
+   {
+    "path": "/steps/4a_approach/carton_shift_mm",
+    "committed": 0.00014136482746161726,
+    "v6": 8.462232866585662e-05,
+    "diff": -5.674249879576064e-05,
+    "rel": 0.4013905001310677
+   },
+   {
+    "path": "/steps/6_extract/carton_lift_max_mm",
+    "committed": 0.17142295837402344,
+    "v6": 0.2828836441040039,
+    "diff": 0.11146068572998047,
+    "rel": 0.39401601348504
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_right_joint6",
+    "committed": 0.35897010564804077,
+    "v6": 0.25590813159942627,
+    "diff": -0.1030619740486145,
+    "rel": 0.28710461519507036
+   },
+   {
+    "path": "/steps/6_extract/slip_mm",
+    "committed": 0.10263048786422267,
+    "v6": 0.07530483908414247,
+    "diff": -0.027325648780080203,
+    "rel": 0.26625274174114116
+   },
+   {
+    "path": "/steps/7_lift50/slip_mm_total",
+    "committed": 0.10213694205486293,
+    "v6": 0.07584777467833104,
+    "diff": -0.02628916737653189,
+    "rel": 0.2573913693481311
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_left_joint6",
+    "committed": 0.050585269927978516,
+    "v6": 0.045045554637908936,
+    "diff": -0.00553971529006958,
+    "rel": 0.10951241928642126
+   },
+   {
+    "path": "/steps/7_lift50/carton_rotation_final_deg",
+    "committed": 0.14022930755340707,
+    "v6": 0.15422875718212337,
+    "diff": 0.013999449628716298,
+    "rel": 0.09077068300683273
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_right_joint1",
+    "committed": 2.0497732162475586,
+    "v6": 1.8996391296386719,
+    "diff": -0.15013408660888672,
+    "rel": 0.07324424254295382
+   },
+   {
+    "path": "/steps/5_release_park/carton_shift_mm",
+    "committed": 0.006772803161456316,
+    "v6": 0.007199917431578918,
+    "diff": 0.0004271142701226015,
+    "rel": 0.05932210670212322
+   },
+   {
+    "path": "/planned_min_clearance_m/left.robot_stand",
+    "committed": 0.0429,
+    "v6": 0.0455,
+    "diff": 0.002599999999999998,
+    "rel": 0.057142857142857106
+   },
+   {
+    "path": "/steps/4b_clamp/carton_shift_during_close_mm",
+    "committed": 0.6222979308497514,
+    "v6": 0.657247550746752,
+    "diff": 0.03494961989700063,
+    "rel": 0.05317573242728945
+   },
+   {
+    "path": "/carton_max_rotation_deg",
+    "committed": 0.1512288910921149,
+    "v6": 0.1584302308088925,
+    "diff": 0.0072013397167776105,
+    "rel": 0.045454328255472104
+   },
+   {
+    "path": "/steps/6_extract/carton_rotation_deg",
+    "committed": 0.1512288910921149,
+    "v6": 0.1584302308088925,
+    "diff": 0.0072013397167776105,
+    "rel": 0.045454328255472104
+   },
+   {
+    "path": "/steps/7_lift50/carton_rotation_deg",
+    "committed": 0.1512288910921149,
+    "v6": 0.1584302308088925,
+    "diff": 0.0072013397167776105,
+    "rel": 0.045454328255472104
+   },
+   {
+    "path": "/steps/3_pull/neighbour_disp_mm",
+    "committed": 0.0001959941750461743,
+    "v6": 0.00020485709734063625,
+    "diff": 8.862922294461937e-06,
+    "rel": 0.04326392597335632
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_right_joint5",
+    "committed": 3.6918258666992188,
+    "v6": 3.566558837890625,
+    "diff": -0.12526702880859375,
+    "rel": 0.033930914764566694
+   },
+   {
+    "path": "/min_clearance_by_phase_mm/5_release_park/SX.walls_trim_back",
+    "committed": 145.4335995621946,
+    "v6": 141.15762877030744,
+    "diff": -4.275970791887147,
+    "rel": 0.02940153310348707
+   },
+   {
+    "path": "/min_clearance_mm/SX.walls_trim_back",
+    "committed": 145.42189418944827,
+    "v6": 141.15762877030744,
+    "diff": -4.264265419140827,
+    "rel": 0.029323407200194752
+   },
+   {
+    "path": "/min_clearance_by_phase_mm/1_press_2_vacuum_3_pull/SX.walls_trim_back",
+    "committed": 145.42189418944827,
+    "v6": 141.18362054392736,
+    "diff": -4.238273645520906,
+    "rel": 0.029144673634903268
+   },
+   {
+    "path": "/planned_min_clearance_m/right.robot_stand",
+    "committed": 0.0426,
+    "v6": 0.0438,
+    "diff": 0.0011999999999999997,
+    "rel": 0.027397260273972598
+   },
+   {
+    "path": "/steps/4a_approach/neighbour_disp_mm",
+    "committed": 0.00021335215960854818,
+    "v6": 0.00020754915888881862,
+    "diff": -5.803000719729559e-06,
+    "rel": 0.027199165597276923
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_left_joint4",
+    "committed": 0.7199344635009766,
+    "v6": 0.7378983497619629,
+    "diff": 0.017963886260986328,
+    "rel": 0.024344662468456884
+   },
+   {
+    "path": "/contact_pairs_debug//World/D200/UpperAssembly/dual_arm_rig/arm_left/left_suction_tool/pad_1 | /World/Cartons/Shelf_03/agent_monorail_016",
+    "committed": 654,
+    "v6": 642,
+    "diff": -12,
+    "rel": 0.01834862385321101
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_left_joint5",
+    "committed": 2.0554394721984863,
+    "v6": 2.0843355655670166,
+    "diff": 0.028896093368530273,
+    "rel": 0.013863455503945913
+   },
+   {
+    "path": "/contact_pairs_debug//World/D200/UpperAssembly/dual_arm_rig/arm_left/left_suction_tool/pad_2 | /World/Cartons/Shelf_03/agent_monorail_016",
+    "committed": 672,
+    "v6": 663,
+    "diff": -9,
+    "rel": 0.013392857142857142
+   },
+   {
+    "path": "/contact_pairs_debug//World/D200/UpperAssembly/dual_arm_rig/arm_left/left_suction_tool/pad_3 | /World/Cartons/Shelf_03/agent_monorail_016",
+    "committed": 672,
+    "v6": 663,
+    "diff": -9,
+    "rel": 0.013392857142857142
+   },
+   {
+    "path": "/planned_min_clearance_m/left.tool_tool",
+    "committed": 0.3626,
+    "v6": 0.3658,
+    "diff": 0.003200000000000036,
+    "rel": 0.008747949699289327
+   },
+   {
+    "path": "/steps/1_press/compression_mm[0]",
+    "committed": 0.3697324718814343,
+    "v6": 0.3667770361062139,
+    "diff": -0.002955435775220394,
+    "rel": 0.007993443908730155
+   },
+   {
+    "path": "/steps/3_pull/carton_net_disp_from_rest_mm",
+    "committed": 100.61438381671906,
+    "v6": 99.9026745557785,
+    "diff": -0.7117092609405518,
+    "rel": 0.007073633350843891
+   },
+   {
+    "path": "/steps/1_press/compression_mm[1]",
+    "committed": 0.395965704228729,
+    "v6": 0.3931838145945221,
+    "diff": -0.002781889634206891,
+    "rel": 0.007025582277701345
+   },
+   {
+    "path": "/steps/4b_clamp/finger_effort_N",
+    "committed": 23.83705711364746,
+    "v6": 23.990528106689453,
+    "diff": 0.1534709930419922,
+    "rel": 0.006397149423284215
+   },
+   {
+    "path": "/planned_min_clearance_m/left.tool_cabinet",
+    "committed": 0.0316,
+    "v6": 0.0314,
+    "diff": -0.00020000000000000573,
+    "rel": 0.006329113924050813
+   },
+   {
+    "path": "/steps/1_press/compression_mm[2]",
+    "committed": 0.42187311919406056,
+    "v6": 0.4193908825982362,
+    "diff": -0.002482236595824361,
+    "rel": 0.005883846310393951
+   },
+   {
+    "path": "/steps/3_pull/carton_disp_mm",
+    "committed": 105.02362251281738,
+    "v6": 104.41380739212036,
+    "diff": -0.6098151206970215,
+    "rel": 0.00580645673903124
+   },
+   {
+    "path": "/arm_joint_tracking_error_by_phase_rad/0_settle",
+    "committed": 4.3976762071906705e-06,
+    "v6": 4.3746484266193875e-06,
+    "diff": -2.3027780571283074e-08,
+    "rel": 0.0052363519928161585
+   },
+   {
+    "path": "/arm_joint_tracking_error_by_segment_rad/start",
+    "committed": 4.3976762071906705e-06,
+    "v6": 4.3746484266193875e-06,
+    "diff": -2.3027780571283074e-08,
+    "rel": 0.0052363519928161585
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_left_joint3",
+    "committed": 19.279949188232422,
+    "v6": 19.345645904541016,
+    "diff": 0.06569671630859375,
+    "rel": 0.003395943285262588
+   },
+   {
+    "path": "/min_clearance_by_phase_mm/5_release_park/SX.neighbours",
+    "committed": 100.42786547143469,
+    "v6": 100.0986006652742,
+    "diff": -0.3292648061604808,
+    "rel": 0.0032786199787760663
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_left_joint1",
+    "committed": 1.688645362854004,
+    "v6": 1.6939287185668945,
+    "diff": 0.005283355712890625,
+    "rel": 0.003118995300676214
+   },
+   {
+    "path": "/min_clearance_by_phase_mm/5_release_park/SX.shelf_below",
+    "committed": 89.75364867609451,
+    "v6": 89.47659997957285,
+    "diff": -0.27704869652166053,
+    "rel": 0.0030867680657917502
+   },
+   {
+    "path": "/steps/7_lift50/carton_rise_mm",
+    "committed": 50.046563148498535,
+    "v6": 50.18460750579834,
+    "diff": 0.1380443572998047,
+    "rel": 0.0027507310340895864
+   },
+   {
+    "path": "/contact_pairs_debug//World/D200/UpperAssembly/dual_arm_rig/arm_right/right_gripper_tool/finger_right | /World/Cartons/Shelf_03/agent_monorail_016",
+    "committed": 5535,
+    "v6": 5546,
+    "diff": 11,
+    "rel": 0.001983411467724486
+   },
+   {
+    "path": "/arm_effort_ratio_max",
+    "committed": 0.14722932757753315,
+    "v6": 0.14744700807513614,
+    "diff": 0.00021768049760298447,
+    "rel": 0.0014763303809600444
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_left_joint2",
+    "committed": 48.58567810058594,
+    "v6": 48.65751266479492,
+    "diff": 0.07183456420898438,
+    "rel": 0.0014763303809600342
+   },
+   {
+    "path": "/contact_pairs_debug//World/D200/UpperAssembly/dual_arm_rig/arm_right/right_gripper_tool/finger_left | /World/Cartons/Shelf_03/agent_monorail_016",
+    "committed": 5555,
+    "v6": 5548,
+    "diff": -7,
+    "rel": 0.0012601260126012602
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_right_joint2",
+    "committed": 45.20643615722656,
+    "v6": 45.15639114379883,
+    "diff": -0.050045013427734375,
+    "rel": 0.0011070329289767367
+   },
+   {
+    "path": "/steps/3_pull/neighbour_tilt_deg",
+    "committed": 7.775770216496552e-05,
+    "v6": 7.783773012252985e-05,
+    "diff": 8.002795756433629e-08,
+    "rel": 0.0010281383776011793
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_right_joint4",
+    "committed": 1.531712532043457,
+    "v6": 1.5329279899597168,
+    "diff": 0.0012154579162597656,
+    "rel": 0.0007928995518515558
+   }
+  ]
+ },
+ "T4": {
+  "success": [
+   true,
+   true
+  ],
+  "n_leaves": 235,
+  "n_diff": 157,
+  "max_rel_diff": 1.4988690997123175,
+  "diffs": [
+   {
+    "path": "/video_frames",
+    "committed": 1611,
+    "v6": null,
+    "diff": null,
+    "rel": null
+   },
+   {
+    "path": "/videos/3q",
+    "committed": "/media/farhan/My Passport/igus_nvidia/scratch_usd/videos/robot_20261015/front_T4_3q.mp4",
+    "v6": null,
+    "diff": null,
+    "rel": null
+   },
+   {
+    "path": "/videos/head",
+    "committed": "/media/farhan/My Passport/igus_nvidia/scratch_usd/videos/robot_20261015/front_T4_head.mp4",
+    "v6": null,
+    "diff": null,
+    "rel": null
+   },
+   {
+    "path": "/videos/side",
+    "committed": "/media/farhan/My Passport/igus_nvidia/scratch_usd/videos/robot_20261015/front_T4_side.mp4",
+    "v6": null,
+    "diff": null,
+    "rel": null
+   },
+   {
+    "path": "/videos/tiled",
+    "committed": "/media/farhan/My Passport/igus_nvidia/scratch_usd/videos/robot_20261015/front_T4_tiled.mp4",
+    "v6": null,
+    "diff": null,
+    "rel": null
+   },
+   {
+    "path": "/steps/4b_clamp/gap_error_mm",
+    "committed": -0.000983286648988807,
+    "v6": 0.0004905313253401877,
+    "diff": 0.0014738179743289948,
+    "rel": 1.4988690997123175
+   },
+   {
+    "path": "/neighbour_max_tilt_deg",
+    "committed": 0.05215564062032372,
+    "v6": 0.8028787143189191,
+    "diff": 0.7507230736985954,
+    "rel": 0.935039203692718
+   },
+   {
+    "path": "/steps/6_extract/neighbour_tilt_deg",
+    "committed": 0.05215564062032372,
+    "v6": 0.8028787143189191,
+    "diff": 0.7507230736985954,
+    "rel": 0.935039203692718
+   },
+   {
+    "path": "/neighbour_max_disp_mm",
+    "committed": 0.10476216417294755,
+    "v6": 1.4693873595164122,
+    "diff": 1.3646251953434647,
+    "rel": 0.9287035079657786
+   },
+   {
+    "path": "/shelf_max_disp_mm",
+    "committed": 0.10476216417294755,
+    "v6": 1.4693873595164122,
+    "diff": 1.3646251953434647,
+    "rel": 0.9287035079657786
+   },
+   {
+    "path": "/steps/6_extract/neighbour_disp_mm",
+    "committed": 0.10476216417294755,
+    "v6": 1.4693873595164122,
+    "diff": 1.3646251953434647,
+    "rel": 0.9287035079657786
+   },
+   {
+    "path": "/steps/3_pull/monitor_max_pad_tension_N",
+    "committed": 0.7189408540725708,
+    "v6": 0.295565664768219,
+    "diff": -0.4233751893043518,
+    "rel": 0.5888873707844898
+   },
+   {
+    "path": "/carton_max_rotation_deg",
+    "committed": 0.1575527095776334,
+    "v6": 0.2296000816989693,
+    "diff": 0.07204737212133591,
+    "rel": 0.3137950630862486
+   },
+   {
+    "path": "/steps/6_extract/carton_rotation_deg",
+    "committed": 0.1575527095776334,
+    "v6": 0.2296000816989693,
+    "diff": 0.07204737212133591,
+    "rel": 0.3137950630862486
+   },
+   {
+    "path": "/steps/7_lift50/carton_rotation_deg",
+    "committed": 0.1575527095776334,
+    "v6": 0.2296000816989693,
+    "diff": 0.07204737212133591,
+    "rel": 0.3137950630862486
+   },
+   {
+    "path": "/steps/5_release_park/carton_shift_mm",
+    "committed": 0.0013334666085956749,
+    "v6": 0.0017891479915732188,
+    "diff": 0.0004556813829775439,
+    "rel": 0.25469183383586835
+   },
+   {
+    "path": "/steps/7_lift50/slip_mm_total",
+    "committed": 0.09205932046539925,
+    "v6": 0.11886073755572316,
+    "diff": 0.02680141709032391,
+    "rel": 0.22548587230294717
+   },
+   {
+    "path": "/steps/6_extract/slip_mm",
+    "committed": 0.09194902202310462,
+    "v6": 0.10876131948648769,
+    "diff": 0.016812297463383072,
+    "rel": 0.15457974896554838
+   },
+   {
+    "path": "/steps/6_extract/carton_lift_max_mm",
+    "committed": 0.26673078536987305,
+    "v6": 0.22679567337036133,
+    "diff": -0.03993511199951172,
+    "rel": 0.14972067039106146
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_right_joint1",
+    "committed": 1.534806251525879,
+    "v6": 1.7919750213623047,
+    "diff": 0.2571687698364258,
+    "rel": 0.14351135856844677
+   },
+   {
+    "path": "/steps/4b_clamp/carton_shift_during_close_mm",
+    "committed": 0.6518532615987596,
+    "v6": 0.7509520787563352,
+    "diff": 0.09909881715757562,
+    "rel": 0.1319642357494967
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_right_joint6",
+    "committed": 0.25595414638519287,
+    "v6": 0.29429900646209717,
+    "diff": 0.0383448600769043,
+    "rel": 0.13029218323862313
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_left_joint6",
+    "committed": 0.04994523525238037,
+    "v6": 0.04437088966369629,
+    "diff": -0.005574345588684082,
+    "rel": 0.1116091567196775
+   },
+   {
+    "path": "/steps/7_lift50/carton_rotation_final_deg",
+    "committed": 0.13179174225506482,
+    "v6": 0.14738042942619609,
+    "diff": 0.015588687171131266,
+    "rel": 0.10577175837947762
+   },
+   {
+    "path": "/planned_min_clearance_m/left.robot_stand",
+    "committed": 0.0429,
+    "v6": 0.0455,
+    "diff": 0.002599999999999998,
+    "rel": 0.057142857142857106
+   },
+   {
+    "path": "/steps/4a_approach/carton_shift_mm",
+    "committed": 0.006857125165761861,
+    "v6": 0.006499575808262281,
+    "diff": -0.0003575493574995798,
+    "rel": 0.05214274916328646
+   },
+   {
+    "path": "/steps/3_pull/carton_yaw_tilt_deg",
+    "committed": 0.012256917590569124,
+    "v6": 0.011648359632932558,
+    "diff": -0.0006085579576365664,
+    "rel": 0.049650163113180344
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_left_joint4",
+    "committed": 0.7206079959869385,
+    "v6": 0.742844820022583,
+    "diff": 0.02223682403564453,
+    "rel": 0.029934682771252972
+   },
+   {
+    "path": "/planned_min_clearance_m/right.robot_stand",
+    "committed": 0.0426,
+    "v6": 0.0438,
+    "diff": 0.0011999999999999997,
+    "rel": 0.027397260273972598
+   },
+   {
+    "path": "/steps/4b_clamp/finger_effort_N",
+    "committed": 24.07244873046875,
+    "v6": 24.662569046020508,
+    "diff": 0.5901203155517578,
+    "rel": 0.023927771451976054
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_left_joint5",
+    "committed": 1.9590528011322021,
+    "v6": 1.9882043600082397,
+    "diff": 0.029151558876037598,
+    "rel": 0.014662254777429813
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_right_joint5",
+    "committed": 3.4560275077819824,
+    "v6": 3.4975826740264893,
+    "diff": 0.041555166244506836,
+    "rel": 0.011881110503291598
+   },
+   {
+    "path": "/contact_pairs_debug//World/D200/UpperAssembly/dual_arm_rig/arm_left/left_suction_tool/pad_1 | /World/Cartons/Shelf_03/conqueror_nc_pro_019",
+    "committed": 639,
+    "v6": 632,
+    "diff": -7,
+    "rel": 0.010954616588419406
+   },
+   {
+    "path": "/contact_pairs_debug//World/D200/UpperAssembly/dual_arm_rig/arm_left/left_suction_tool/pad_2 | /World/Cartons/Shelf_03/conqueror_nc_pro_019",
+    "committed": 657,
+    "v6": 651,
+    "diff": -6,
+    "rel": 0.0091324200913242
+   },
+   {
+    "path": "/contact_pairs_debug//World/D200/UpperAssembly/dual_arm_rig/arm_left/left_suction_tool/pad_3 | /World/Cartons/Shelf_03/conqueror_nc_pro_019",
+    "committed": 659,
+    "v6": 653,
+    "diff": -6,
+    "rel": 0.009104704097116844
+   },
+   {
+    "path": "/planned_min_clearance_m/left.tool_tool",
+    "committed": 0.3626,
+    "v6": 0.3658,
+    "diff": 0.003200000000000036,
+    "rel": 0.008747949699289327
+   },
+   {
+    "path": "/steps/3_pull/carton_net_disp_from_rest_mm",
+    "committed": 100.61194747686386,
+    "v6": 99.90128874778748,
+    "diff": -0.7106587290763855,
+    "rel": 0.007063363217770975
+   },
+   {
+    "path": "/planned_min_clearance_m/left.tool_cabinet",
+    "committed": 0.0316,
+    "v6": 0.0314,
+    "diff": -0.00020000000000000573,
+    "rel": 0.006329113924050813
+   },
+   {
+    "path": "/steps/3_pull/neighbour_disp_mm",
+    "committed": 0.008920221427111534,
+    "v6": 0.008964915553781299,
+    "diff": 4.469412666976459e-05,
+    "rel": 0.0049854487085394935
+   },
+   {
+    "path": "/arm_joint_tracking_error_by_phase_rad/0_settle",
+    "committed": 4.396054748667666e-06,
+    "v6": 4.375206458462344e-06,
+    "diff": -2.0848290205321973e-08,
+    "rel": 0.00474250012733362
+   },
+   {
+    "path": "/arm_joint_tracking_error_by_segment_rad/start",
+    "committed": 4.396054748667666e-06,
+    "v6": 4.375206458462344e-06,
+    "diff": -2.0848290205321973e-08,
+    "rel": 0.00474250012733362
+   },
+   {
+    "path": "/steps/1_press/compression_mm[0]",
+    "committed": 0.2609583316370845,
+    "v6": 0.2597272105049342,
+    "diff": -0.0012311211321502924,
+    "rel": 0.0047176923780399395
+   },
+   {
+    "path": "/steps/3_pull/carton_disp_mm",
+    "committed": 104.95004802942276,
+    "v6": 104.52824831008911,
+    "diff": -0.4217997193336487,
+    "rel": 0.0040190521800942585
+   },
+   {
+    "path": "/steps/1_press/compression_mm[1]",
+    "committed": 0.28739747358486056,
+    "v6": 0.2862547116819769,
+    "diff": -0.0011427619028836489,
+    "rel": 0.003976241992072428
+   },
+   {
+    "path": "/steps/4a_approach/neighbour_disp_mm",
+    "committed": 0.008935094608127555,
+    "v6": 0.008964915553781299,
+    "diff": 2.9820945653744393e-05,
+    "rel": 0.0033264056392774675
+   },
+   {
+    "path": "/steps/1_press/compression_mm[2]",
+    "committed": 0.3135098668280989,
+    "v6": 0.31250115716829896,
+    "diff": -0.0010087096597999334,
+    "rel": 0.003217473408430302
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_left_joint3",
+    "committed": 19.28045654296875,
+    "v6": 19.340089797973633,
+    "diff": 0.05963325500488281,
+    "rel": 0.0030834011438318613
+   },
+   {
+    "path": "/arm_effort_ratio_max",
+    "committed": 0.14709539702444366,
+    "v6": 0.14744080052231298,
+    "diff": 0.00034540349786932323,
+    "rel": 0.0023426588613580644
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_left_joint2",
+    "committed": 48.541481018066406,
+    "v6": 48.65546417236328,
+    "diff": 0.113983154296875,
+    "rel": 0.00234265886135803
+   },
+   {
+    "path": "/steps/3_pull/neighbour_tilt_deg",
+    "committed": 0.004472279743021184,
+    "v6": 0.004481947861272732,
+    "diff": 9.668118251548313e-06,
+    "rel": 0.0021571242126861494
+   },
+   {
+    "path": "/min_clearance_by_phase_mm/5_release_park/SX.neighbours",
+    "committed": 100.21886979253252,
+    "v6": 100.02123970254316,
+    "diff": -0.19763008998936016,
+    "rel": 0.0019719848208075274
+   },
+   {
+    "path": "/min_clearance_by_phase_mm/5_release_park/SX.shelf_below",
+    "committed": 89.63766777580206,
+    "v6": 89.47194724003452,
+    "diff": -0.16572053576753376,
+    "rel": 0.0018487823242124835
+   },
+   {
+    "path": "/steps/7_lift50/carton_rise_mm",
+    "committed": 50.17775297164917,
+    "v6": 50.095975399017334,
+    "diff": -0.08177757263183594,
+    "rel": 0.0016297575676224665
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_left_joint1",
+    "committed": 1.6698060035705566,
+    "v6": 1.6722326278686523,
+    "diff": 0.002426624298095703,
+    "rel": 0.0014511284241526625
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_right_joint2",
+    "committed": 44.987998962402344,
+    "v6": 45.053035736083984,
+    "diff": 0.06503677368164062,
+    "rel": 0.0014435602977481764
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_right_joint3",
+    "committed": 22.466596603393555,
+    "v6": 22.446537017822266,
+    "diff": -0.020059585571289062,
+    "rel": 0.0008928626763280685
+   },
+   {
+    "path": "/contact_pairs_debug//World/D200/UpperAssembly/dual_arm_rig/arm_right/right_gripper_tool/finger_left | /World/Cartons/Shelf_03/conqueror_nc_pro_019",
+    "committed": 5473,
+    "v6": 5469,
+    "diff": -4,
+    "rel": 0.0007308605883427736
+   },
+   {
+    "path": "/min_clearance_by_phase_mm/0_settle/GR.to_other_tool",
+    "committed": 360.1822678712173,
+    "v6": 360.4096325220675,
+    "diff": 0.22736465085023383,
+    "rel": 0.0006308506497431434
+   },
+   {
+    "path": "/min_clearance_by_phase_mm/1_press_2_vacuum_3_pull/GR.to_other_tool",
+    "committed": 360.18465386888613,
+    "v6": 360.36636321274466,
+    "diff": 0.18170934385852888,
+    "rel": 0.0005042350297029681
+   },
+   {
+    "path": "/contact_pairs_debug//World/D200/UpperAssembly/dual_arm_rig/arm_right/right_gripper_tool/finger_right | /World/Cartons/Shelf_03/conqueror_nc_pro_019",
+    "committed": 5480,
+    "v6": 5478,
+    "diff": -2,
+    "rel": 0.000364963503649635
+   }
+  ]
+ },
+ "T5": {
+  "success": [
+   true,
+   true
+  ],
+  "n_leaves": 235,
+  "n_diff": 159,
+  "max_rel_diff": 0.9698719575853703,
+  "diffs": [
+   {
+    "path": "/video_frames",
+    "committed": 1663,
+    "v6": null,
+    "diff": null,
+    "rel": null
+   },
+   {
+    "path": "/videos/3q",
+    "committed": "/media/farhan/My Passport/igus_nvidia/scratch_usd/videos/robot_20261015/front_T5_3q.mp4",
+    "v6": null,
+    "diff": null,
+    "rel": null
+   },
+   {
+    "path": "/videos/head",
+    "committed": "/media/farhan/My Passport/igus_nvidia/scratch_usd/videos/robot_20261015/front_T5_head.mp4",
+    "v6": null,
+    "diff": null,
+    "rel": null
+   },
+   {
+    "path": "/videos/side",
+    "committed": "/media/farhan/My Passport/igus_nvidia/scratch_usd/videos/robot_20261015/front_T5_side.mp4",
+    "v6": null,
+    "diff": null,
+    "rel": null
+   },
+   {
+    "path": "/videos/tiled",
+    "committed": "/media/farhan/My Passport/igus_nvidia/scratch_usd/videos/robot_20261015/front_T5_tiled.mp4",
+    "v6": null,
+    "diff": null,
+    "rel": null
+   },
+   {
+    "path": "/steps/4a_approach/carton_shift_mm",
+    "committed": 7.776543498039246e-05,
+    "v6": 0.0025811645479704554,
+    "diff": 0.002503399112990063,
+    "rel": 0.9698719575853703
+   },
+   {
+    "path": "/steps/6_extract/slip_mm",
+    "committed": 0.28985347741871553,
+    "v6": 0.11294462341759405,
+    "diff": -0.1769088540011215,
+    "rel": 0.6103389049411442
+   },
+   {
+    "path": "/steps/7_lift50/slip_mm_total",
+    "committed": 0.28642887065825684,
+    "v6": 0.11337747947687725,
+    "diff": -0.17305139118137958,
+    "rel": 0.6041688143505971
+   },
+   {
+    "path": "/steps/3_pull/monitor_max_pad_tension_N",
+    "committed": 0.34689635038375854,
+    "v6": 0.7375243902206421,
+    "diff": 0.39062803983688354,
+    "rel": 0.5296476225281458
+   },
+   {
+    "path": "/steps/4b_clamp/gap_error_mm",
+    "committed": 0.001165930181741548,
+    "v6": 0.0016329884529112104,
+    "diff": 0.0004670582711696625,
+    "rel": 0.28601443588717007
+   },
+   {
+    "path": "/steps/7_lift50/carton_rotation_final_deg",
+    "committed": 0.1984602070013851,
+    "v6": 0.16451372159888208,
+    "diff": -0.03394648540250303,
+    "rel": 0.1710493298148485
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_left_joint6",
+    "committed": 0.03711593151092529,
+    "v6": 0.03134992718696594,
+    "diff": -0.005766004323959351,
+    "rel": 0.15535119527478633
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_right_joint6",
+    "committed": 0.28094446659088135,
+    "v6": 0.3194134533405304,
+    "diff": 0.03846898674964905,
+    "rel": 0.12043633838001436
+   },
+   {
+    "path": "/planned_min_clearance_m/right.robot_stand",
+    "committed": 0.0661,
+    "v6": 0.0584,
+    "diff": -0.0077000000000000055,
+    "rel": 0.11649016641452352
+   },
+   {
+    "path": "/neighbour_max_tilt_deg",
+    "committed": 0.15485749409942678,
+    "v6": 0.17178911701641636,
+    "diff": 0.016931622916989575,
+    "rel": 0.09856050960068426
+   },
+   {
+    "path": "/steps/6_extract/neighbour_tilt_deg",
+    "committed": 0.15485749409942678,
+    "v6": 0.17178911701641636,
+    "diff": 0.016931622916989575,
+    "rel": 0.09856050960068426
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_right_joint4",
+    "committed": 2.6522135734558105,
+    "v6": 2.466747760772705,
+    "diff": -0.18546581268310547,
+    "rel": 0.06992868694259986
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_right_joint1",
+    "committed": 2.2195892333984375,
+    "v6": 2.070183753967285,
+    "diff": -0.14940547943115234,
+    "rel": 0.06731222028969566
+   },
+   {
+    "path": "/steps/4a_approach/neighbour_disp_mm",
+    "committed": 0.0003765492770308294,
+    "v6": 0.00040343363197686924,
+    "diff": 2.6884354946039868e-05,
+    "rel": 0.06663885411412918
+   },
+   {
+    "path": "/steps/3_pull/neighbour_tilt_deg",
+    "committed": 0.0001449596005860256,
+    "v6": 0.00013537704536591063,
+    "diff": -9.582555220114978e-06,
+    "rel": 0.06610500568003604
+   },
+   {
+    "path": "/steps/5_release_park/carton_shift_mm",
+    "committed": 0.001867023796205312,
+    "v6": 0.001953690130316951,
+    "diff": 8.666633411163896e-05,
+    "rel": 0.044360327549783404
+   },
+   {
+    "path": "/steps/3_pull/neighbour_disp_mm",
+    "committed": 0.0003427267074584961,
+    "v6": 0.0003318855251899717,
+    "diff": -1.084118226852437e-05,
+    "rel": 0.03163214897641797
+   },
+   {
+    "path": "/neighbour_max_disp_mm",
+    "committed": 0.37698730264073677,
+    "v6": 0.38911899543506734,
+    "diff": 0.012131692794330573,
+    "rel": 0.031177333763329474
+   },
+   {
+    "path": "/shelf_max_disp_mm",
+    "committed": 0.37698730264073677,
+    "v6": 0.38911899543506734,
+    "diff": 0.012131692794330573,
+    "rel": 0.031177333763329474
+   },
+   {
+    "path": "/steps/6_extract/neighbour_disp_mm",
+    "committed": 0.37698730264073677,
+    "v6": 0.38911899543506734,
+    "diff": 0.012131692794330573,
+    "rel": 0.031177333763329474
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_right_joint5",
+    "committed": 3.2732410430908203,
+    "v6": 3.3715555667877197,
+    "diff": 0.09831452369689941,
+    "rel": 0.02915998913539173
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_left_joint5",
+    "committed": 2.116027593612671,
+    "v6": 2.171441078186035,
+    "diff": 0.05541348457336426,
+    "rel": 0.02551922091280286
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_left_joint4",
+    "committed": 0.6984460353851318,
+    "v6": 0.7166192531585693,
+    "diff": 0.0181732177734375,
+    "rel": 0.02535965604236457
+   },
+   {
+    "path": "/contact_pairs_debug//World/D200/UpperAssembly/dual_arm_rig/arm_left/left_suction_tool/pad_1 | /World/Cartons/Shelf_04/angiolite_029",
+    "committed": 630,
+    "v6": 644,
+    "diff": 14,
+    "rel": 0.021739130434782608
+   },
+   {
+    "path": "/arm_joint_tracking_error_by_phase_rad/0_settle",
+    "committed": 4.895421341188921e-06,
+    "v6": 4.804802756552817e-06,
+    "diff": -9.061858463610406e-08,
+    "rel": 0.01851088564607517
+   },
+   {
+    "path": "/arm_joint_tracking_error_by_segment_rad/start",
+    "committed": 4.895421341188921e-06,
+    "v6": 4.804802756552817e-06,
+    "diff": -9.061858463610406e-08,
+    "rel": 0.01851088564607517
+   },
+   {
+    "path": "/contact_pairs_debug//World/D200/UpperAssembly/dual_arm_rig/arm_left/left_suction_tool/pad_3 | /World/Cartons/Shelf_04/angiolite_029",
+    "committed": 651,
+    "v6": 663,
+    "diff": 12,
+    "rel": 0.01809954751131222
+   },
+   {
+    "path": "/steps/3_pull/carton_yaw_tilt_deg",
+    "committed": 0.00826051289857388,
+    "v6": 0.008113683715064166,
+    "diff": -0.00014682918350971373,
+    "rel": 0.01777482649231899
+   },
+   {
+    "path": "/contact_pairs_debug//World/D200/UpperAssembly/dual_arm_rig/arm_left/left_suction_tool/pad_2 | /World/Cartons/Shelf_04/angiolite_029",
+    "committed": 651,
+    "v6": 662,
+    "diff": 11,
+    "rel": 0.01661631419939577
+   },
+   {
+    "path": "/steps/4b_clamp/carton_shift_during_close_mm",
+    "committed": 0.7925822069602468,
+    "v6": 0.7802456873982956,
+    "diff": -0.012336519561951254,
+    "rel": 0.015564971625170499
+   },
+   {
+    "path": "/steps/4b_clamp/finger_effort_N",
+    "committed": 23.847993850708008,
+    "v6": 24.220905303955078,
+    "diff": 0.3729114532470703,
+    "rel": 0.015396264035852404
+   },
+   {
+    "path": "/planned_min_clearance_m/left.robot_stand",
+    "committed": 0.0527,
+    "v6": 0.0521,
+    "diff": -0.0005999999999999964,
+    "rel": 0.01138519924098665
+   },
+   {
+    "path": "/planned_min_clearance_m/left.tool_cabinet",
+    "committed": 0.0462,
+    "v6": 0.0457,
+    "diff": -0.0005000000000000004,
+    "rel": 0.010822510822510832
+   },
+   {
+    "path": "/planned_min_clearance_m/left.tool_tool",
+    "committed": 0.3626,
+    "v6": 0.3658,
+    "diff": 0.003200000000000036,
+    "rel": 0.008747949699289327
+   },
+   {
+    "path": "/steps/1_press/compression_mm[2]",
+    "committed": 0.5027656443417072,
+    "v6": 0.5070289480499923,
+    "diff": 0.004263303708285093,
+    "rel": 0.00840840296137241
+   },
+   {
+    "path": "/steps/1_press/compression_mm[1]",
+    "committed": 0.473034247988835,
+    "v6": 0.47699958668090403,
+    "diff": 0.003965338692069054,
+    "rel": 0.008313086222277433
+   },
+   {
+    "path": "/steps/1_press/compression_mm[0]",
+    "committed": 0.44309592340141535,
+    "v6": 0.44676513061858714,
+    "diff": 0.003669207217171788,
+    "rel": 0.008212832572881048
+   },
+   {
+    "path": "/planned_min_clearance_m/right.tool_tool",
+    "committed": 0.3649,
+    "v6": 0.3621,
+    "diff": -0.0028000000000000247,
+    "rel": 0.007673335160317963
+   },
+   {
+    "path": "/steps/3_pull/carton_net_disp_from_rest_mm",
+    "committed": 99.87816959619522,
+    "v6": 100.57513415813446,
+    "diff": 0.6969645619392395,
+    "rel": 0.006929790029843767
+   },
+   {
+    "path": "/steps/3_pull/carton_disp_mm",
+    "committed": 104.36252504587173,
+    "v6": 105.08143901824951,
+    "diff": 0.7189139723777771,
+    "rel": 0.00684149340829757
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_left_joint1",
+    "committed": 0.7964091300964355,
+    "v6": 0.7918186187744141,
+    "diff": -0.004590511322021484,
+    "rel": 0.005764011421448206
+   },
+   {
+    "path": "/min_clearance_by_phase_mm/5_release_park/SX.neighbours",
+    "committed": 100.10159960059902,
+    "v6": 100.53549731661813,
+    "diff": 0.43389771601911775,
+    "rel": 0.004315865814565341
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_left_joint3",
+    "committed": 19.356273651123047,
+    "v6": 19.4363956451416,
+    "diff": 0.08012199401855469,
+    "rel": 0.004122266055979484
+   },
+   {
+    "path": "/min_clearance_by_phase_mm/5_release_park/SX.shelf_below",
+    "committed": 91.71682134145654,
+    "v6": 92.07501013350317,
+    "diff": 0.3581887920466329,
+    "rel": 0.0038901846606074863
+   },
+   {
+    "path": "/steps/7_lift50/carton_rise_mm",
+    "committed": 49.817442893981934,
+    "v6": 50.003886222839355,
+    "diff": 0.18644332885742188,
+    "rel": 0.0037285767755439693
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_left_joint2",
+    "committed": 45.17380905151367,
+    "v6": 45.342491149902344,
+    "diff": 0.16868209838867188,
+    "rel": 0.003720177125491597
+   },
+   {
+    "path": "/arm_effort_ratio_max",
+    "committed": 0.13689033045913235,
+    "v6": 0.1374014883330374,
+    "diff": 0.0005111578739050437,
+    "rel": 0.003720177125491433
+   },
+   {
+    "path": "/steps/6_extract/carton_lift_max_mm",
+    "committed": 0.14913082122802734,
+    "v6": 0.1494884490966797,
+    "diff": 0.00035762786865234375,
+    "rel": 0.0023923444976076554
+   },
+   {
+    "path": "/min_clearance_by_phase_mm/5_release_park/SX.walls_trim_back",
+    "committed": 397.95993134648467,
+    "v6": 397.0728420849736,
+    "diff": -0.8870892615110506,
+    "rel": 0.002229091905081028
+   },
+   {
+    "path": "/contact_pairs_debug//World/D200/UpperAssembly/dual_arm_rig/arm_right/right_gripper_tool/finger_right | /World/Cartons/Shelf_04/angiolite_029",
+    "committed": 5560,
+    "v6": 5549,
+    "diff": -11,
+    "rel": 0.0019784172661870504
+   },
+   {
+    "path": "/carton_max_rotation_deg",
+    "committed": 0.2433733764662726,
+    "v6": 0.24383753752640627,
+    "diff": 0.00046416106013366654,
+    "rel": 0.001903566878349895
+   },
+   {
+    "path": "/steps/6_extract/carton_rotation_deg",
+    "committed": 0.2433733764662726,
+    "v6": 0.24383753752640627,
+    "diff": 0.00046416106013366654,
+    "rel": 0.001903566878349895
+   },
+   {
+    "path": "/steps/7_lift50/carton_rotation_deg",
+    "committed": 0.2433733764662726,
+    "v6": 0.24383753752640627,
+    "diff": 0.00046416106013366654,
+    "rel": 0.001903566878349895
+   },
+   {
+    "path": "/min_clearance_by_phase_mm/1_press_2_vacuum_3_pull/SX.walls_trim_back",
+    "committed": 325.5133816899455,
+    "v6": 325.0098492605571,
+    "diff": -0.5035324293884287,
+    "rel": 0.0015468870335660976
+   },
+   {
+    "path": "/min_clearance_mm/SX.walls_trim_back",
+    "committed": 325.5133816899455,
+    "v6": 325.0098492605571,
+    "diff": -0.5035324293884287,
+    "rel": 0.0015468870335660976
+   }
+  ]
+ },
+ "T6": {
+  "success": [
+   true,
+   true
+  ],
+  "n_leaves": 235,
+  "n_diff": 154,
+  "max_rel_diff": 0.9874433441667095,
+  "diffs": [
+   {
+    "path": "/video_frames",
+    "committed": 1658,
+    "v6": null,
+    "diff": null,
+    "rel": null
+   },
+   {
+    "path": "/videos/3q",
+    "committed": "/media/farhan/My Passport/igus_nvidia/scratch_usd/videos/robot_20261015/front_T6_3q.mp4",
+    "v6": null,
+    "diff": null,
+    "rel": null
+   },
+   {
+    "path": "/videos/head",
+    "committed": "/media/farhan/My Passport/igus_nvidia/scratch_usd/videos/robot_20261015/front_T6_head.mp4",
+    "v6": null,
+    "diff": null,
+    "rel": null
+   },
+   {
+    "path": "/videos/side",
+    "committed": "/media/farhan/My Passport/igus_nvidia/scratch_usd/videos/robot_20261015/front_T6_side.mp4",
+    "v6": null,
+    "diff": null,
+    "rel": null
+   },
+   {
+    "path": "/videos/tiled",
+    "committed": "/media/farhan/My Passport/igus_nvidia/scratch_usd/videos/robot_20261015/front_T6_tiled.mp4",
+    "v6": null,
+    "diff": null,
+    "rel": null
+   },
+   {
+    "path": "/steps/5_release_park/carton_shift_mm",
+    "committed": 4.329433229626069e-05,
+    "v6": 0.0034479190057497525,
+    "diff": 0.003404624673453492,
+    "rel": 0.9874433441667095
+   },
+   {
+    "path": "/steps/4b_clamp/gap_error_mm",
+    "committed": 0.0018463302403695647,
+    "v6": 0.00014480389654708548,
+    "diff": -0.0017015263438224792,
+    "rel": 0.9215720495819311
+   },
+   {
+    "path": "/neighbour_max_tilt_deg",
+    "committed": 0.13999297407878106,
+    "v6": 0.41725430022612553,
+    "diff": 0.27726132614734444,
+    "rel": 0.6644900388014846
+   },
+   {
+    "path": "/steps/6_extract/neighbour_tilt_deg",
+    "committed": 0.13999297407878106,
+    "v6": 0.41725430022612553,
+    "diff": 0.27726132614734444,
+    "rel": 0.6644900388014846
+   },
+   {
+    "path": "/steps/4a_approach/carton_shift_mm",
+    "committed": 4.85958676240181e-05,
+    "v6": 2.3515895009040833e-05,
+    "diff": -2.5079972614977267e-05,
+    "rel": 0.5160927017296776
+   },
+   {
+    "path": "/steps/6_extract/carton_lift_max_mm",
+    "committed": 0.24902820587158203,
+    "v6": 0.15497207641601562,
+    "diff": -0.0940561294555664,
+    "rel": 0.3776926759214935
+   },
+   {
+    "path": "/steps/7_lift50/slip_mm_total",
+    "committed": 0.08023398790365972,
+    "v6": 0.12194189397354262,
+    "diff": 0.041707906069882894,
+    "rel": 0.34203098468301746
+   },
+   {
+    "path": "/steps/6_extract/slip_mm",
+    "committed": 0.0804273588738048,
+    "v6": 0.1220601804437006,
+    "diff": 0.0416328215698958,
+    "rel": 0.3410843849202619
+   },
+   {
+    "path": "/neighbour_max_disp_mm",
+    "committed": 0.4531813109429907,
+    "v6": 0.665406222704363,
+    "diff": 0.21222491176137231,
+    "rel": 0.3189403773515098
+   },
+   {
+    "path": "/shelf_max_disp_mm",
+    "committed": 0.4531813109429907,
+    "v6": 0.665406222704363,
+    "diff": 0.21222491176137231,
+    "rel": 0.3189403773515098
+   },
+   {
+    "path": "/steps/6_extract/neighbour_disp_mm",
+    "committed": 0.4531813109429907,
+    "v6": 0.665406222704363,
+    "diff": 0.21222491176137231,
+    "rel": 0.3189403773515098
+   },
+   {
+    "path": "/steps/7_lift50/carton_rotation_final_deg",
+    "committed": 0.223170493424511,
+    "v6": 0.17005092880788808,
+    "diff": -0.05311956461662293,
+    "rel": 0.23802234695775765
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_left_joint6",
+    "committed": 0.03579282760620117,
+    "v6": 0.03027021884918213,
+    "diff": -0.005522608757019043,
+    "rel": 0.15429372660298682
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_right_joint5",
+    "committed": 2.368750810623169,
+    "v6": 2.7462306022644043,
+    "diff": 0.37747979164123535,
+    "rel": 0.13745378531940633
+   },
+   {
+    "path": "/planned_min_clearance_m/left.robot_stand",
+    "committed": 0.0706,
+    "v6": 0.0629,
+    "diff": -0.0076999999999999985,
+    "rel": 0.10906515580736542
+   },
+   {
+    "path": "/steps/4b_clamp/carton_shift_during_close_mm",
+    "committed": 0.811468608715471,
+    "v6": 0.8801952215354969,
+    "diff": 0.0687266128200259,
+    "rel": 0.07808110194024072
+   },
+   {
+    "path": "/carton_max_rotation_deg",
+    "committed": 0.22362086832685787,
+    "v6": 0.20750430406428366,
+    "diff": -0.016116564262574212,
+    "rel": 0.0720709314079635
+   },
+   {
+    "path": "/steps/7_lift50/carton_rotation_deg",
+    "committed": 0.22362086832685787,
+    "v6": 0.20750430406428366,
+    "diff": -0.016116564262574212,
+    "rel": 0.0720709314079635
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_right_joint6",
+    "committed": 0.43533074855804443,
+    "v6": 0.4682709574699402,
+    "diff": 0.03294020891189575,
+    "rel": 0.07034433459181651
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_right_joint1",
+    "committed": 2.6581602096557617,
+    "v6": 2.8540430068969727,
+    "diff": 0.19588279724121094,
+    "rel": 0.06863344272242848
+   },
+   {
+    "path": "/steps/4a_approach/neighbour_disp_mm",
+    "committed": 0.0002719461917877197,
+    "v6": 0.00025506679368948477,
+    "diff": -1.687939809823496e-05,
+    "rel": 0.062068889390482655
+   },
+   {
+    "path": "/steps/3_pull/carton_yaw_tilt_deg",
+    "committed": 0.0077030426656971365,
+    "v6": 0.008189000370074188,
+    "diff": 0.0004859577043770519,
+    "rel": 0.05934273811403544
+   },
+   {
+    "path": "/steps/3_pull/monitor_max_pad_tension_N",
+    "committed": 0.3067817986011505,
+    "v6": 0.3185017704963684,
+    "diff": 0.011719971895217896,
+    "rel": 0.0367971954345903
+   },
+   {
+    "path": "/steps/3_pull/neighbour_disp_mm",
+    "committed": 0.00025356614701809935,
+    "v6": 0.0002462357710251322,
+    "diff": -7.3303759929671205e-06,
+    "rel": 0.028909127181097578
+   },
+   {
+    "path": "/steps/4b_clamp/finger_effort_N",
+    "committed": 24.27753257751465,
+    "v6": 24.949161529541016,
+    "diff": 0.6716289520263672,
+    "rel": 0.02691990074420441
+   },
+   {
+    "path": "/steps/6_extract/carton_rotation_deg",
+    "committed": 0.21244625206501522,
+    "v6": 0.20750430406428366,
+    "diff": -0.004941948000731555,
+    "rel": 0.023262109605111624
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_left_joint4",
+    "committed": 0.9350626468658447,
+    "v6": 0.9562046527862549,
+    "diff": 0.021142005920410156,
+    "rel": 0.02211033575166689
+   },
+   {
+    "path": "/planned_min_clearance_m/right.robot_stand",
+    "committed": 0.0758,
+    "v6": 0.0743,
+    "diff": -0.0015000000000000013,
+    "rel": 0.019788918205804765
+   },
+   {
+    "path": "/arm_joint_tracking_error_by_phase_rad/0_settle",
+    "committed": 5.377073080126138e-06,
+    "v6": 5.285427675971732e-06,
+    "diff": -9.16454041544057e-08,
+    "rel": 0.017043734163318426
+   },
+   {
+    "path": "/arm_joint_tracking_error_by_segment_rad/start",
+    "committed": 5.377073080126138e-06,
+    "v6": 5.285427675971732e-06,
+    "diff": -9.16454041544057e-08,
+    "rel": 0.017043734163318426
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_left_joint5",
+    "committed": 1.8185362815856934,
+    "v6": 1.8424339294433594,
+    "diff": 0.023897647857666016,
+    "rel": 0.01297069462072164
+   },
+   {
+    "path": "/steps/1_press/compression_mm[0]",
+    "committed": 0.3692296158988029,
+    "v6": 0.36471651401370764,
+    "diff": -0.004513101885095239,
+    "rel": 0.012223022452056429
+   },
+   {
+    "path": "/planned_min_clearance_m/left.tool_cabinet",
+    "committed": 0.0412,
+    "v6": 0.0407,
+    "diff": -0.0005000000000000004,
+    "rel": 0.012135922330097098
+   },
+   {
+    "path": "/steps/1_press/compression_mm[1]",
+    "committed": 0.401244789827615,
+    "v6": 0.3968298842664808,
+    "diff": -0.004414905561134219,
+    "rel": 0.011003022775774796
+   },
+   {
+    "path": "/steps/1_press/compression_mm[2]",
+    "committed": 0.4329493676777929,
+    "v6": 0.4287294577807188,
+    "diff": -0.004219909897074103,
+    "rel": 0.009746890080261349
+   },
+   {
+    "path": "/planned_min_clearance_m/left.tool_tool",
+    "committed": 0.3626,
+    "v6": 0.3658,
+    "diff": 0.003200000000000036,
+    "rel": 0.008747949699289327
+   },
+   {
+    "path": "/planned_min_clearance_m/right.tool_tool",
+    "committed": 0.3644,
+    "v6": 0.362,
+    "diff": -0.0024000000000000132,
+    "rel": 0.006586169045005525
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_left_joint1",
+    "committed": 0.7456979751586914,
+    "v6": 0.7488584518432617,
+    "diff": 0.0031604766845703125,
+    "rel": 0.004220392621317185
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_left_joint3",
+    "committed": 19.378774642944336,
+    "v6": 19.445755004882812,
+    "diff": 0.06698036193847656,
+    "rel": 0.0034444721699752904
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_left_joint2",
+    "committed": 43.12675476074219,
+    "v6": 43.26957702636719,
+    "diff": 0.142822265625,
+    "rel": 0.0033007548360819055
+   },
+   {
+    "path": "/arm_effort_ratio_max",
+    "committed": 0.1306871356386127,
+    "v6": 0.13111993038293088,
+    "diff": 0.00043279474431817677,
+    "rel": 0.0033007548360818664
+   },
+   {
+    "path": "/steps/7_lift50/carton_rise_mm",
+    "committed": 50.19664764404297,
+    "v6": 50.03929138183594,
+    "diff": -0.15735626220703125,
+    "rel": 0.003134796238244514
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_right_joint4",
+    "committed": 2.938570737838745,
+    "v6": 2.947213649749756,
+    "diff": 0.008642911911010742,
+    "rel": 0.002932570535476653
+   },
+   {
+    "path": "/min_clearance_by_phase_mm/4_gripper_approach_clamp/GR.to_other_tool",
+    "committed": 359.52362664358213,
+    "v6": 360.31390333441556,
+    "diff": 0.7902766908334229,
+    "rel": 0.002193300573527825
+   },
+   {
+    "path": "/min_clearance_mm/GR.to_other_tool",
+    "committed": 359.52362664358213,
+    "v6": 360.31390333441556,
+    "diff": 0.7902766908334229,
+    "rel": 0.002193300573527825
+   },
+   {
+    "path": "/steps/3_pull/neighbour_tilt_deg",
+    "committed": 0.00010638776336908662,
+    "v6": 0.00010652773948330894,
+    "diff": 1.3997611422232148e-07,
+    "rel": 0.0013139874637465045
+   },
+   {
+    "path": "/steps/1_press/carton_pushed_back_mm",
+    "committed": 4.580482840538025,
+    "v6": 4.584938287734985,
+    "diff": 0.004455447196960449,
+    "rel": 0.0009717572881796613
+   },
+   {
+    "path": "/min_clearance_by_phase_mm/0_settle/GR.to_other_tool",
+    "committed": 360.1818954838827,
+    "v6": 360.4090308510082,
+    "diff": 0.2271353671254701,
+    "rel": 0.0006302155264787664
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_right_joint3",
+    "committed": 22.16056251525879,
+    "v6": 22.149824142456055,
+    "diff": -0.010738372802734375,
+    "rel": 0.0004845713097463299
+   },
+   {
+    "path": "/min_clearance_by_phase_mm/1_press_2_vacuum_3_pull/GR.to_other_tool",
+    "committed": 360.18382883544973,
+    "v6": 360.3338340208204,
+    "diff": 0.15000518537067364,
+    "rel": 0.00041629503312754754
+   },
+   {
+    "path": "/min_clearance_by_phase_mm/5_release_park/GR.to_other_tool",
+    "committed": 360.21464810021007,
+    "v6": 360.33448028169335,
+    "diff": 0.11983218148327524,
+    "rel": 0.00033255818702000376
+   },
+   {
+    "path": "/steps/6_extract/carton_travel_mm",
+    "committed": 239.88625407218933,
+    "v6": 239.82734233140945,
+    "diff": -0.05891174077987671,
+    "rel": 0.0002455819780409273
+   },
+   {
+    "path": "/arm_joint_tracking_error_by_segment_rad/R5 lift 50 mm",
+    "committed": 0.009029720214434489,
+    "v6": 0.009031130834676881,
+    "diff": 1.4106202423924685e-06,
+    "rel": 0.00015619530579449723
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_right_joint2",
+    "committed": 41.59125900268555,
+    "v6": 41.59706497192383,
+    "diff": 0.00580596923828125,
+    "rel": 0.00013957641584087774
+   },
+   {
+    "path": "/steps/3_pull/carton_disp_mm",
+    "committed": 104.4679805636406,
+    "v6": 104.45540398359299,
+    "diff": -0.012576580047607422,
+    "rel": 0.00012038693559263286
+   }
+  ]
+ },
+ "T7": {
+  "success": [
+   true,
+   true
+  ],
+  "n_leaves": 235,
+  "n_diff": 155,
+  "max_rel_diff": 0.7720568330725133,
+  "diffs": [
+   {
+    "path": "/video_frames",
+    "committed": 1658,
+    "v6": null,
+    "diff": null,
+    "rel": null
+   },
+   {
+    "path": "/videos/3q",
+    "committed": "/media/farhan/My Passport/igus_nvidia/scratch_usd/videos/robot_20261015/front_T7_3q.mp4",
+    "v6": null,
+    "diff": null,
+    "rel": null
+   },
+   {
+    "path": "/videos/head",
+    "committed": "/media/farhan/My Passport/igus_nvidia/scratch_usd/videos/robot_20261015/front_T7_head.mp4",
+    "v6": null,
+    "diff": null,
+    "rel": null
+   },
+   {
+    "path": "/videos/side",
+    "committed": "/media/farhan/My Passport/igus_nvidia/scratch_usd/videos/robot_20261015/front_T7_side.mp4",
+    "v6": null,
+    "diff": null,
+    "rel": null
+   },
+   {
+    "path": "/videos/tiled",
+    "committed": "/media/farhan/My Passport/igus_nvidia/scratch_usd/videos/robot_20261015/front_T7_tiled.mp4",
+    "v6": null,
+    "diff": null,
+    "rel": null
+   },
+   {
+    "path": "/steps/5_release_park/carton_shift_mm",
+    "committed": 8.37582149838731e-05,
+    "v6": 1.909211277961731e-05,
+    "diff": -6.46661022042558e-05,
+    "rel": 0.7720568330725133
+   },
+   {
+    "path": "/steps/7_lift50/slip_mm_total",
+    "committed": 0.028818443785593947,
+    "v6": 0.08581752062747444,
+    "diff": 0.05699907684188049,
+    "rel": 0.6641892753964307
+   },
+   {
+    "path": "/steps/6_extract/slip_mm",
+    "committed": 0.03140644436856825,
+    "v6": 0.08509779250773529,
+    "diff": 0.05369134813916704,
+    "rel": 0.6309370261782826
+   },
+   {
+    "path": "/neighbour_max_disp_mm",
+    "committed": 0.6368354017968577,
+    "v6": 1.6388848426242444,
+    "diff": 1.0020494408273866,
+    "rel": 0.6114215073359682
+   },
+   {
+    "path": "/shelf_max_disp_mm",
+    "committed": 0.6368354017968577,
+    "v6": 1.6388848426242444,
+    "diff": 1.0020494408273866,
+    "rel": 0.6114215073359682
+   },
+   {
+    "path": "/steps/6_extract/neighbour_disp_mm",
+    "committed": 0.6368354017968577,
+    "v6": 1.6388848426242444,
+    "diff": 1.0020494408273866,
+    "rel": 0.6114215073359682
+   },
+   {
+    "path": "/steps/4a_approach/carton_shift_mm",
+    "committed": 6.018390663491007e-05,
+    "v6": 0.00010875459300482149,
+    "diff": 4.857068636991142e-05,
+    "rel": 0.44660813881909434
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_right_joint1",
+    "committed": 1.9693613052368164,
+    "v6": 3.353123664855957,
+    "diff": 1.3837623596191406,
+    "rel": 0.4126785940293031
+   },
+   {
+    "path": "/steps/7_lift50/carton_rotation_final_deg",
+    "committed": 0.19793811336690179,
+    "v6": 0.2605965504390575,
+    "diff": 0.06265843707215571,
+    "rel": 0.24044231194383697
+   },
+   {
+    "path": "/steps/3_pull/carton_yaw_tilt_deg",
+    "committed": 0.015394504719736475,
+    "v6": 0.012693582672816568,
+    "diff": -0.002700922046919907,
+    "rel": 0.17544715442889167
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_left_joint6",
+    "committed": 0.035812705755233765,
+    "v6": 0.030198991298675537,
+    "diff": -0.0056137144565582275,
+    "rel": 0.1567520336197391
+   },
+   {
+    "path": "/steps/3_pull/neighbour_tilt_deg",
+    "committed": 0.00012569081415850334,
+    "v6": 0.00010630533661968495,
+    "diff": -1.938547753881839e-05,
+    "rel": 0.15423145811094985
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_right_joint6",
+    "committed": 0.38915345072746277,
+    "v6": 0.44791823625564575,
+    "diff": 0.05876478552818298,
+    "rel": 0.1311953405144314
+   },
+   {
+    "path": "/neighbour_max_tilt_deg",
+    "committed": 0.2340508530860495,
+    "v6": 0.21398642011675625,
+    "diff": -0.02006443296929325,
+    "rel": 0.08572680981391895
+   },
+   {
+    "path": "/steps/6_extract/neighbour_tilt_deg",
+    "committed": 0.2340508530860495,
+    "v6": 0.21398642011675625,
+    "diff": -0.02006443296929325,
+    "rel": 0.08572680981391895
+   },
+   {
+    "path": "/carton_max_rotation_deg",
+    "committed": 0.24151481640139338,
+    "v6": 0.26166876753233476,
+    "diff": 0.020153951130941372,
+    "rel": 0.0770208509062929
+   },
+   {
+    "path": "/steps/7_lift50/carton_rotation_deg",
+    "committed": 0.24151481640139338,
+    "v6": 0.26166876753233476,
+    "diff": 0.020153951130941372,
+    "rel": 0.0770208509062929
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_right_joint5",
+    "committed": 2.5240697860717773,
+    "v6": 2.380227565765381,
+    "diff": -0.14384222030639648,
+    "rel": 0.05698821050833894
+   },
+   {
+    "path": "/planned_min_clearance_m/right.robot_stand",
+    "committed": 0.0727,
+    "v6": 0.0765,
+    "diff": 0.003799999999999998,
+    "rel": 0.049673202614379054
+   },
+   {
+    "path": "/steps/6_extract/carton_lift_max_mm",
+    "committed": 0.2518892288208008,
+    "v6": 0.2619028091430664,
+    "diff": 0.010013580322265625,
+    "rel": 0.03823395539371871
+   },
+   {
+    "path": "/steps/6_extract/carton_rotation_deg",
+    "committed": 0.24151481640139338,
+    "v6": 0.2486277790328293,
+    "diff": 0.007112962631435904,
+    "rel": 0.02860888135310373
+   },
+   {
+    "path": "/steps/3_pull/monitor_max_pad_tension_N",
+    "committed": 0.28872963786125183,
+    "v6": 0.2812499701976776,
+    "diff": -0.007479667663574219,
+    "rel": 0.02590543776170478
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_left_joint4",
+    "committed": 0.9519860744476318,
+    "v6": 0.9744353294372559,
+    "diff": 0.022449254989624023,
+    "rel": 0.023038219481008194
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_right_joint4",
+    "committed": 2.934800148010254,
+    "v6": 2.8832030296325684,
+    "diff": -0.05159711837768555,
+    "rel": 0.01758113526492342
+   },
+   {
+    "path": "/steps/4a_approach/neighbour_disp_mm",
+    "committed": 0.00031899803520168816,
+    "v6": 0.0003243838106407303,
+    "diff": 5.385775439042137e-06,
+    "rel": 0.016603095661290958
+   },
+   {
+    "path": "/planned_min_clearance_m/left.robot_stand",
+    "committed": 0.0813,
+    "v6": 0.0826,
+    "diff": 0.0013000000000000095,
+    "rel": 0.01573849878934636
+   },
+   {
+    "path": "/arm_joint_tracking_error_by_phase_rad/0_settle",
+    "committed": 5.5665475429123035e-06,
+    "v6": 5.481641210280941e-06,
+    "diff": -8.49063326313626e-08,
+    "rel": 0.01525296100982214
+   },
+   {
+    "path": "/arm_joint_tracking_error_by_segment_rad/start",
+    "committed": 5.5665475429123035e-06,
+    "v6": 5.481641210280941e-06,
+    "diff": -8.49063326313626e-08,
+    "rel": 0.01525296100982214
+   },
+   {
+    "path": "/steps/4b_clamp/gap_error_mm",
+    "committed": -0.0027782209217550036,
+    "v6": -0.0028178021311761614,
+    "diff": -3.958120942115784e-05,
+    "rel": 0.014046837775879064
+   },
+   {
+    "path": "/planned_min_clearance_m/left.tool_cabinet",
+    "committed": 0.0362,
+    "v6": 0.0357,
+    "diff": -0.0005000000000000004,
+    "rel": 0.013812154696132608
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_left_joint5",
+    "committed": 1.7032057046890259,
+    "v6": 1.7240939140319824,
+    "diff": 0.020888209342956543,
+    "rel": 0.012115470725203813
+   },
+   {
+    "path": "/steps/4b_clamp/finger_effort_N",
+    "committed": 24.024253845214844,
+    "v6": 23.7788028717041,
+    "diff": -0.2454509735107422,
+    "rel": 0.01021679903534782
+   },
+   {
+    "path": "/planned_min_clearance_m/left.tool_tool",
+    "committed": 0.3626,
+    "v6": 0.3658,
+    "diff": 0.003200000000000036,
+    "rel": 0.008747949699289327
+   },
+   {
+    "path": "/steps/3_pull/neighbour_disp_mm",
+    "committed": 0.00027863204130872316,
+    "v6": 0.00028078410306887734,
+    "diff": 2.1520617601541764e-06,
+    "rel": 0.007664471516132336
+   },
+   {
+    "path": "/planned_min_clearance_m/right.tool_tool",
+    "committed": 0.3644,
+    "v6": 0.362,
+    "diff": -0.0024000000000000132,
+    "rel": 0.006586169045005525
+   },
+   {
+    "path": "/steps/1_press/compression_mm[0]",
+    "committed": 0.2699860488064587,
+    "v6": 0.27148661320097744,
+    "diff": 0.001500564394518733,
+    "rel": 0.005527213208880719
+   },
+   {
+    "path": "/steps/1_press/compression_mm[1]",
+    "committed": 0.30242171487770975,
+    "v6": 0.3038932918570936,
+    "diff": 0.0014715769793838263,
+    "rel": 0.004842413501104322
+   },
+   {
+    "path": "/steps/1_press/compression_mm[2]",
+    "committed": 0.3345803124830127,
+    "v6": 0.3361271519679576,
+    "diff": 0.0015468394849449396,
+    "rel": 0.00460194743533363
+   },
+   {
+    "path": "/steps/4b_clamp/carton_shift_during_close_mm",
+    "committed": 0.8410096126441757,
+    "v6": 0.8443891285240372,
+    "diff": 0.0033795158798615166,
+    "rel": 0.004002320453567175
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_left_joint2",
+    "committed": 42.94340896606445,
+    "v6": 43.102176666259766,
+    "diff": 0.1587677001953125,
+    "rel": 0.003683519313297124
+   },
+   {
+    "path": "/arm_effort_ratio_max",
+    "committed": 0.13013154232140745,
+    "v6": 0.13061265656442353,
+    "diff": 0.0004811142430160842,
+    "rel": 0.0036835193132970147
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_left_joint3",
+    "committed": 19.378725051879883,
+    "v6": 19.446107864379883,
+    "diff": 0.0673828125,
+    "rel": 0.0034651053552689306
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_left_joint1",
+    "committed": 0.7530913352966309,
+    "v6": 0.7512071132659912,
+    "diff": -0.0018842220306396484,
+    "rel": 0.002501983414664415
+   },
+   {
+    "path": "/min_clearance_by_phase_mm/4_gripper_approach_clamp/GR.to_other_tool",
+    "committed": 359.49350851224835,
+    "v6": 360.30959813297784,
+    "diff": 0.8160896207294854,
+    "rel": 0.002264967752616723
+   },
+   {
+    "path": "/min_clearance_mm/GR.to_other_tool",
+    "committed": 359.49350851224835,
+    "v6": 360.30959813297784,
+    "diff": 0.8160896207294854,
+    "rel": 0.002264967752616723
+   },
+   {
+    "path": "/contact_pairs_debug//World/D200/UpperAssembly/dual_arm_rig/arm_left/left_suction_tool/pad_2 | /World/Cartons/Shelf_06/accuforce_010",
+    "committed": 651,
+    "v6": 650,
+    "diff": -1,
+    "rel": 0.0015360983102918587
+   },
+   {
+    "path": "/steps/7_lift50/carton_rise_mm",
+    "committed": 50.153136253356934,
+    "v6": 50.20487308502197,
+    "diff": 0.05173683166503906,
+    "rel": 0.0010305141410759612
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_right_joint3",
+    "committed": 22.163114547729492,
+    "v6": 22.142019271850586,
+    "diff": -0.02109527587890625,
+    "rel": 0.000951819106176454
+   },
+   {
+    "path": "/min_clearance_by_phase_mm/0_settle/GR.to_other_tool",
+    "committed": 360.1826852657397,
+    "v6": 360.4099809942035,
+    "diff": 0.22729572846384372,
+    "rel": 0.0006306588064982011
+   },
+   {
+    "path": "/min_clearance_by_phase_mm/1_press_2_vacuum_3_pull/GR.to_other_tool",
+    "committed": 360.18652158193976,
+    "v6": 360.3358580920766,
+    "diff": 0.14933651013683402,
+    "rel": 0.000414436994773565
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_right_joint2",
+    "committed": 41.40988540649414,
+    "v6": 41.425514221191406,
+    "diff": 0.015628814697265625,
+    "rel": 0.00037727509220080206
+   },
+   {
+    "path": "/min_clearance_by_phase_mm/5_release_park/GR.to_other_tool",
+    "committed": 360.2091065588636,
+    "v6": 360.33579771991754,
+    "diff": 0.12669116105394096,
+    "rel": 0.0003515919368977481
+   },
+   {
+    "path": "/steps/1_press/carton_pushed_back_mm",
+    "committed": 4.6825110912323,
+    "v6": 4.681006073951721,
+    "diff": -0.0015050172805786133,
+    "rel": 0.0003214124326147697
+   },
+   {
+    "path": "/arm_joint_tracking_error_by_phase_rad/6_extract_7_lift",
+    "committed": 0.019067227562966638,
+    "v6": 0.019071876725259118,
+    "diff": 4.649162292480469e-06,
+    "rel": 0.00024377057168805202
+   },
+   {
+    "path": "/arm_joint_tracking_error_by_segment_rad/R4 extract",
+    "committed": 0.019067227562966638,
+    "v6": 0.019071876725259118,
+    "diff": 4.649162292480469e-06,
+    "rel": 0.00024377057168805202
+   }
+  ]
+ },
+ "T8": {
+  "success": [
+   true,
+   true
+  ],
+  "n_leaves": 235,
+  "n_diff": 159,
+  "max_rel_diff": 1.2721857125843659,
+  "diffs": [
+   {
+    "path": "/video_frames",
+    "committed": 1656,
+    "v6": null,
+    "diff": null,
+    "rel": null
+   },
+   {
+    "path": "/videos/3q",
+    "committed": "/media/farhan/My Passport/igus_nvidia/scratch_usd/videos/robot_20261015/front_T8_3q.mp4",
+    "v6": null,
+    "diff": null,
+    "rel": null
+   },
+   {
+    "path": "/videos/head",
+    "committed": "/media/farhan/My Passport/igus_nvidia/scratch_usd/videos/robot_20261015/front_T8_head.mp4",
+    "v6": null,
+    "diff": null,
+    "rel": null
+   },
+   {
+    "path": "/videos/side",
+    "committed": "/media/farhan/My Passport/igus_nvidia/scratch_usd/videos/robot_20261015/front_T8_side.mp4",
+    "v6": null,
+    "diff": null,
+    "rel": null
+   },
+   {
+    "path": "/videos/tiled",
+    "committed": "/media/farhan/My Passport/igus_nvidia/scratch_usd/videos/robot_20261015/front_T8_tiled.mp4",
+    "v6": null,
+    "diff": null,
+    "rel": null
+   },
+   {
+    "path": "/steps/4b_clamp/gap_error_mm",
+    "committed": 0.0024397894740103843,
+    "v6": -0.0006640758365393518,
+    "diff": -0.003103865310549736,
+    "rel": 1.2721857125843659
+   },
+   {
+    "path": "/steps/4a_approach/carton_shift_mm",
+    "committed": 2.9802322387695312e-05,
+    "v6": 0.00032791020102300325,
+    "diff": 0.00029810787863530794,
+    "rel": 0.9091143785868234
+   },
+   {
+    "path": "/steps/3_pull/monitor_max_pad_tension_N",
+    "committed": 0.28082913160324097,
+    "v6": 0.7256875038146973,
+    "diff": 0.4448583722114563,
+    "rel": 0.6130164428531346
+   },
+   {
+    "path": "/steps/5_release_park/carton_shift_mm",
+    "committed": 0.00020981025457872038,
+    "v6": 0.00014466410755327046,
+    "diff": -6.514614702544992e-05,
+    "rel": 0.3105003001700626
+   },
+   {
+    "path": "/steps/6_extract/slip_mm",
+    "committed": 0.10063106165451231,
+    "v6": 0.07099403123355279,
+    "diff": -0.029637030420959526,
+    "rel": 0.294511753465443
+   },
+   {
+    "path": "/steps/3_pull/neighbour_disp_mm",
+    "committed": 0.0001884864366154897,
+    "v6": 0.00013328003749250113,
+    "diff": -5.5206399122988565e-05,
+    "rel": 0.2928932188134525
+   },
+   {
+    "path": "/steps/7_lift50/slip_mm_total",
+    "committed": 0.10035815827019857,
+    "v6": 0.07128124172453316,
+    "diff": -0.02907691654566541,
+    "rel": 0.2897314682417784
+   },
+   {
+    "path": "/steps/4a_approach/neighbour_disp_mm",
+    "committed": 0.0001999200562387517,
+    "v6": 0.00014901161193847656,
+    "diff": -5.090844430027513e-05,
+    "rel": 0.2546440075000701
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_right_joint6",
+    "committed": 0.3225042521953583,
+    "v6": 0.25115835666656494,
+    "diff": -0.07134589552879333,
+    "rel": 0.221224666165255
+   },
+   {
+    "path": "/steps/6_extract/carton_lift_max_mm",
+    "committed": 0.29480457305908203,
+    "v6": 0.2357959747314453,
+    "diff": -0.05900859832763672,
+    "rel": 0.20016174686615446
+   },
+   {
+    "path": "/steps/6_extract/carton_rotation_deg",
+    "committed": 0.22859362949063172,
+    "v6": 0.18420254478749226,
+    "diff": -0.04439108470313946,
+    "rel": 0.19419213388428527
+   },
+   {
+    "path": "/steps/7_lift50/carton_rotation_final_deg",
+    "committed": 0.24045014940314463,
+    "v6": 0.19697760597894018,
+    "diff": -0.04347254342420445,
+    "rel": 0.18079649163085906
+   },
+   {
+    "path": "/carton_max_rotation_deg",
+    "committed": 0.24068310086496875,
+    "v6": 0.19758313578193598,
+    "diff": -0.043099965083032765,
+    "rel": 0.17907349925333263
+   },
+   {
+    "path": "/steps/7_lift50/carton_rotation_deg",
+    "committed": 0.24068310086496875,
+    "v6": 0.19758313578193598,
+    "diff": -0.043099965083032765,
+    "rel": 0.17907349925333263
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_left_joint6",
+    "committed": 0.03562021255493164,
+    "v6": 0.0293462872505188,
+    "diff": -0.006273925304412842,
+    "rel": 0.17613385362980416
+   },
+   {
+    "path": "/neighbour_max_disp_mm",
+    "committed": 0.5749875470631987,
+    "v6": 0.48144217322824906,
+    "diff": -0.0935453738349496,
+    "rel": 0.16269113011706277
+   },
+   {
+    "path": "/shelf_max_disp_mm",
+    "committed": 0.5749875470631987,
+    "v6": 0.48144217322824906,
+    "diff": -0.0935453738349496,
+    "rel": 0.16269113011706277
+   },
+   {
+    "path": "/steps/6_extract/neighbour_disp_mm",
+    "committed": 0.5749875470631987,
+    "v6": 0.48144217322824906,
+    "diff": -0.0935453738349496,
+    "rel": 0.16269113011706277
+   },
+   {
+    "path": "/neighbour_max_tilt_deg",
+    "committed": 0.21990186788724836,
+    "v6": 0.19639001200390177,
+    "diff": -0.02351185588334659,
+    "rel": 0.10691976429869149
+   },
+   {
+    "path": "/steps/6_extract/neighbour_tilt_deg",
+    "committed": 0.21990186788724836,
+    "v6": 0.19639001200390177,
+    "diff": -0.02351185588334659,
+    "rel": 0.10691976429869149
+   },
+   {
+    "path": "/steps/3_pull/carton_yaw_tilt_deg",
+    "committed": 0.009118088407084907,
+    "v6": 0.008591086942721414,
+    "diff": -0.000527001464363493,
+    "rel": 0.05779736287202524
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_right_joint1",
+    "committed": 1.8988761901855469,
+    "v6": 1.827223777770996,
+    "diff": -0.07165241241455078,
+    "rel": 0.03773411493855707
+   },
+   {
+    "path": "/planned_min_clearance_m/left.robot_stand",
+    "committed": 0.0825,
+    "v6": 0.0849,
+    "diff": 0.0023999999999999994,
+    "rel": 0.02826855123674911
+   },
+   {
+    "path": "/steps/4b_clamp/carton_shift_during_close_mm",
+    "committed": 0.8403094201811343,
+    "v6": 0.8606925849541804,
+    "diff": 0.020383164773046136,
+    "rel": 0.023682282303072528
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_left_joint4",
+    "committed": 0.9359389543533325,
+    "v6": 0.9559711217880249,
+    "diff": 0.020032167434692383,
+    "rel": 0.02095478302443353
+   },
+   {
+    "path": "/steps/4b_clamp/finger_effort_N",
+    "committed": 24.586580276489258,
+    "v6": 24.08184814453125,
+    "diff": -0.5047321319580078,
+    "rel": 0.020528765134558154
+   },
+   {
+    "path": "/planned_min_clearance_m/right.robot_stand",
+    "committed": 0.0728,
+    "v6": 0.0742,
+    "diff": 0.0013999999999999985,
+    "rel": 0.018867924528301865
+   },
+   {
+    "path": "/planned_min_clearance_m/left.tool_cabinet",
+    "committed": 0.0412,
+    "v6": 0.0407,
+    "diff": -0.0005000000000000004,
+    "rel": 0.012135922330097098
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_left_joint1",
+    "committed": 0.7476892471313477,
+    "v6": 0.7386348247528076,
+    "diff": -0.009054422378540039,
+    "rel": 0.012109873738694326
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_right_joint5",
+    "committed": 2.3375909328460693,
+    "v6": 2.309393882751465,
+    "diff": -0.028197050094604492,
+    "rel": 0.012062439881332852
+   },
+   {
+    "path": "/contact_pairs_debug//World/D200/UpperAssembly/dual_arm_rig/arm_left/left_suction_tool/pad_1 | /World/Cartons/Shelf_06/conqueror_nc_pro_013",
+    "committed": 632,
+    "v6": 639,
+    "diff": 7,
+    "rel": 0.010954616588419406
+   },
+   {
+    "path": "/arm_joint_tracking_error_by_phase_rad/0_settle",
+    "committed": 5.541928089769499e-06,
+    "v6": 5.484258736032643e-06,
+    "diff": -5.7669353736855555e-08,
+    "rel": 0.010406009028394692
+   },
+   {
+    "path": "/arm_joint_tracking_error_by_segment_rad/start",
+    "committed": 5.541928089769499e-06,
+    "v6": 5.484258736032643e-06,
+    "diff": -5.7669353736855555e-08,
+    "rel": 0.010406009028394692
+   },
+   {
+    "path": "/contact_pairs_debug//World/D200/UpperAssembly/dual_arm_rig/arm_left/left_suction_tool/pad_3 | /World/Cartons/Shelf_06/conqueror_nc_pro_013",
+    "committed": 651,
+    "v6": 657,
+    "diff": 6,
+    "rel": 0.0091324200913242
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_left_joint5",
+    "committed": 1.7080262899398804,
+    "v6": 1.7235502004623413,
+    "diff": 0.015523910522460938,
+    "rel": 0.009006938421809042
+   },
+   {
+    "path": "/planned_min_clearance_m/left.tool_tool",
+    "committed": 0.3626,
+    "v6": 0.3658,
+    "diff": 0.003200000000000036,
+    "rel": 0.008747949699289327
+   },
+   {
+    "path": "/contact_pairs_debug//World/D200/UpperAssembly/dual_arm_rig/arm_left/left_suction_tool/pad_2 | /World/Cartons/Shelf_06/conqueror_nc_pro_013",
+    "committed": 651,
+    "v6": 656,
+    "diff": 5,
+    "rel": 0.007621951219512195
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_left_joint2",
+    "committed": 43.13372039794922,
+    "v6": 43.45665740966797,
+    "diff": 0.32293701171875,
+    "rel": 0.007431243702763594
+   },
+   {
+    "path": "/arm_effort_ratio_max",
+    "committed": 0.13070824363014916,
+    "v6": 0.1316868406353575,
+    "diff": 0.0009785970052083315,
+    "rel": 0.0074312437027635805
+   },
+   {
+    "path": "/steps/3_pull/carton_net_disp_from_rest_mm",
+    "committed": 99.85180199146271,
+    "v6": 100.56645423173904,
+    "diff": 0.7146522402763367,
+    "rel": 0.007106268643314566
+   },
+   {
+    "path": "/planned_min_clearance_m/right.tool_tool",
+    "committed": 0.3644,
+    "v6": 0.362,
+    "diff": -0.0024000000000000132,
+    "rel": 0.006586169045005525
+   },
+   {
+    "path": "/steps/3_pull/carton_disp_mm",
+    "committed": 104.57408428192139,
+    "v6": 105.00327497720718,
+    "diff": 0.4291906952857971,
+    "rel": 0.004087402944136367
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_left_joint3",
+    "committed": 19.384798049926758,
+    "v6": 19.454294204711914,
+    "diff": 0.06949615478515625,
+    "rel": 0.003572278390255041
+   },
+   {
+    "path": "/contact_pairs_debug//World/D200/UpperAssembly/dual_arm_rig/arm_right/right_gripper_tool/finger_right | /World/Cartons/Shelf_06/conqueror_nc_pro_013",
+    "committed": 5459,
+    "v6": 5474,
+    "diff": 15,
+    "rel": 0.002740226525392766
+   },
+   {
+    "path": "/contact_pairs_debug//World/D200/UpperAssembly/dual_arm_rig/arm_right/right_gripper_tool/finger_left | /World/Cartons/Shelf_06/conqueror_nc_pro_013",
+    "committed": 5457,
+    "v6": 5471,
+    "diff": 14,
+    "rel": 0.0025589471760190095
+   },
+   {
+    "path": "/min_clearance_by_phase_mm/4_gripper_approach_clamp/GR.to_other_tool",
+    "committed": 359.52361345247556,
+    "v6": 360.3143561908726,
+    "diff": 0.7907427383970571,
+    "rel": 0.0021945912640188273
+   },
+   {
+    "path": "/min_clearance_mm/GR.to_other_tool",
+    "committed": 359.52361345247556,
+    "v6": 360.3143561908726,
+    "diff": 0.7907427383970571,
+    "rel": 0.0021945912640188273
+   },
+   {
+    "path": "/min_clearance_by_phase_mm/5_release_park/SX.neighbours",
+    "committed": 99.97249449268743,
+    "v6": 100.16527538009348,
+    "diff": 0.1927808874060446,
+    "rel": 0.0019246279379206623
+   },
+   {
+    "path": "/min_clearance_by_phase_mm/5_release_park/SX.shelf_below",
+    "committed": 89.27413281024548,
+    "v6": 89.43780016330801,
+    "diff": 0.16366735306253588,
+    "rel": 0.001829957274929495
+   },
+   {
+    "path": "/min_clearance_by_phase_mm/5_release_park/SX.shelf_above",
+    "committed": 119.85311179865357,
+    "v6": 119.97048945252513,
+    "diff": 0.11737765387155719,
+    "rel": 0.000978387721907278
+   },
+   {
+    "path": "/steps/7_lift50/carton_rise_mm",
+    "committed": 50.23753643035889,
+    "v6": 50.19724369049072,
+    "diff": -0.04029273986816406,
+    "rel": 0.0008020445016052755
+   },
+   {
+    "path": "/min_clearance_by_phase_mm/0_settle/GR.to_other_tool",
+    "committed": 360.1819948196168,
+    "v6": 360.40925169983785,
+    "diff": 0.2272568802210344,
+    "rel": 0.0006305522933975689
+   },
+   {
+    "path": "/arm_joint_tracking_error_by_phase_rad/6_extract_7_lift",
+    "committed": 0.01906304573007489,
+    "v6": 0.01907304145959121,
+    "diff": 9.995729516321106e-06,
+    "rel": 0.0005240763271813987
+   },
+   {
+    "path": "/arm_joint_tracking_error_by_segment_rad/R4 extract",
+    "committed": 0.01906304573007489,
+    "v6": 0.01907304145959121,
+    "diff": 9.995729516321106e-06,
+    "rel": 0.0005240763271813987
+   },
+   {
+    "path": "/steps/6_extract/arm_joint_err_max_rad",
+    "committed": 0.01906304573007489,
+    "v6": 0.01907304145959121,
+    "diff": 9.995729516321106e-06,
+    "rel": 0.0005240763271813987
+   }
+  ]
+ },
+ "E1": {
+  "success": [
+   true,
+   true
+  ],
+  "n_leaves": 235,
+  "n_diff": 152,
+  "max_rel_diff": 1.1638436011542843,
+  "diffs": [
+   {
+    "path": "/video_frames",
+    "committed": 1613,
+    "v6": null,
+    "diff": null,
+    "rel": null
+   },
+   {
+    "path": "/videos/3q",
+    "committed": "/media/farhan/My Passport/igus_nvidia/scratch_usd/videos/robot_20261015/front_E1_3q.mp4",
+    "v6": null,
+    "diff": null,
+    "rel": null
+   },
+   {
+    "path": "/videos/head",
+    "committed": "/media/farhan/My Passport/igus_nvidia/scratch_usd/videos/robot_20261015/front_E1_head.mp4",
+    "v6": null,
+    "diff": null,
+    "rel": null
+   },
+   {
+    "path": "/videos/side",
+    "committed": "/media/farhan/My Passport/igus_nvidia/scratch_usd/videos/robot_20261015/front_E1_side.mp4",
+    "v6": null,
+    "diff": null,
+    "rel": null
+   },
+   {
+    "path": "/videos/tiled",
+    "committed": "/media/farhan/My Passport/igus_nvidia/scratch_usd/videos/robot_20261015/front_E1_tiled.mp4",
+    "v6": null,
+    "diff": null,
+    "rel": null
+   },
+   {
+    "path": "/steps/4b_clamp/gap_error_mm",
+    "committed": 0.0028109475970275466,
+    "v6": -0.00046055577695297556,
+    "diff": -0.003271503373980522,
+    "rel": 1.1638436011542843
+   },
+   {
+    "path": "/steps/4a_approach/carton_shift_mm",
+    "committed": 0.004291949941736088,
+    "v6": 0.00012061256596864817,
+    "diff": -0.00417133737576744,
+    "rel": 0.9718979560325766
+   },
+   {
+    "path": "/neighbour_max_disp_mm",
+    "committed": 1.3011067032777734,
+    "v6": 0.12126723782859777,
+    "diff": -1.1798394654491757,
+    "rel": 0.9067968541526233
+   },
+   {
+    "path": "/shelf_max_disp_mm",
+    "committed": 1.3011067032777734,
+    "v6": 0.12126723782859777,
+    "diff": -1.1798394654491757,
+    "rel": 0.9067968541526233
+   },
+   {
+    "path": "/steps/6_extract/neighbour_disp_mm",
+    "committed": 1.3011067032777734,
+    "v6": 0.12126723782859777,
+    "diff": -1.1798394654491757,
+    "rel": 0.9067968541526233
+   },
+   {
+    "path": "/neighbour_max_tilt_deg",
+    "committed": 0.6314691466552926,
+    "v6": 0.07592881438066608,
+    "diff": -0.5555403322746265,
+    "rel": 0.8797584731053942
+   },
+   {
+    "path": "/steps/6_extract/neighbour_tilt_deg",
+    "committed": 0.6314691466552926,
+    "v6": 0.07592881438066608,
+    "diff": -0.5555403322746265,
+    "rel": 0.8797584731053942
+   },
+   {
+    "path": "/steps/6_extract/slip_mm",
+    "committed": 0.19140087839988126,
+    "v6": 0.02987824482023551,
+    "diff": -0.16152263357964575,
+    "rel": 0.843897033963382
+   },
+   {
+    "path": "/steps/7_lift50/slip_mm_total",
+    "committed": 0.19403755600157704,
+    "v6": 0.03031517451243886,
+    "diff": -0.16372238148913817,
+    "rel": 0.8437664587354806
+   },
+   {
+    "path": "/steps/5_release_park/carton_shift_mm",
+    "committed": 6.143906154658885e-05,
+    "v6": 0.00031601903504691737,
+    "diff": 0.00025457997350032853,
+    "rel": 0.8055843011562029
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_right_joint6",
+    "committed": 0.3037140369415283,
+    "v6": 0.5760289430618286,
+    "diff": 0.2723149061203003,
+    "rel": 0.47274517956135254
+   },
+   {
+    "path": "/steps/6_extract/carton_lift_max_mm",
+    "committed": 0.16885995864868164,
+    "v6": 0.25469064712524414,
+    "diff": 0.0858306884765625,
+    "rel": 0.33699976597238473
+   },
+   {
+    "path": "/steps/3_pull/neighbour_tilt_deg",
+    "committed": 5.829005829555983e-05,
+    "v6": 7.755409198229366e-05,
+    "diff": 1.9264033686733826e-05,
+    "rel": 0.24839480669997385
+   },
+   {
+    "path": "/steps/7_lift50/carton_rotation_final_deg",
+    "committed": 0.1906777046300368,
+    "v6": 0.14621033439855252,
+    "diff": -0.04446737023148428,
+    "rel": 0.23320697256012327
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_left_joint6",
+    "committed": 0.05045059323310852,
+    "v6": 0.044085025787353516,
+    "diff": -0.006365567445755005,
+    "rel": 0.1261742833497062
+   },
+   {
+    "path": "/carton_max_rotation_deg",
+    "committed": 0.19195197280744158,
+    "v6": 0.1679540540741872,
+    "diff": -0.02399791873325438,
+    "rel": 0.12502043288363657
+   },
+   {
+    "path": "/steps/7_lift50/carton_rotation_deg",
+    "committed": 0.19195197280744158,
+    "v6": 0.1679540540741872,
+    "diff": -0.02399791873325438,
+    "rel": 0.12502043288363657
+   },
+   {
+    "path": "/steps/6_extract/carton_rotation_deg",
+    "committed": 0.18954542409510003,
+    "v6": 0.1679540540741872,
+    "diff": -0.021591370020912826,
+    "rel": 0.11391132296646664
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_right_joint1",
+    "committed": 2.4684791564941406,
+    "v6": 2.209395408630371,
+    "diff": -0.25908374786376953,
+    "rel": 0.10495683027428654
+   },
+   {
+    "path": "/steps/3_pull/carton_yaw_tilt_deg",
+    "committed": 0.011701917199367359,
+    "v6": 0.010511221410434996,
+    "diff": -0.0011906957889323624,
+    "rel": 0.10175219740887716
+   },
+   {
+    "path": "/planned_min_clearance_m/left.robot_stand",
+    "committed": 0.0429,
+    "v6": 0.0455,
+    "diff": 0.002599999999999998,
+    "rel": 0.057142857142857106
+   },
+   {
+    "path": "/planned_min_clearance_m/right.robot_stand",
+    "committed": 0.0426,
+    "v6": 0.0438,
+    "diff": 0.0011999999999999997,
+    "rel": 0.027397260273972598
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_right_joint5",
+    "committed": 3.658238172531128,
+    "v6": 3.5611374378204346,
+    "diff": -0.09710073471069336,
+    "rel": 0.0265430325012189
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_left_joint4",
+    "committed": 0.7204983234405518,
+    "v6": 0.736748456954956,
+    "diff": 0.016250133514404297,
+    "rel": 0.02205655588552907
+   },
+   {
+    "path": "/steps/4b_clamp/carton_shift_during_close_mm",
+    "committed": 0.6186749715003864,
+    "v6": 0.6275380836585521,
+    "diff": 0.008863112158165709,
+    "rel": 0.014123624348810343
+   },
+   {
+    "path": "/min_clearance_by_phase_mm/5_release_park/SX.walls_trim_back",
+    "committed": 327.1270176957429,
+    "v6": 322.84905490296586,
+    "diff": -4.277962792777032,
+    "rel": 0.013077375335460419
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_left_joint5",
+    "committed": 2.0581068992614746,
+    "v6": 2.0844106674194336,
+    "diff": 0.026303768157958984,
+    "rel": 0.012619283027621367
+   },
+   {
+    "path": "/planned_min_clearance_m/left.tool_tool",
+    "committed": 0.3626,
+    "v6": 0.3658,
+    "diff": 0.003200000000000036,
+    "rel": 0.008747949699289327
+   },
+   {
+    "path": "/min_clearance_mm/SX.walls_trim_back",
+    "committed": 325.49147144449717,
+    "v6": 322.84905490296586,
+    "diff": -2.642416541531304,
+    "rel": 0.008118235878207609
+   },
+   {
+    "path": "/min_clearance_by_phase_mm/1_press_2_vacuum_3_pull/SX.walls_trim_back",
+    "committed": 325.49147144449717,
+    "v6": 322.85445921692485,
+    "diff": -2.6370122275723133,
+    "rel": 0.008101632328089976
+   },
+   {
+    "path": "/steps/3_pull/monitor_max_pad_tension_N",
+    "committed": 0.3356456458568573,
+    "v6": 0.33791717886924744,
+    "diff": 0.0022715330123901367,
+    "rel": 0.006722159021305857
+   },
+   {
+    "path": "/planned_min_clearance_m/left.tool_cabinet",
+    "committed": 0.0316,
+    "v6": 0.0314,
+    "diff": -0.00020000000000000573,
+    "rel": 0.006329113924050813
+   },
+   {
+    "path": "/steps/1_press/compression_mm[2]",
+    "committed": 0.4184052813798189,
+    "v6": 0.42065614252351224,
+    "diff": 0.002250861143693328,
+    "rel": 0.005350833890574932
+   },
+   {
+    "path": "/steps/4b_clamp/finger_effort_N",
+    "committed": 24.422800064086914,
+    "v6": 24.297481536865234,
+    "diff": -0.1253185272216797,
+    "rel": 0.005131210462880433
+   },
+   {
+    "path": "/steps/1_press/compression_mm[1]",
+    "committed": 0.39238465251401067,
+    "v6": 0.39437125087715685,
+    "diff": 0.001986598363146186,
+    "rel": 0.005037381296754295
+   },
+   {
+    "path": "/arm_joint_tracking_error_by_phase_rad/0_settle",
+    "committed": 4.397133807287901e-06,
+    "v6": 4.3751011986614685e-06,
+    "diff": -2.2032608626432193e-08,
+    "rel": 0.0050106750424367096
+   },
+   {
+    "path": "/arm_joint_tracking_error_by_segment_rad/start",
+    "committed": 4.397133807287901e-06,
+    "v6": 4.3751011986614685e-06,
+    "diff": -2.2032608626432193e-08,
+    "rel": 0.0050106750424367096
+   },
+   {
+    "path": "/steps/1_press/compression_mm[0]",
+    "committed": 0.36607112269848585,
+    "v6": 0.3678335342556238,
+    "diff": 0.0017624115571379662,
+    "rel": 0.004791329210112714
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_left_joint3",
+    "committed": 19.2862548828125,
+    "v6": 19.34792137145996,
+    "diff": 0.06166648864746094,
+    "rel": 0.003187241020031481
+   },
+   {
+    "path": "/contact_pairs_debug//World/D200/UpperAssembly/dual_arm_rig/arm_right/right_gripper_tool/finger_left | /World/Cartons/Shelf_03/agent_monorail_030",
+    "committed": 5532,
+    "v6": 5549,
+    "diff": 17,
+    "rel": 0.0030636150657776177
+   },
+   {
+    "path": "/steps/7_lift50/carton_rise_mm",
+    "committed": 50.05842447280884,
+    "v6": 50.14985799789429,
+    "diff": 0.09143352508544922,
+    "rel": 0.0018232060615064626
+   },
+   {
+    "path": "/arm_effort_ratio_max",
+    "committed": 0.14725333705092922,
+    "v6": 0.14749567436449457,
+    "diff": 0.0002423373135653495,
+    "rel": 0.001643013021293629
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_left_joint2",
+    "committed": 48.59360122680664,
+    "v6": 48.6735725402832,
+    "diff": 0.0799713134765625,
+    "rel": 0.001643013021293571
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_left_joint1",
+    "committed": 1.6734991073608398,
+    "v6": 1.675304889678955,
+    "diff": 0.0018057823181152344,
+    "rel": 0.0010778827956869888
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_right_joint2",
+    "committed": 45.00893020629883,
+    "v6": 45.05683898925781,
+    "diff": 0.047908782958984375,
+    "rel": 0.0010632965834644216
+   },
+   {
+    "path": "/min_clearance_by_phase_mm/0_settle/GR.to_other_tool",
+    "committed": 360.18220493032345,
+    "v6": 360.4096297510808,
+    "diff": 0.22742482075733506,
+    "rel": 0.0006310176032599558
+   },
+   {
+    "path": "/steps/6_extract/carton_travel_mm",
+    "committed": 239.7060990333557,
+    "v6": 239.84331637620926,
+    "diff": 0.13721734285354614,
+    "rel": 0.0005721124312603823
+   },
+   {
+    "path": "/steps/1_press/carton_pushed_back_mm",
+    "committed": 4.492253065109253,
+    "v6": 4.489824175834656,
+    "diff": -0.002428889274597168,
+    "rel": 0.0005406839818224036
+   },
+   {
+    "path": "/min_clearance_by_phase_mm/1_press_2_vacuum_3_pull/GR.to_other_tool",
+    "committed": 360.1844931284986,
+    "v6": 360.36635670744306,
+    "diff": 0.18186357894444427,
+    "rel": 0.0005046630340470072
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_right_joint3",
+    "committed": 22.453720092773438,
+    "v6": 22.462646484375,
+    "diff": 0.0089263916015625,
+    "rel": 0.0003973882421989631
+   },
+   {
+    "path": "/min_clearance_by_phase_mm/5_release_park/GR.to_other_tool",
+    "committed": 360.2729097073081,
+    "v6": 360.386377446359,
+    "diff": 0.11346773905091823,
+    "rel": 0.0003148502444929598
+   },
+   {
+    "path": "/arm_joint_effort_max/arm_right_joint4",
+    "committed": 1.5318937301635742,
+    "v6": 1.532339096069336,
+    "diff": 0.00044536590576171875,
+    "rel": 0.0002906444839162197
+   },
+   {
+    "path": "/steps/4b_clamp/gap_mm",
+    "committed": 15.002810947597027,
+    "v6": 14.999539444223046,
+    "diff": -0.003271503373980522,
+    "rel": 0.00021805936136951143
+   },
+   {
+    "path": "/arm_joint_tracking_error_by_segment_rad/R5 lift 50 mm",
+    "committed": 0.011924452175396616,
+    "v6": 0.011926836361187632,
+    "diff": 2.384185791015625e-06,
+    "rel": 0.00019990093926116516
+   },
+   {
+    "path": "/steps/1_press/travel_past_contact_mm",
+    "committed": 4.884540083973358,
+    "v6": 4.884111151720087,
+    "diff": -0.0004289322532713413,
+    "rel": 8.781425597851247e-05
+   }
+  ]
+ }
+}

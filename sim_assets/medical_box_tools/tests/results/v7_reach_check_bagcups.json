@@ -1,0 +1,4590 @@
+{
+ "regression": {
+  "v7": [
+   {
+    "target": "T3",
+    "tag": "v7",
+    "ok": true,
+    "reason": "",
+    "elapsed": 4.3,
+    "clearance_mm": {
+     "left.arm_cabinet": 101.24,
+     "left.arm_blocks": 72.52,
+     "left.arm_carton": 72.08,
+     "left.tool_cabinet": 32.72,
+     "left.tool_neighbours": 5.52,
+     "left.robot_amr": 521.82,
+     "left.robot_stand": 49.52,
+     "left.arm_arm": 116.17,
+     "left.tool_tool": 293.53,
+     "right.arm_cabinet": 221.95,
+     "right.arm_blocks": 226.5,
+     "right.arm_carton": 127.12,
+     "right.tool_cabinet": 91.18,
+     "right.tool_neighbours": 44.6,
+     "right.robot_amr": 543.33,
+     "right.robot_stand": 34.98,
+     "right.arm_arm": 54.58,
+     "right.tool_tool": 98.29
+    },
+    "joint_margin_rad": 0.0810902935979827,
+    "left_jmargin_rad": 0.34688926696967126,
+    "right_jmargin_rad": 0.0810902935979827,
+    "stage_variant": [
+     0,
+     0
+    ],
+    "committed": {
+     "clearance_mm": {
+      "left.arm_cabinet": 117.0,
+      "left.arm_blocks": 109.0,
+      "left.arm_carton": 109.0,
+      "left.tool_cabinet": 31.7,
+      "left.tool_neighbours": 5.6,
+      "left.robot_amr": 558.4,
+      "left.robot_stand": 44.8,
+      "left.arm_arm": 84.7,
+      "left.tool_tool": 362.6,
+      "right.arm_cabinet": 188.4,
+      "right.arm_blocks": 226.5,
+      "right.arm_carton": 127.1,
+      "right.tool_cabinet": 39.7,
+      "right.tool_neighbours": 44.6,
+      "right.robot_amr": 543.3,
+      "right.robot_stand": 42.3,
+      "right.arm_arm": 89.3,
+      "right.tool_tool": 234.9
+     },
+     "joint_margin_rad": 0.0811,
+     "stage_variant": [
+      0,
+      1
+     ],
+     "pose": {
+      "d": 0.41,
+      "lat": 0.005,
+      "lift": -0.6,
+      "sl": -0.005973,
+      "sr": 0.005973
+     }
+    }
+   },
+   {
+    "target": "T4",
+    "tag": "v7",
+    "ok": true,
+    "reason": "",
+    "elapsed": 3.2,
+    "clearance_mm": {
+     "left.arm_cabinet": 101.24,
+     "left.arm_blocks": 72.37,
+     "left.arm_carton": 72.08,
+     "left.tool_cabinet": 32.72,
+     "left.tool_neighbours": 4.02,
+     "left.robot_amr": 521.82,
+     "left.robot_stand": 49.52,
+     "left.arm_arm": 116.17,
+     "left.tool_tool": 293.53,
+     "right.arm_cabinet": 221.95,
+     "right.arm_blocks": 226.5,
+     "right.arm_carton": 127.27,
+     "right.tool_cabinet": 91.18,
+     "right.tool_neighbours": 44.6,
+     "right.robot_amr": 543.33,
+     "right.robot_stand": 34.98,
+     "right.arm_arm": 54.58,
+     "right.tool_tool": 98.29
+    },
+    "joint_margin_rad": 0.0810902935979827,
+    "left_jmargin_rad": 0.3468892669696717,
+    "right_jmargin_rad": 0.0810902935979827,
+    "stage_variant": [
+     0,
+     0
+    ],
+    "committed": {
+     "clearance_mm": {
+      "left.arm_cabinet": 117.0,
+      "left.arm_blocks": 109.0,
+      "left.arm_carton": 109.0,
+      "left.tool_cabinet": 31.7,
+      "left.tool_neighbours": 4.1,
+      "left.robot_amr": 558.4,
+      "left.robot_stand": 44.8,
+      "left.arm_arm": 84.7,
+      "left.tool_tool": 362.6,
+      "right.arm_cabinet": 221.9,
+      "right.arm_blocks": 226.5,
+      "right.arm_carton": 127.3,
+      "right.tool_cabinet": 69.8,
+      "right.tool_neighbours": 44.6,
+      "right.robot_amr": 543.3,
+      "right.robot_stand": 42.3,
+      "right.arm_arm": 89.3,
+      "right.tool_tool": 235.4
+     },
+     "joint_margin_rad": 0.0811,
+     "stage_variant": [
+      0,
+      1
+     ],
+     "pose": {
+      "d": 0.41,
+      "lat": 0.005,
+      "lift": -0.6,
+      "sl": -0.005973,
+      "sr": 0.005973
+     }
+    }
+   },
+   {
+    "target": "T5",
+    "tag": "v7",
+    "ok": true,
+    "reason": "",
+    "elapsed": 4.6,
+    "clearance_mm": {
+     "left.arm_cabinet": 112.28,
+     "left.arm_blocks": 72.58,
+     "left.arm_carton": 72.08,
+     "left.tool_cabinet": 45.4,
+     "left.tool_neighbours": 6.02,
+     "left.robot_amr": 805.78,
+     "left.robot_stand": 50.78,
+     "left.arm_arm": 214.77,
+     "left.tool_tool": 293.53,
+     "right.arm_cabinet": 223.83,
+     "right.arm_blocks": 226.5,
+     "right.arm_carton": 127.07,
+     "right.tool_cabinet": 96.01,
+     "right.tool_neighbours": 44.6,
+     "right.robot_amr": 813.8,
+     "right.robot_stand": 59.2,
+     "right.arm_arm": 90.86,
+     "right.tool_tool": 287.05
+    },
+    "joint_margin_rad": 0.19283941250501768,
+    "left_jmargin_rad": 0.2566349332200413,
+    "right_jmargin_rad": 0.19283941250501768,
+    "stage_variant": [
+     0,
+     0
+    ],
+    "committed": {
+     "clearance_mm": {
+      "left.arm_cabinet": 120.3,
+      "left.arm_blocks": 109.0,
+      "left.arm_carton": 109.0,
+      "left.tool_cabinet": 46.2,
+      "left.tool_neighbours": 6.1,
+      "left.robot_amr": 842.9,
+      "left.robot_stand": 50.8,
+      "left.arm_arm": 154.7,
+      "left.tool_tool": 362.6,
+      "right.arm_cabinet": 223.8,
+      "right.arm_blocks": 226.5,
+      "right.arm_carton": 127.1,
+      "right.tool_cabinet": 96.0,
+      "right.tool_neighbours": 44.6,
+      "right.robot_amr": 813.8,
+      "right.robot_stand": 56.9,
+      "right.arm_arm": 90.9,
+      "right.tool_tool": 364.9
+     },
+     "joint_margin_rad": 0.1082,
+     "stage_variant": [
+      0,
+      0
+     ],
+     "pose": {
+      "d": 0.44,
+      "lat": 0.055,
+      "lift": -0.46,
+      "sl": -0.005973,
+      "sr": 0.005973
+     }
+    }
+   },
+   {
+    "target": "T6",
+    "tag": "v7",
+    "ok": true,
+    "reason": "",
+    "elapsed": 3.0,
+    "clearance_mm": {
+     "left.arm_cabinet": 107.16,
+     "left.arm_blocks": 72.52,
+     "left.arm_carton": 72.08,
+     "left.tool_cabinet": 40.41,
+     "left.tool_neighbours": 5.52,
+     "left.robot_amr": 1121.2,
+     "left.robot_stand": 65.82,
+     "left.arm_arm": 234.25,
+     "left.tool_tool": 293.53,
+     "right.arm_cabinet": 221.95,
+     "right.arm_blocks": 226.5,
+     "right.arm_carton": 127.12,
+     "right.tool_cabinet": 91.18,
+     "right.tool_neighbours": 44.6,
+     "right.robot_amr": 1121.24,
+     "right.robot_stand": 73.19,
+     "right.arm_arm": 93.18,
+     "right.tool_tool": 285.01
+    },
+    "joint_margin_rad": 0.23262130525898161,
+    "left_jmargin_rad": 0.3737754710395196,
+    "right_jmargin_rad": 0.23262130525898161,
+    "stage_variant": [
+     0,
+     0
+    ],
+    "committed": {
+     "clearance_mm": {
+      "left.arm_cabinet": 117.0,
+      "left.arm_blocks": 109.0,
+      "left.arm_carton": 109.0,
+      "left.tool_cabinet": 41.2,
+      "left.tool_neighbours": 5.6,
+      "left.robot_amr": 1121.2,
+      "left.robot_stand": 64.4,
+      "left.arm_arm": 156.4,
+      "left.tool_tool": 362.6,
+      "right.arm_cabinet": 221.9,
+      "right.arm_blocks": 226.5,
+      "right.arm_carton": 127.1,
+      "right.tool_cabinet": 91.2,
+      "right.tool_neighbours": 44.6,
+      "right.robot_amr": 1121.2,
+      "right.robot_stand": 70.1,
+      "right.arm_arm": 93.2,
+      "right.tool_tool": 364.4
+     },
+     "joint_margin_rad": 0.1257,
+     "stage_variant": [
+      0,
+      0
+     ],
+     "pose": {
+      "d": 0.44,
+      "lat": 0.055,
+      "lift": -0.21,
+      "sl": -0.005973,
+      "sr": 0.005973
+     }
+    }
+   },
+   {
+    "target": "T7",
+    "tag": "v7",
+    "ok": true,
+    "reason": "",
+    "elapsed": 2.1,
+    "clearance_mm": {
+     "left.arm_cabinet": 102.91,
+     "left.arm_blocks": 72.58,
+     "left.arm_carton": 72.08,
+     "left.tool_cabinet": 35.41,
+     "left.tool_neighbours": 6.02,
+     "left.robot_amr": 1421.2,
+     "left.robot_stand": 82.57,
+     "left.arm_arm": 209.69,
+     "left.tool_tool": 293.53,
+     "right.arm_cabinet": 219.64,
+     "right.arm_blocks": 226.5,
+     "right.arm_carton": 127.07,
+     "right.tool_cabinet": 69.06,
+     "right.tool_neighbours": 44.6,
+     "right.robot_amr": 1421.23,
+     "right.robot_stand": 71.9,
+     "right.arm_arm": 92.5,
+     "right.tool_tool": 284.95
+    },
+    "joint_margin_rad": 0.23497268720096343,
+    "left_jmargin_rad": 0.3909180636388889,
+    "right_jmargin_rad": 0.23497268720096343,
+    "stage_variant": [
+     0,
+     0
+    ],
+    "committed": {
+     "clearance_mm": {
+      "left.arm_cabinet": 113.9,
+      "left.arm_blocks": 109.0,
+      "left.arm_carton": 109.0,
+      "left.tool_cabinet": 36.2,
+      "left.tool_neighbours": 6.1,
+      "left.robot_amr": 1421.2,
+      "left.robot_stand": 79.6,
+      "left.arm_arm": 157.8,
+      "left.tool_tool": 362.6,
+      "right.arm_cabinet": 219.6,
+      "right.arm_blocks": 226.5,
+      "right.arm_carton": 127.1,
+      "right.tool_cabinet": 69.1,
+      "right.tool_neighbours": 44.6,
+      "right.robot_amr": 1421.2,
+      "right.robot_stand": 74.5,
+      "right.arm_arm": 92.5,
+      "right.tool_tool": 364.4
+     },
+     "joint_margin_rad": 0.1305,
+     "stage_variant": [
+      0,
+      0
+     ],
+     "pose": {
+      "d": 0.44,
+      "lat": 0.055,
+      "lift": 0.09,
+      "sl": -0.005973,
+      "sr": 0.005973
+     }
+    }
+   },
+   {
+    "target": "T8",
+    "tag": "v7",
+    "ok": true,
+    "reason": "",
+    "elapsed": 3.0,
+    "clearance_mm": {
+     "left.arm_cabinet": 76.49,
+     "left.arm_blocks": 72.37,
+     "left.arm_carton": 72.08,
+     "left.tool_cabinet": 40.41,
+     "left.tool_neighbours": 4.02,
+     "left.robot_amr": 1431.2,
+     "left.robot_stand": 83.1,
+     "left.arm_arm": 234.25,
+     "left.tool_tool": 293.53,
+     "right.arm_cabinet": 187.95,
+     "right.arm_blocks": 226.5,
+     "right.arm_carton": 127.27,
+     "right.tool_cabinet": 66.74,
+     "right.tool_neighbours": 44.6,
+     "right.robot_amr": 1431.23,
+     "right.robot_stand": 71.91,
+     "right.arm_arm": 93.18,
+     "right.tool_tool": 285.01
+    },
+    "joint_margin_rad": 0.23262130525898161,
+    "left_jmargin_rad": 0.37377547103952,
+    "right_jmargin_rad": 0.23262130525898161,
+    "stage_variant": [
+     0,
+     0
+    ],
+    "committed": {
+     "clearance_mm": {
+      "left.arm_cabinet": 116.2,
+      "left.arm_blocks": 109.0,
+      "left.arm_carton": 109.0,
+      "left.tool_cabinet": 41.2,
+      "left.tool_neighbours": 4.1,
+      "left.robot_amr": 1431.2,
+      "left.robot_stand": 86.1,
+      "left.arm_arm": 156.4,
+      "left.tool_tool": 361.1,
+      "right.arm_cabinet": 187.9,
+      "right.arm_blocks": 226.5,
+      "right.arm_carton": 127.3,
+      "right.tool_cabinet": 66.7,
+      "right.tool_neighbours": 44.6,
+      "right.robot_amr": 1431.2,
+      "right.robot_stand": 73.2,
+      "right.arm_arm": 93.2,
+      "right.tool_tool": 362.8
+     },
+     "joint_margin_rad": 0.1257,
+     "stage_variant": [
+      0,
+      0
+     ],
+     "pose": {
+      "d": 0.44,
+      "lat": 0.055,
+      "lift": 0.1,
+      "sl": -0.005973,
+      "sr": 0.005973
+     }
+    }
+   },
+   {
+    "target": "E1",
+    "tag": "v7",
+    "ok": true,
+    "reason": "",
+    "elapsed": 3.4,
+    "clearance_mm": {
+     "left.arm_cabinet": 101.24,
+     "left.arm_blocks": 72.52,
+     "left.arm_carton": 72.08,
+     "left.tool_cabinet": 32.72,
+     "left.tool_neighbours": 5.52,
+     "left.robot_amr": 521.82,
+     "left.robot_stand": 49.52,
+     "left.arm_arm": 116.17,
+     "left.tool_tool": 293.53,
+     "right.arm_cabinet": 221.95,
+     "right.arm_blocks": 226.5,
+     "right.arm_carton": 127.12,
+     "right.tool_cabinet": 91.18,
+     "right.tool_neighbours": 44.6,
+     "right.robot_amr": 543.33,
+     "right.robot_stand": 34.98,
+     "right.arm_arm": 54.58,
+     "right.tool_tool": 98.29
+    },
+    "joint_margin_rad": 0.0810902935979827,
+    "left_jmargin_rad": 0.3468892669696717,
+    "right_jmargin_rad": 0.0810902935979827,
+    "stage_variant": [
+     0,
+     0
+    ],
+    "committed": {
+     "clearance_mm": {
+      "left.arm_cabinet": 117.0,
+      "left.arm_blocks": 109.0,
+      "left.arm_carton": 109.0,
+      "left.tool_cabinet": 31.7,
+      "left.tool_neighbours": 5.6,
+      "left.robot_amr": 558.4,
+      "left.robot_stand": 47.0,
+      "left.arm_arm": 84.7,
+      "left.tool_tool": 361.1,
+      "right.arm_cabinet": 221.9,
+      "right.arm_blocks": 226.5,
+      "right.arm_carton": 127.1,
+      "right.tool_cabinet": 69.7,
+      "right.tool_neighbours": 44.6,
+      "right.robot_amr": 543.3,
+      "right.robot_stand": 42.6,
+      "right.arm_arm": 89.3,
+      "right.tool_tool": 235.1
+     },
+     "joint_margin_rad": 0.0811,
+     "stage_variant": [
+      0,
+      1
+     ],
+     "pose": {
+      "d": 0.41,
+      "lat": 0.005,
+      "lift": -0.6,
+      "sl": -0.005973,
+      "sr": 0.005973
+     }
+    }
+   }
+  ],
+  "v6": [
+   {
+    "target": "T3",
+    "tag": "v6",
+    "ok": true,
+    "reason": "",
+    "elapsed": 1.0,
+    "clearance_mm": {
+     "left.arm_cabinet": 117.03,
+     "left.arm_blocks": 109.0,
+     "left.arm_carton": 109.0,
+     "left.tool_cabinet": 31.56,
+     "left.tool_neighbours": 5.6,
+     "left.robot_amr": 558.36,
+     "left.robot_stand": 45.76,
+     "left.arm_arm": 84.72,
+     "left.tool_tool": 362.47,
+     "right.arm_cabinet": 188.44,
+     "right.arm_blocks": 226.5,
+     "right.arm_carton": 127.12,
+     "right.tool_cabinet": 39.69,
+     "right.tool_neighbours": 44.6,
+     "right.robot_amr": 543.33,
+     "right.robot_stand": 43.43,
+     "right.arm_arm": 89.29,
+     "right.tool_tool": 234.44
+    },
+    "joint_margin_rad": 0.0810902935979827,
+    "left_jmargin_rad": 0.1328415697047034,
+    "right_jmargin_rad": 0.0810902935979827,
+    "stage_variant": [
+     0,
+     1
+    ],
+    "committed": {
+     "clearance_mm": {
+      "left.arm_cabinet": 117.0,
+      "left.arm_blocks": 109.0,
+      "left.arm_carton": 109.0,
+      "left.tool_cabinet": 31.7,
+      "left.tool_neighbours": 5.6,
+      "left.robot_amr": 558.4,
+      "left.robot_stand": 44.8,
+      "left.arm_arm": 84.7,
+      "left.tool_tool": 362.6,
+      "right.arm_cabinet": 188.4,
+      "right.arm_blocks": 226.5,
+      "right.arm_carton": 127.1,
+      "right.tool_cabinet": 39.7,
+      "right.tool_neighbours": 44.6,
+      "right.robot_amr": 543.3,
+      "right.robot_stand": 42.3,
+      "right.arm_arm": 89.3,
+      "right.tool_tool": 234.9
+     },
+     "joint_margin_rad": 0.0811,
+     "stage_variant": [
+      0,
+      1
+     ],
+     "pose": {
+      "d": 0.41,
+      "lat": 0.005,
+      "lift": -0.6,
+      "sl": -0.005973,
+      "sr": 0.005973
+     }
+    }
+   },
+   {
+    "target": "T4",
+    "tag": "v6",
+    "ok": true,
+    "reason": "",
+    "elapsed": 0.8,
+    "clearance_mm": {
+     "left.arm_cabinet": 117.03,
+     "left.arm_blocks": 109.0,
+     "left.arm_carton": 109.0,
+     "left.tool_cabinet": 31.56,
+     "left.tool_neighbours": 4.1,
+     "left.robot_amr": 558.36,
+     "left.robot_stand": 45.76,
+     "left.arm_arm": 84.72,
+     "left.tool_tool": 362.47,
+     "right.arm_cabinet": 221.95,
+     "right.arm_blocks": 226.5,
+     "right.arm_carton": 127.27,
+     "right.tool_cabinet": 69.87,
+     "right.tool_neighbours": 44.6,
+     "right.robot_amr": 543.33,
+     "right.robot_stand": 43.43,
+     "right.arm_arm": 89.29,
+     "right.tool_tool": 234.97
+    },
+    "joint_margin_rad": 0.0810902935979827,
+    "left_jmargin_rad": 0.13284156970470362,
+    "right_jmargin_rad": 0.0810902935979827,
+    "stage_variant": [
+     0,
+     1
+    ],
+    "committed": {
+     "clearance_mm": {
+      "left.arm_cabinet": 117.0,
+      "left.arm_blocks": 109.0,
+      "left.arm_carton": 109.0,
+      "left.tool_cabinet": 31.7,
+      "left.tool_neighbours": 4.1,
+      "left.robot_amr": 558.4,
+      "left.robot_stand": 44.8,
+      "left.arm_arm": 84.7,
+      "left.tool_tool": 362.6,
+      "right.arm_cabinet": 221.9,
+      "right.arm_blocks": 226.5,
+      "right.arm_carton": 127.3,
+      "right.tool_cabinet": 69.8,
+      "right.tool_neighbours": 44.6,
+      "right.robot_amr": 543.3,
+      "right.robot_stand": 42.3,
+      "right.arm_arm": 89.3,
+      "right.tool_tool": 235.4
+     },
+     "joint_margin_rad": 0.0811,
+     "stage_variant": [
+      0,
+      1
+     ],
+     "pose": {
+      "d": 0.41,
+      "lat": 0.005,
+      "lift": -0.6,
+      "sl": -0.005973,
+      "sr": 0.005973
+     }
+    }
+   },
+   {
+    "target": "T5",
+    "tag": "v6",
+    "ok": true,
+    "reason": "",
+    "elapsed": 0.7,
+    "clearance_mm": {
+     "left.arm_cabinet": 120.34,
+     "left.arm_blocks": 109.0,
+     "left.arm_carton": 109.0,
+     "left.tool_cabinet": 45.75,
+     "left.tool_neighbours": 6.1,
+     "left.robot_amr": 842.75,
+     "left.robot_stand": 51.6,
+     "left.arm_arm": 154.68,
+     "left.tool_tool": 362.47,
+     "right.arm_cabinet": 223.83,
+     "right.arm_blocks": 226.5,
+     "right.arm_carton": 127.07,
+     "right.tool_cabinet": 96.01,
+     "right.tool_neighbours": 44.6,
+     "right.robot_amr": 813.8,
+     "right.robot_stand": 57.92,
+     "right.arm_arm": 90.86,
+     "right.tool_tool": 362.14
+    },
+    "joint_margin_rad": 0.10822496980244445,
+    "left_jmargin_rad": 0.10822496980244445,
+    "right_jmargin_rad": 0.19283941250501768,
+    "stage_variant": [
+     0,
+     0
+    ],
+    "committed": {
+     "clearance_mm": {
+      "left.arm_cabinet": 120.3,
+      "left.arm_blocks": 109.0,
+      "left.arm_carton": 109.0,
+      "left.tool_cabinet": 46.2,
+      "left.tool_neighbours": 6.1,
+      "left.robot_amr": 842.9,
+      "left.robot_stand": 50.8,
+      "left.arm_arm": 154.7,
+      "left.tool_tool": 362.6,
+      "right.arm_cabinet": 223.8,
+      "right.arm_blocks": 226.5,
+      "right.arm_carton": 127.1,
+      "right.tool_cabinet": 96.0,
+      "right.tool_neighbours": 44.6,
+      "right.robot_amr": 813.8,
+      "right.robot_stand": 56.9,
+      "right.arm_arm": 90.9,
+      "right.tool_tool": 364.9
+     },
+     "joint_margin_rad": 0.1082,
+     "stage_variant": [
+      0,
+      0
+     ],
+     "pose": {
+      "d": 0.44,
+      "lat": 0.055,
+      "lift": -0.46,
+      "sl": -0.005973,
+      "sr": 0.005973
+     }
+    }
+   },
+   {
+    "target": "T6",
+    "tag": "v6",
+    "ok": true,
+    "reason": "",
+    "elapsed": 0.7,
+    "clearance_mm": {
+     "left.arm_cabinet": 117.03,
+     "left.arm_blocks": 109.0,
+     "left.arm_carton": 109.0,
+     "left.tool_cabinet": 40.75,
+     "left.tool_neighbours": 5.6,
+     "left.robot_amr": 1121.2,
+     "left.robot_stand": 64.77,
+     "left.arm_arm": 156.36,
+     "left.tool_tool": 362.47,
+     "right.arm_cabinet": 221.95,
+     "right.arm_blocks": 226.5,
+     "right.arm_carton": 127.12,
+     "right.tool_cabinet": 91.18,
+     "right.tool_neighbours": 44.6,
+     "right.robot_amr": 1121.24,
+     "right.robot_stand": 73.7,
+     "right.arm_arm": 93.18,
+     "right.tool_tool": 362.05
+    },
+    "joint_margin_rad": 0.12567958810141766,
+    "left_jmargin_rad": 0.12567958810141766,
+    "right_jmargin_rad": 0.23262130525898161,
+    "stage_variant": [
+     0,
+     0
+    ],
+    "committed": {
+     "clearance_mm": {
+      "left.arm_cabinet": 117.0,
+      "left.arm_blocks": 109.0,
+      "left.arm_carton": 109.0,
+      "left.tool_cabinet": 41.2,
+      "left.tool_neighbours": 5.6,
+      "left.robot_amr": 1121.2,
+      "left.robot_stand": 64.4,
+      "left.arm_arm": 156.4,
+      "left.tool_tool": 362.6,
+      "right.arm_cabinet": 221.9,
+      "right.arm_blocks": 226.5,
+      "right.arm_carton": 127.1,
+      "right.tool_cabinet": 91.2,
+      "right.tool_neighbours": 44.6,
+      "right.robot_amr": 1121.2,
+      "right.robot_stand": 70.1,
+      "right.arm_arm": 93.2,
+      "right.tool_tool": 364.4
+     },
+     "joint_margin_rad": 0.1257,
+     "stage_variant": [
+      0,
+      0
+     ],
+     "pose": {
+      "d": 0.44,
+      "lat": 0.055,
+      "lift": -0.21,
+      "sl": -0.005973,
+      "sr": 0.005973
+     }
+    }
+   },
+   {
+    "target": "T7",
+    "tag": "v6",
+    "ok": true,
+    "reason": "",
+    "elapsed": 0.7,
+    "clearance_mm": {
+     "left.arm_cabinet": 113.85,
+     "left.arm_blocks": 109.0,
+     "left.arm_carton": 109.0,
+     "left.tool_cabinet": 35.75,
+     "left.tool_neighbours": 6.1,
+     "left.robot_amr": 1421.2,
+     "left.robot_stand": 81.28,
+     "left.arm_arm": 157.82,
+     "left.tool_tool": 362.47,
+     "right.arm_cabinet": 219.64,
+     "right.arm_blocks": 226.5,
+     "right.arm_carton": 127.07,
+     "right.tool_cabinet": 69.06,
+     "right.tool_neighbours": 44.6,
+     "right.robot_amr": 1421.23,
+     "right.robot_stand": 76.02,
+     "right.arm_arm": 92.5,
+     "right.tool_tool": 362.05
+    },
+    "joint_margin_rad": 0.13051796044645192,
+    "left_jmargin_rad": 0.13051796044645192,
+    "right_jmargin_rad": 0.23497268720096343,
+    "stage_variant": [
+     0,
+     0
+    ],
+    "committed": {
+     "clearance_mm": {
+      "left.arm_cabinet": 113.9,
+      "left.arm_blocks": 109.0,
+      "left.arm_carton": 109.0,
+      "left.tool_cabinet": 36.2,
+      "left.tool_neighbours": 6.1,
+      "left.robot_amr": 1421.2,
+      "left.robot_stand": 79.6,
+      "left.arm_arm": 157.8,
+      "left.tool_tool": 362.6,
+      "right.arm_cabinet": 219.6,
+      "right.arm_blocks": 226.5,
+      "right.arm_carton": 127.1,
+      "right.tool_cabinet": 69.1,
+      "right.tool_neighbours": 44.6,
+      "right.robot_amr": 1421.2,
+      "right.robot_stand": 74.5,
+      "right.arm_arm": 92.5,
+      "right.tool_tool": 364.4
+     },
+     "joint_margin_rad": 0.1305,
+     "stage_variant": [
+      0,
+      0
+     ],
+     "pose": {
+      "d": 0.44,
+      "lat": 0.055,
+      "lift": 0.09,
+      "sl": -0.005973,
+      "sr": 0.005973
+     }
+    }
+   },
+   {
+    "target": "T8",
+    "tag": "v6",
+    "ok": true,
+    "reason": "",
+    "elapsed": 0.7,
+    "clearance_mm": {
+     "left.arm_cabinet": 116.18,
+     "left.arm_blocks": 109.0,
+     "left.arm_carton": 109.0,
+     "left.tool_cabinet": 40.75,
+     "left.tool_neighbours": 4.1,
+     "left.robot_amr": 1431.2,
+     "left.robot_stand": 81.03,
+     "left.arm_arm": 156.36,
+     "left.tool_tool": 362.47,
+     "right.arm_cabinet": 187.95,
+     "right.arm_blocks": 226.5,
+     "right.arm_carton": 127.27,
+     "right.tool_cabinet": 66.74,
+     "right.tool_neighbours": 44.6,
+     "right.robot_amr": 1431.23,
+     "right.robot_stand": 74.2,
+     "right.arm_arm": 93.18,
+     "right.tool_tool": 362.05
+    },
+    "joint_margin_rad": 0.12567958810141766,
+    "left_jmargin_rad": 0.12567958810141766,
+    "right_jmargin_rad": 0.23262130525898161,
+    "stage_variant": [
+     0,
+     0
+    ],
+    "committed": {
+     "clearance_mm": {
+      "left.arm_cabinet": 116.2,
+      "left.arm_blocks": 109.0,
+      "left.arm_carton": 109.0,
+      "left.tool_cabinet": 41.2,
+      "left.tool_neighbours": 4.1,
+      "left.robot_amr": 1431.2,
+      "left.robot_stand": 86.1,
+      "left.arm_arm": 156.4,
+      "left.tool_tool": 361.1,
+      "right.arm_cabinet": 187.9,
+      "right.arm_blocks": 226.5,
+      "right.arm_carton": 127.3,
+      "right.tool_cabinet": 66.7,
+      "right.tool_neighbours": 44.6,
+      "right.robot_amr": 1431.2,
+      "right.robot_stand": 73.2,
+      "right.arm_arm": 93.2,
+      "right.tool_tool": 362.8
+     },
+     "joint_margin_rad": 0.1257,
+     "stage_variant": [
+      0,
+      0
+     ],
+     "pose": {
+      "d": 0.44,
+      "lat": 0.055,
+      "lift": 0.1,
+      "sl": -0.005973,
+      "sr": 0.005973
+     }
+    }
+   },
+   {
+    "target": "E1",
+    "tag": "v6",
+    "ok": true,
+    "reason": "",
+    "elapsed": 0.8,
+    "clearance_mm": {
+     "left.arm_cabinet": 117.03,
+     "left.arm_blocks": 109.0,
+     "left.arm_carton": 109.0,
+     "left.tool_cabinet": 31.56,
+     "left.tool_neighbours": 5.6,
+     "left.robot_amr": 558.36,
+     "left.robot_stand": 45.76,
+     "left.arm_arm": 84.72,
+     "left.tool_tool": 362.47,
+     "right.arm_cabinet": 221.95,
+     "right.arm_blocks": 226.5,
+     "right.arm_carton": 127.12,
+     "right.tool_cabinet": 69.59,
+     "right.tool_neighbours": 44.6,
+     "right.robot_amr": 543.33,
+     "right.robot_stand": 43.43,
+     "right.arm_arm": 89.29,
+     "right.tool_tool": 234.44
+    },
+    "joint_margin_rad": 0.0810902935979827,
+    "left_jmargin_rad": 0.13284156970470362,
+    "right_jmargin_rad": 0.0810902935979827,
+    "stage_variant": [
+     0,
+     1
+    ],
+    "committed": {
+     "clearance_mm": {
+      "left.arm_cabinet": 117.0,
+      "left.arm_blocks": 109.0,
+      "left.arm_carton": 109.0,
+      "left.tool_cabinet": 31.7,
+      "left.tool_neighbours": 5.6,
+      "left.robot_amr": 558.4,
+      "left.robot_stand": 47.0,
+      "left.arm_arm": 84.7,
+      "left.tool_tool": 361.1,
+      "right.arm_cabinet": 221.9,
+      "right.arm_blocks": 226.5,
+      "right.arm_carton": 127.1,
+      "right.tool_cabinet": 69.7,
+      "right.tool_neighbours": 44.6,
+      "right.robot_amr": 543.3,
+      "right.robot_stand": 42.6,
+      "right.arm_arm": 89.3,
+      "right.tool_tool": 235.1
+     },
+     "joint_margin_rad": 0.0811,
+     "stage_variant": [
+      0,
+      1
+     ],
+     "pose": {
+      "d": 0.41,
+      "lat": 0.005,
+      "lift": -0.6,
+      "sl": -0.005973,
+      "sr": 0.005973
+     }
+    }
+   }
+  ],
+  "v5": [
+   {
+    "target": "T3",
+    "tag": "v5",
+    "ok": true,
+    "reason": "",
+    "elapsed": 1.0,
+    "clearance_mm": {
+     "left.arm_cabinet": 117.03,
+     "left.arm_blocks": 109.0,
+     "left.arm_carton": 109.0,
+     "left.tool_cabinet": 31.66,
+     "left.tool_neighbours": 5.6,
+     "left.robot_amr": 558.36,
+     "left.robot_stand": 45.76,
+     "left.arm_arm": 84.72,
+     "left.tool_tool": 360.3,
+     "right.arm_cabinet": 188.44,
+     "right.arm_blocks": 226.5,
+     "right.arm_carton": 127.12,
+     "right.tool_cabinet": 39.69,
+     "right.tool_neighbours": 44.6,
+     "right.robot_amr": 543.33,
+     "right.robot_stand": 43.43,
+     "right.arm_arm": 89.29,
+     "right.tool_tool": 234.86
+    },
+    "joint_margin_rad": 0.0810902935979827,
+    "left_jmargin_rad": 0.1328415697047034,
+    "right_jmargin_rad": 0.0810902935979827,
+    "stage_variant": [
+     0,
+     1
+    ],
+    "committed": {
+     "clearance_mm": {
+      "left.arm_cabinet": 117.0,
+      "left.arm_blocks": 109.0,
+      "left.arm_carton": 109.0,
+      "left.tool_cabinet": 31.7,
+      "left.tool_neighbours": 5.6,
+      "left.robot_amr": 558.4,
+      "left.robot_stand": 44.8,
+      "left.arm_arm": 84.7,
+      "left.tool_tool": 362.6,
+      "right.arm_cabinet": 188.4,
+      "right.arm_blocks": 226.5,
+      "right.arm_carton": 127.1,
+      "right.tool_cabinet": 39.7,
+      "right.tool_neighbours": 44.6,
+      "right.robot_amr": 543.3,
+      "right.robot_stand": 42.3,
+      "right.arm_arm": 89.3,
+      "right.tool_tool": 234.9
+     },
+     "joint_margin_rad": 0.0811,
+     "stage_variant": [
+      0,
+      1
+     ],
+     "pose": {
+      "d": 0.41,
+      "lat": 0.005,
+      "lift": -0.6,
+      "sl": -0.005973,
+      "sr": 0.005973
+     }
+    }
+   },
+   {
+    "target": "T4",
+    "tag": "v5",
+    "ok": true,
+    "reason": "",
+    "elapsed": 0.8,
+    "clearance_mm": {
+     "left.arm_cabinet": 117.03,
+     "left.arm_blocks": 109.0,
+     "left.arm_carton": 109.0,
+     "left.tool_cabinet": 31.66,
+     "left.tool_neighbours": 4.1,
+     "left.robot_amr": 558.36,
+     "left.robot_stand": 45.76,
+     "left.arm_arm": 84.72,
+     "left.tool_tool": 360.3,
+     "right.arm_cabinet": 221.95,
+     "right.arm_blocks": 226.5,
+     "right.arm_carton": 127.27,
+     "right.tool_cabinet": 70.05,
+     "right.tool_neighbours": 44.6,
+     "right.robot_amr": 543.33,
+     "right.robot_stand": 43.43,
+     "right.arm_arm": 89.29,
+     "right.tool_tool": 235.39
+    },
+    "joint_margin_rad": 0.0810902935979827,
+    "left_jmargin_rad": 0.13284156970470362,
+    "right_jmargin_rad": 0.0810902935979827,
+    "stage_variant": [
+     0,
+     1
+    ],
+    "committed": {
+     "clearance_mm": {
+      "left.arm_cabinet": 117.0,
+      "left.arm_blocks": 109.0,
+      "left.arm_carton": 109.0,
+      "left.tool_cabinet": 31.7,
+      "left.tool_neighbours": 4.1,
+      "left.robot_amr": 558.4,
+      "left.robot_stand": 44.8,
+      "left.arm_arm": 84.7,
+      "left.tool_tool": 362.6,
+      "right.arm_cabinet": 221.9,
+      "right.arm_blocks": 226.5,
+      "right.arm_carton": 127.3,
+      "right.tool_cabinet": 69.8,
+      "right.tool_neighbours": 44.6,
+      "right.robot_amr": 543.3,
+      "right.robot_stand": 42.3,
+      "right.arm_arm": 89.3,
+      "right.tool_tool": 235.4
+     },
+     "joint_margin_rad": 0.0811,
+     "stage_variant": [
+      0,
+      1
+     ],
+     "pose": {
+      "d": 0.41,
+      "lat": 0.005,
+      "lift": -0.6,
+      "sl": -0.005973,
+      "sr": 0.005973
+     }
+    }
+   },
+   {
+    "target": "T5",
+    "tag": "v5",
+    "ok": true,
+    "reason": "",
+    "elapsed": 0.7,
+    "clearance_mm": {
+     "left.arm_cabinet": 120.34,
+     "left.arm_blocks": 109.0,
+     "left.arm_carton": 109.0,
+     "left.tool_cabinet": 46.18,
+     "left.tool_neighbours": 6.1,
+     "left.robot_amr": 842.6,
+     "left.robot_stand": 51.6,
+     "left.arm_arm": 154.68,
+     "left.tool_tool": 360.3,
+     "right.arm_cabinet": 223.83,
+     "right.arm_blocks": 226.5,
+     "right.arm_carton": 127.07,
+     "right.tool_cabinet": 96.01,
+     "right.tool_neighbours": 44.6,
+     "right.robot_amr": 813.8,
+     "right.robot_stand": 57.92,
+     "right.arm_arm": 90.86,
+     "right.tool_tool": 360.96
+    },
+    "joint_margin_rad": 0.10822496980244445,
+    "left_jmargin_rad": 0.10822496980244445,
+    "right_jmargin_rad": 0.19283941250501768,
+    "stage_variant": [
+     0,
+     0
+    ],
+    "committed": {
+     "clearance_mm": {
+      "left.arm_cabinet": 120.3,
+      "left.arm_blocks": 109.0,
+      "left.arm_carton": 109.0,
+      "left.tool_cabinet": 46.2,
+      "left.tool_neighbours": 6.1,
+      "left.robot_amr": 842.9,
+      "left.robot_stand": 50.8,
+      "left.arm_arm": 154.7,
+      "left.tool_tool": 362.6,
+      "right.arm_cabinet": 223.8,
+      "right.arm_blocks": 226.5,
+      "right.arm_carton": 127.1,
+      "right.tool_cabinet": 96.0,
+      "right.tool_neighbours": 44.6,
+      "right.robot_amr": 813.8,
+      "right.robot_stand": 56.9,
+      "right.arm_arm": 90.9,
+      "right.tool_tool": 364.9
+     },
+     "joint_margin_rad": 0.1082,
+     "stage_variant": [
+      0,
+      0
+     ],
+     "pose": {
+      "d": 0.44,
+      "lat": 0.055,
+      "lift": -0.46,
+      "sl": -0.005973,
+      "sr": 0.005973
+     }
+    }
+   },
+   {
+    "target": "T6",
+    "tag": "v5",
+    "ok": true,
+    "reason": "",
+    "elapsed": 0.7,
+    "clearance_mm": {
+     "left.arm_cabinet": 117.03,
+     "left.arm_blocks": 109.0,
+     "left.arm_carton": 109.0,
+     "left.tool_cabinet": 41.2,
+     "left.tool_neighbours": 5.6,
+     "left.robot_amr": 1121.2,
+     "left.robot_stand": 64.77,
+     "left.arm_arm": 156.36,
+     "left.tool_tool": 360.3,
+     "right.arm_cabinet": 221.95,
+     "right.arm_blocks": 226.5,
+     "right.arm_carton": 127.12,
+     "right.tool_cabinet": 91.18,
+     "right.tool_neighbours": 44.6,
+     "right.robot_amr": 1121.24,
+     "right.robot_stand": 73.7,
+     "right.arm_arm": 93.18,
+     "right.tool_tool": 360.65
+    },
+    "joint_margin_rad": 0.12567958810141766,
+    "left_jmargin_rad": 0.12567958810141766,
+    "right_jmargin_rad": 0.23262130525898161,
+    "stage_variant": [
+     0,
+     0
+    ],
+    "committed": {
+     "clearance_mm": {
+      "left.arm_cabinet": 117.0,
+      "left.arm_blocks": 109.0,
+      "left.arm_carton": 109.0,
+      "left.tool_cabinet": 41.2,
+      "left.tool_neighbours": 5.6,
+      "left.robot_amr": 1121.2,
+      "left.robot_stand": 64.4,
+      "left.arm_arm": 156.4,
+      "left.tool_tool": 362.6,
+      "right.arm_cabinet": 221.9,
+      "right.arm_blocks": 226.5,
+      "right.arm_carton": 127.1,
+      "right.tool_cabinet": 91.2,
+      "right.tool_neighbours": 44.6,
+      "right.robot_amr": 1121.2,
+      "right.robot_stand": 70.1,
+      "right.arm_arm": 93.2,
+      "right.tool_tool": 364.4
+     },
+     "joint_margin_rad": 0.1257,
+     "stage_variant": [
+      0,
+      0
+     ],
+     "pose": {
+      "d": 0.44,
+      "lat": 0.055,
+      "lift": -0.21,
+      "sl": -0.005973,
+      "sr": 0.005973
+     }
+    }
+   },
+   {
+    "target": "T7",
+    "tag": "v5",
+    "ok": true,
+    "reason": "",
+    "elapsed": 0.7,
+    "clearance_mm": {
+     "left.arm_cabinet": 113.85,
+     "left.arm_blocks": 109.0,
+     "left.arm_carton": 109.0,
+     "left.tool_cabinet": 36.22,
+     "left.tool_neighbours": 6.1,
+     "left.robot_amr": 1421.2,
+     "left.robot_stand": 81.28,
+     "left.arm_arm": 157.82,
+     "left.tool_tool": 360.3,
+     "right.arm_cabinet": 219.64,
+     "right.arm_blocks": 226.5,
+     "right.arm_carton": 127.07,
+     "right.tool_cabinet": 69.06,
+     "right.tool_neighbours": 44.6,
+     "right.robot_amr": 1421.23,
+     "right.robot_stand": 76.02,
+     "right.arm_arm": 92.5,
+     "right.tool_tool": 360.64
+    },
+    "joint_margin_rad": 0.13051796044645192,
+    "left_jmargin_rad": 0.13051796044645192,
+    "right_jmargin_rad": 0.23497268720096343,
+    "stage_variant": [
+     0,
+     0
+    ],
+    "committed": {
+     "clearance_mm": {
+      "left.arm_cabinet": 113.9,
+      "left.arm_blocks": 109.0,
+      "left.arm_carton": 109.0,
+      "left.tool_cabinet": 36.2,
+      "left.tool_neighbours": 6.1,
+      "left.robot_amr": 1421.2,
+      "left.robot_stand": 79.6,
+      "left.arm_arm": 157.8,
+      "left.tool_tool": 362.6,
+      "right.arm_cabinet": 219.6,
+      "right.arm_blocks": 226.5,
+      "right.arm_carton": 127.1,
+      "right.tool_cabinet": 69.1,
+      "right.tool_neighbours": 44.6,
+      "right.robot_amr": 1421.2,
+      "right.robot_stand": 74.5,
+      "right.arm_arm": 92.5,
+      "right.tool_tool": 364.4
+     },
+     "joint_margin_rad": 0.1305,
+     "stage_variant": [
+      0,
+      0
+     ],
+     "pose": {
+      "d": 0.44,
+      "lat": 0.055,
+      "lift": 0.09,
+      "sl": -0.005973,
+      "sr": 0.005973
+     }
+    }
+   },
+   {
+    "target": "T8",
+    "tag": "v5",
+    "ok": true,
+    "reason": "",
+    "elapsed": 0.7,
+    "clearance_mm": {
+     "left.arm_cabinet": 116.18,
+     "left.arm_blocks": 109.0,
+     "left.arm_carton": 109.0,
+     "left.tool_cabinet": 41.2,
+     "left.tool_neighbours": 4.1,
+     "left.robot_amr": 1431.2,
+     "left.robot_stand": 81.03,
+     "left.arm_arm": 156.36,
+     "left.tool_tool": 360.3,
+     "right.arm_cabinet": 187.95,
+     "right.arm_blocks": 226.5,
+     "right.arm_carton": 127.27,
+     "right.tool_cabinet": 66.74,
+     "right.tool_neighbours": 44.6,
+     "right.robot_amr": 1431.23,
+     "right.robot_stand": 74.2,
+     "right.arm_arm": 93.18,
+     "right.tool_tool": 360.65
+    },
+    "joint_margin_rad": 0.12567958810141766,
+    "left_jmargin_rad": 0.12567958810141766,
+    "right_jmargin_rad": 0.23262130525898161,
+    "stage_variant": [
+     0,
+     0
+    ],
+    "committed": {
+     "clearance_mm": {
+      "left.arm_cabinet": 116.2,
+      "left.arm_blocks": 109.0,
+      "left.arm_carton": 109.0,
+      "left.tool_cabinet": 41.2,
+      "left.tool_neighbours": 4.1,
+      "left.robot_amr": 1431.2,
+      "left.robot_stand": 86.1,
+      "left.arm_arm": 156.4,
+      "left.tool_tool": 361.1,
+      "right.arm_cabinet": 187.9,
+      "right.arm_blocks": 226.5,
+      "right.arm_carton": 127.3,
+      "right.tool_cabinet": 66.7,
+      "right.tool_neighbours": 44.6,
+      "right.robot_amr": 1431.2,
+      "right.robot_stand": 73.2,
+      "right.arm_arm": 93.2,
+      "right.tool_tool": 362.8
+     },
+     "joint_margin_rad": 0.1257,
+     "stage_variant": [
+      0,
+      0
+     ],
+     "pose": {
+      "d": 0.44,
+      "lat": 0.055,
+      "lift": 0.1,
+      "sl": -0.005973,
+      "sr": 0.005973
+     }
+    }
+   },
+   {
+    "target": "E1",
+    "tag": "v5",
+    "ok": true,
+    "reason": "",
+    "elapsed": 0.8,
+    "clearance_mm": {
+     "left.arm_cabinet": 117.03,
+     "left.arm_blocks": 109.0,
+     "left.arm_carton": 109.0,
+     "left.tool_cabinet": 31.66,
+     "left.tool_neighbours": 5.6,
+     "left.robot_amr": 558.36,
+     "left.robot_stand": 45.76,
+     "left.arm_arm": 84.72,
+     "left.tool_tool": 360.3,
+     "right.arm_cabinet": 221.95,
+     "right.arm_blocks": 226.5,
+     "right.arm_carton": 127.12,
+     "right.tool_cabinet": 69.78,
+     "right.tool_neighbours": 44.6,
+     "right.robot_amr": 543.33,
+     "right.robot_stand": 43.43,
+     "right.arm_arm": 89.29,
+     "right.tool_tool": 234.86
+    },
+    "joint_margin_rad": 0.0810902935979827,
+    "left_jmargin_rad": 0.13284156970470362,
+    "right_jmargin_rad": 0.0810902935979827,
+    "stage_variant": [
+     0,
+     1
+    ],
+    "committed": {
+     "clearance_mm": {
+      "left.arm_cabinet": 117.0,
+      "left.arm_blocks": 109.0,
+      "left.arm_carton": 109.0,
+      "left.tool_cabinet": 31.7,
+      "left.tool_neighbours": 5.6,
+      "left.robot_amr": 558.4,
+      "left.robot_stand": 47.0,
+      "left.arm_arm": 84.7,
+      "left.tool_tool": 361.1,
+      "right.arm_cabinet": 221.9,
+      "right.arm_blocks": 226.5,
+      "right.arm_carton": 127.1,
+      "right.tool_cabinet": 69.7,
+      "right.tool_neighbours": 44.6,
+      "right.robot_amr": 543.3,
+      "right.robot_stand": 42.6,
+      "right.arm_arm": 89.3,
+      "right.tool_tool": 235.1
+     },
+     "joint_margin_rad": 0.0811,
+     "stage_variant": [
+      0,
+      1
+     ],
+     "pose": {
+      "d": 0.41,
+      "lat": 0.005,
+      "lift": -0.6,
+      "sl": -0.005973,
+      "sr": 0.005973
+     }
+    }
+   }
+  ]
+ },
+ "meta": {
+  "commands": [
+   "tools/v7_reach_check_bagcups.py regress --workers 3  (10 s)",
+   "tools/v7_reach_check_bagcups.py t2window --workers 4  (528 s)",
+   "tools/v7_reach_check_bagcups.py joint5 --workers 4  (243 s)"
+  ]
+ },
+ "t2_window": {
+  "ds": [
+   0.3,
+   0.32,
+   0.34,
+   0.36,
+   0.38,
+   0.4,
+   0.42,
+   0.44,
+   0.46,
+   0.48,
+   0.5,
+   0.52,
+   0.54,
+   0.56,
+   0.58,
+   0.6
+  ],
+  "rows": [
+   {
+    "feasible": false,
+    "stats": {
+     "stageA_candidates": 728,
+     "stageA_ik_ok": 212,
+     "stageA_clear_ok": 0,
+     "full_evals": 0,
+     "stageA_s": 23.9,
+     "stageA_left_set": [],
+     "stageA_top": []
+    },
+    "fail_reasons": {},
+    "elapsed_s": 23.9,
+    "_d": 0.3,
+    "_elapsed": 24.0
+   },
+   {
+    "feasible": false,
+    "stats": {
+     "stageA_candidates": 728,
+     "stageA_ik_ok": 156,
+     "stageA_clear_ok": 0,
+     "full_evals": 0,
+     "stageA_s": 13.8,
+     "stageA_left_set": [],
+     "stageA_top": []
+    },
+    "fail_reasons": {},
+    "elapsed_s": 13.8,
+    "_d": 0.32,
+    "_elapsed": 13.8
+   },
+   {
+    "feasible": true,
+    "stats": {
+     "stageA_candidates": 728,
+     "stageA_ik_ok": 73,
+     "stageA_clear_ok": 4,
+     "full_evals": 4,
+     "stageA_stage_ok": 4,
+     "stageA_right_ok": 4,
+     "stageA_s": 13.4,
+     "stageA_left_set": [
+      [
+       0.34,
+       -0.1,
+       -0.6235,
+       -0.12,
+       0.0002
+      ],
+      [
+       0.34,
+       -0.04,
+       -0.6235,
+       -0.06,
+       0.0031
+      ],
+      [
+       0.34,
+       0.02,
+       -0.6235,
+       -0.005973,
+       0.0005
+      ],
+      [
+       0.34,
+       0.12,
+       -0.55,
+       -0.12,
+       0.0004
+      ]
+     ],
+     "stageA_top": [
+      [
+       0.0031,
+       0.34,
+       -0.04,
+       -0.6235,
+       -0.06,
+       0.006
+      ],
+      [
+       0.0005,
+       0.34,
+       0.02,
+       -0.6235,
+       -0.006,
+       0.006
+      ],
+      [
+       0.0004,
+       0.34,
+       0.12,
+       -0.55,
+       -0.12,
+       0.006
+      ],
+      [
+       0.0002,
+       0.34,
+       -0.1,
+       -0.6235,
+       -0.12,
+       0.006
+      ]
+     ]
+    },
+    "fail_reasons": {},
+    "elapsed_s": 162.4,
+    "best": {
+     "d": 0.34,
+     "lat": -0.04,
+     "lift": -0.6235,
+     "slider_left": -0.06,
+     "slider_right": 0.005973,
+     "source": "search",
+     "clearance_mm": {
+      "left.arm_cabinet": 81.5,
+      "left.arm_blocks": 72.6,
+      "left.arm_carton": 22.1,
+      "left.tool_cabinet": 30.7,
+      "left.tool_neighbours": 6.1,
+      "left.robot_amr": 280.9,
+      "left.robot_stand": 18.5,
+      "left.arm_arm": 96.6,
+      "left.tool_tool": 239.9
+     },
+     "joint_margin_rad": 0.0197,
+     "left_jmargin_rad": 0.0197,
+     "right_jmargin_rad": 9.9,
+     "stage_variant": [
+      3,
+      null
+     ],
+     "gravity_moments_Nm": {
+      "joint4": -0.2230156736625054,
+      "joint5": -0.4852394127460029,
+      "joint6": 0.007004328923270699,
+      "joint4_5_6_abs_max": 0.4852394127460029
+     },
+     "q_press_deg": [
+      -30.3,
+      108.1,
+      34.4,
+      109.0,
+      24.1,
+      -131.3
+     ]
+    },
+    "n_passing_found": 4,
+    "_d": 0.34,
+    "corners": {
+     "feasible": false,
+     "corner_failures": [
+      [
+       [
+        -0.02,
+        -0.02,
+        -1.5
+       ],
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, joint-ordered,"
+      ],
+      [
+       [
+        -0.02,
+        -0.02,
+        1.5
+       ],
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, joint-ordered,"
+      ],
+      [
+       [
+        -0.02,
+        0.02,
+        -1.5
+       ],
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, joint-ordered,"
+      ],
+      [
+       [
+        -0.02,
+        0.02,
+        1.5
+       ],
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, joint-ordered,"
+      ],
+      [
+       [
+        0.02,
+        -0.02,
+        -1.5
+       ],
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, joint-ordered,"
+      ]
+     ],
+     "pose": {
+      "d": 0.34,
+      "lat": -0.04,
+      "lift": -0.6235,
+      "slider_left": -0.06,
+      "slider_right": 0.005973
+     },
+     "mode": "left_only"
+    },
+    "_elapsed": 353.1
+   },
+   {
+    "feasible": true,
+    "stats": {
+     "stageA_candidates": 728,
+     "stageA_ik_ok": 91,
+     "stageA_clear_ok": 36,
+     "full_evals": 4,
+     "stageA_stage_ok": 36,
+     "stageA_right_ok": 36,
+     "stageA_s": 20.6,
+     "stageA_left_set": [
+      [
+       0.36,
+       -0.1,
+       -0.6235,
+       -0.12,
+       0.0002
+      ],
+      [
+       0.36,
+       -0.08,
+       -0.6235,
+       -0.12,
+       0.0002
+      ],
+      [
+       0.36,
+       -0.06,
+       -0.6235,
+       -0.06,
+       0.0031
+      ],
+      [
+       0.36,
+       -0.06,
+       -0.6235,
+       -0.12,
+       0.0002
+      ],
+      [
+       0.36,
+       -0.04,
+       -0.6235,
+       -0.06,
+       0.0031
+      ],
+      [
+       0.36,
+       -0.02,
+       -0.6235,
+       -0.06,
+       0.0031
+      ],
+      [
+       0.36,
+       -0.02,
+       -0.6235,
+       -0.12,
+       0.0002
+      ],
+      [
+       0.36,
+       0.0,
+       -0.6235,
+       -0.005973,
+       0.0031
+      ],
+      [
+       0.36,
+       0.0,
+       -0.6235,
+       -0.06,
+       0.0031
+      ],
+      [
+       0.36,
+       0.0,
+       -0.6235,
+       -0.12,
+       0.0002
+      ],
+      [
+       0.36,
+       0.0,
+       -0.6,
+       -0.12,
+       0.001
+      ],
+      [
+       0.36,
+       0.02,
+       -0.6235,
+       -0.005973,
+       0.0031
+      ],
+      [
+       0.36,
+       0.02,
+       -0.6,
+       -0.12,
+       0.001
+      ],
+      [
+       0.36,
+       0.04,
+       -0.6235,
+       -0.005973,
+       0.0031
+      ],
+      [
+       0.36,
+       0.04,
+       -0.6235,
+       -0.06,
+       0.0031
+      ],
+      [
+       0.36,
+       0.04,
+       -0.6,
+       -0.12,
+       0.001
+      ],
+      [
+       0.36,
+       0.06,
+       -0.6235,
+       -0.06,
+       0.0031
+      ],
+      [
+       0.36,
+       0.06,
+       -0.6,
+       -0.06,
+       0.0031
+      ],
+      [
+       0.36,
+       0.06,
+       -0.6,
+       -0.12,
+       0.001
+      ],
+      [
+       0.36,
+       0.06,
+       -0.55,
+       -0.12,
+       0.0004
+      ],
+      [
+       0.36,
+       0.08,
+       -0.6235,
+       -0.005973,
+       0.0031
+      ],
+      [
+       0.36,
+       0.08,
+       -0.6,
+       -0.06,
+       0.0031
+      ],
+      [
+       0.36,
+       0.08,
+       -0.6,
+       -0.12,
+       0.001
+      ],
+      [
+       0.36,
+       0.08,
+       -0.575,
+       -0.06,
+       0.0031
+      ],
+      [
+       0.36,
+       0.08,
+       -0.55,
+       -0.12,
+       0.0004
+      ],
+      [
+       0.36,
+       0.1,
+       -0.6235,
+       -0.005973,
+       0.0031
+      ],
+      [
+       0.36,
+       0.1,
+       -0.6,
+       -0.06,
+       0.0031
+      ],
+      [
+       0.36,
+       0.1,
+       -0.6,
+       -0.12,
+       0.001
+      ],
+      [
+       0.36,
+       0.1,
+       -0.575,
+       -0.06,
+       0.0031
+      ],
+      [
+       0.36,
+       0.1,
+       -0.55,
+       -0.12,
+       0.0004
+      ],
+      [
+       0.36,
+       0.12,
+       -0.6235,
+       -0.005973,
+       0.0011
+      ],
+      [
+       0.36,
+       0.12,
+       -0.6,
+       -0.005973,
+       0.0031
+      ],
+      [
+       0.36,
+       0.12,
+       -0.6,
+       -0.06,
+       0.0031
+      ],
+      [
+       0.36,
+       0.12,
+       -0.6,
+       -0.12,
+       0.001
+      ],
+      [
+       0.36,
+       0.12,
+       -0.55,
+       -0.06,
+       0.003
+      ],
+      [
+       0.36,
+       0.12,
+       -0.55,
+       -0.12,
+       0.0004
+      ]
+     ],
+     "stageA_top": [
+      [
+       0.0031,
+       0.36,
+       0.0,
+       -0.6235,
+       -0.006,
+       0.006
+      ],
+      [
+       0.0031,
+       0.36,
+       0.08,
+       -0.575,
+       -0.06,
+       0.006
+      ],
+      [
+       0.0031,
+       0.36,
+       0.08,
+       -0.6235,
+       -0.006,
+       0.006
+      ],
+      [
+       0.0031,
+       0.36,
+       0.04,
+       -0.6235,
+       -0.06,
+       0.006
+      ],
+      [
+       0.0031,
+       0.36,
+       0.0,
+       -0.6235,
+       -0.06,
+       0.006
+      ]
+     ]
+    },
+    "fail_reasons": {},
+    "elapsed_s": 103.2,
+    "best": {
+     "d": 0.36,
+     "lat": 0.0,
+     "lift": -0.6235,
+     "slider_left": -0.005973,
+     "slider_right": 0.005973,
+     "source": "search",
+     "clearance_mm": {
+      "left.arm_cabinet": 92.5,
+      "left.arm_blocks": 72.6,
+      "left.arm_carton": 72.1,
+      "left.tool_cabinet": 31.2,
+      "left.tool_neighbours": 6.1,
+      "left.robot_amr": 284.4,
+      "left.robot_stand": 34.2,
+      "left.arm_arm": 125.4,
+      "left.tool_tool": 197.1
+     },
+     "joint_margin_rad": 0.3706,
+     "left_jmargin_rad": 0.3706,
+     "right_jmargin_rad": 9.9,
+     "stage_variant": [
+      1,
+      null
+     ],
+     "gravity_moments_Nm": {
+      "joint4": -0.2746573731957652,
+      "joint5": 0.184231508312463,
+      "joint6": 0.0070043556373352005,
+      "joint4_5_6_abs_max": 0.2746573731957652
+     },
+     "q_press_deg": [
+      -30.5,
+      117.8,
+      14.2,
+      -95.5,
+      -23.0,
+      75.2
+     ]
+    },
+    "n_passing_found": 4,
+    "_d": 0.36,
+    "corners": {
+     "feasible": false,
+     "corner_failures": [
+      [
+       [
+        -0.02,
+        -0.02,
+        -1.5
+       ],
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, joint-ordered,"
+      ],
+      [
+       [
+        -0.02,
+        0.02,
+        -1.5
+       ],
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, joint-ordered,"
+      ],
+      [
+       [
+        -0.02,
+        0.02,
+        1.5
+       ],
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, joint-ordered,"
+      ],
+      [
+       [
+        0.02,
+        -0.02,
+        -1.5
+       ],
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, joint-ordered,"
+      ],
+      [
+       [
+        0.02,
+        -0.02,
+        1.5
+       ],
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, joint-ordered,"
+      ],
+      [
+       [
+        0.02,
+        0.02,
+        -1.5
+       ],
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, joint-ordered,"
+      ],
+      [
+       [
+        0.02,
+        0.02,
+        1.5
+       ],
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, joint-ordered,"
+      ]
+     ],
+     "pose": {
+      "d": 0.36,
+      "lat": 0.0,
+      "lift": -0.6235,
+      "slider_left": -0.005973,
+      "slider_right": 0.005973
+     },
+     "mode": "left_only"
+    },
+    "_elapsed": 334.6
+   },
+   {
+    "feasible": true,
+    "stats": {
+     "stageA_candidates": 728,
+     "stageA_ik_ok": 64,
+     "stageA_clear_ok": 26,
+     "full_evals": 5,
+     "stageA_stage_ok": 26,
+     "stageA_right_ok": 26,
+     "stageA_s": 18.9,
+     "stageA_left_set": [
+      [
+       0.38,
+       -0.08,
+       -0.6235,
+       -0.12,
+       0.0002
+      ],
+      [
+       0.38,
+       -0.06,
+       -0.6235,
+       -0.12,
+       0.0002
+      ],
+      [
+       0.38,
+       -0.04,
+       -0.6235,
+       -0.12,
+       0.0002
+      ],
+      [
+       0.38,
+       -0.02,
+       -0.6235,
+       -0.06,
+       0.0031
+      ],
+      [
+       0.38,
+       -0.02,
+       -0.6235,
+       -0.12,
+       0.0002
+      ],
+      [
+       0.38,
+       0.0,
+       -0.6235,
+       -0.06,
+       0.0031
+      ],
+      [
+       0.38,
+       0.02,
+       -0.6235,
+       -0.06,
+       0.0031
+      ],
+      [
+       0.38,
+       0.02,
+       -0.6235,
+       -0.12,
+       0.0002
+      ],
+      [
+       0.38,
+       0.02,
+       -0.6,
+       -0.12,
+       0.001
+      ],
+      [
+       0.38,
+       0.04,
+       -0.6235,
+       -0.005973,
+       0.0031
+      ],
+      [
+       0.38,
+       0.04,
+       -0.6235,
+       -0.06,
+       0.0031
+      ],
+      [
+       0.38,
+       0.04,
+       -0.6,
+       -0.12,
+       0.001
+      ],
+      [
+       0.38,
+       0.06,
+       -0.6235,
+       -0.005973,
+       0.0031
+      ],
+      [
+       0.38,
+       0.06,
+       -0.6,
+       -0.12,
+       0.001
+      ],
+      [
+       0.38,
+       0.08,
+       -0.6235,
+       -0.005973,
+       0.0031
+      ],
+      [
+       0.38,
+       0.08,
+       -0.6235,
+       -0.06,
+       0.0031
+      ],
+      [
+       0.38,
+       0.08,
+       -0.6,
+       -0.005973,
+       0.0031
+      ],
+      [
+       0.38,
+       0.08,
+       -0.6,
+       -0.06,
+       0.0031
+      ],
+      [
+       0.38,
+       0.08,
+       -0.6,
+       -0.12,
+       0.001
+      ],
+      [
+       0.38,
+       0.1,
+       -0.6235,
+       -0.005973,
+       0.0031
+      ],
+      [
+       0.38,
+       0.1,
+       -0.6,
+       -0.06,
+       0.0031
+      ],
+      [
+       0.38,
+       0.1,
+       -0.6,
+       -0.12,
+       0.001
+      ],
+      [
+       0.38,
+       0.1,
+       -0.575,
+       -0.06,
+       0.0031
+      ],
+      [
+       0.38,
+       0.12,
+       -0.6,
+       -0.06,
+       0.0031
+      ],
+      [
+       0.38,
+       0.12,
+       -0.6,
+       -0.12,
+       0.001
+      ],
+      [
+       0.38,
+       0.12,
+       -0.575,
+       -0.06,
+       0.0031
+      ]
+     ],
+     "stageA_top": [
+      [
+       0.0031,
+       0.38,
+       0.1,
+       -0.6235,
+       -0.006,
+       0.006
+      ],
+      [
+       0.0031,
+       0.38,
+       0.04,
+       -0.6235,
+       -0.06,
+       0.006
+      ],
+      [
+       0.0031,
+       0.38,
+       0.08,
+       -0.6235,
+       -0.06,
+       0.006
+      ],
+      [
+       0.0031,
+       0.38,
+       0.04,
+       -0.6235,
+       -0.006,
+       0.006
+      ],
+      [
+       0.0031,
+       0.38,
+       0.0,
+       -0.6235,
+       -0.06,
+       0.006
+      ]
+     ]
+    },
+    "fail_reasons": {
+     "left L0 home->stage: collision in every tried joint-space transit (direct, joint": 1,
+     "left L1 approach: branch flip at # #": 3
+    },
+    "elapsed_s": 126.6,
+    "best": {
+     "d": 0.38,
+     "lat": 0.1,
+     "lift": -0.6235,
+     "slider_left": -0.005973,
+     "slider_right": 0.005973,
+     "source": "search",
+     "clearance_mm": {
+      "left.arm_cabinet": 90.1,
+      "left.arm_blocks": 72.6,
+      "left.arm_carton": 72.1,
+      "left.tool_cabinet": 35.4,
+      "left.tool_neighbours": 6.1,
+      "left.robot_amr": 289.9,
+      "left.robot_stand": 43.1,
+      "left.arm_arm": 167.4,
+      "left.tool_tool": 293.5
+     },
+     "joint_margin_rad": 0.5302,
+     "left_jmargin_rad": 0.5302,
+     "right_jmargin_rad": 9.9,
+     "stage_variant": [
+      1,
+      null
+     ],
+     "gravity_moments_Nm": {
+      "joint4": -0.12974033033638713,
+      "joint5": 0.5701452458472883,
+      "joint6": 0.007004207603502316,
+      "joint4_5_6_abs_max": 0.5701452458472883
+     },
+     "q_press_deg": [
+      -17.1,
+      108.6,
+      33.2,
+      -51.8,
+      -16.7,
+      39.4
+     ]
+    },
+    "n_passing_found": 4,
+    "_d": 0.38,
+    "corners": {
+     "feasible": false,
+     "corner_failures": [
+      [
+       [
+        -0.02,
+        0.02,
+        1.5
+       ],
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, joint-ordered,"
+      ],
+      [
+       [
+        0.02,
+        -0.02,
+        -1.5
+       ],
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, joint-ordered,"
+      ],
+      [
+       [
+        0.02,
+        -0.02,
+        1.5
+       ],
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, joint-ordered,"
+      ],
+      [
+       [
+        0.02,
+        0.02,
+        -1.5
+       ],
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, joint-ordered,"
+      ]
+     ],
+     "pose": {
+      "d": 0.38,
+      "lat": 0.1,
+      "lift": -0.6235,
+      "slider_left": -0.005973,
+      "slider_right": 0.005973
+     },
+     "mode": "left_only"
+    },
+    "_elapsed": 355.0
+   },
+   {
+    "feasible": true,
+    "stats": {
+     "stageA_candidates": 728,
+     "stageA_ik_ok": 38,
+     "stageA_clear_ok": 21,
+     "full_evals": 8,
+     "stageA_stage_ok": 21,
+     "stageA_right_ok": 21,
+     "stageA_s": 15.5,
+     "stageA_left_set": [
+      [
+       0.4,
+       -0.02,
+       -0.6235,
+       -0.12,
+       0.0002
+      ],
+      [
+       0.4,
+       0.0,
+       -0.6235,
+       -0.12,
+       0.0002
+      ],
+      [
+       0.4,
+       0.02,
+       -0.6235,
+       -0.12,
+       0.0002
+      ],
+      [
+       0.4,
+       0.04,
+       -0.6235,
+       -0.06,
+       0.0031
+      ],
+      [
+       0.4,
+       0.04,
+       -0.6235,
+       -0.12,
+       0.0002
+      ],
+      [
+       0.4,
+       0.06,
+       -0.6235,
+       -0.06,
+       0.0031
+      ],
+      [
+       0.4,
+       0.06,
+       -0.6235,
+       -0.12,
+       0.0002
+      ],
+      [
+       0.4,
+       0.06,
+       -0.6,
+       -0.12,
+       0.001
+      ],
+      [
+       0.4,
+       0.08,
+       -0.6235,
+       -0.005973,
+       0.0031
+      ],
+      [
+       0.4,
+       0.08,
+       -0.6235,
+       -0.06,
+       0.0031
+      ],
+      [
+       0.4,
+       0.08,
+       -0.6235,
+       -0.12,
+       0.0002
+      ],
+      [
+       0.4,
+       0.08,
+       -0.6,
+       -0.12,
+       0.001
+      ],
+      [
+       0.4,
+       0.1,
+       -0.6235,
+       -0.005973,
+       0.0031
+      ],
+      [
+       0.4,
+       0.1,
+       -0.6235,
+       -0.06,
+       0.0031
+      ],
+      [
+       0.4,
+       0.1,
+       -0.6235,
+       -0.12,
+       0.0002
+      ],
+      [
+       0.4,
+       0.1,
+       -0.6,
+       -0.12,
+       0.001
+      ],
+      [
+       0.4,
+       0.12,
+       -0.6235,
+       -0.005973,
+       0.0031
+      ],
+      [
+       0.4,
+       0.12,
+       -0.6235,
+       -0.06,
+       0.0031
+      ],
+      [
+       0.4,
+       0.12,
+       -0.6235,
+       -0.12,
+       0.0002
+      ],
+      [
+       0.4,
+       0.12,
+       -0.6,
+       -0.06,
+       0.0031
+      ],
+      [
+       0.4,
+       0.12,
+       -0.6,
+       -0.12,
+       0.001
+      ]
+     ],
+     "stageA_top": [
+      [
+       0.0031,
+       0.4,
+       0.06,
+       -0.6235,
+       -0.06,
+       0.006
+      ],
+      [
+       0.0031,
+       0.4,
+       0.12,
+       -0.6235,
+       -0.006,
+       0.006
+      ],
+      [
+       0.0031,
+       0.4,
+       0.12,
+       -0.6,
+       -0.06,
+       0.006
+      ],
+      [
+       0.0031,
+       0.4,
+       0.08,
+       -0.6235,
+       -0.006,
+       0.006
+      ],
+      [
+       0.001,
+       0.4,
+       0.12,
+       -0.6,
+       -0.12,
+       0.006
+      ]
+     ]
+    },
+    "fail_reasons": {
+     "left L0 home->stage: collision in every tried joint-space transit (direct, joint": 5,
+     "left L1 approach: branch flip at # #": 15
+    },
+    "elapsed_s": 233.3,
+    "best": {
+     "d": 0.4,
+     "lat": 0.12,
+     "lift": -0.6,
+     "slider_left": -0.12,
+     "slider_right": 0.005973,
+     "source": "search",
+     "clearance_mm": {
+      "left.arm_cabinet": 92.5,
+      "left.arm_blocks": 72.6,
+      "left.arm_carton": 72.1,
+      "left.tool_cabinet": 35.4,
+      "left.tool_neighbours": 6.1,
+      "left.robot_amr": 283.0,
+      "left.robot_stand": 16.0,
+      "left.arm_arm": 141.0,
+      "left.tool_tool": 180.4
+     },
+     "joint_margin_rad": 0.3455,
+     "left_jmargin_rad": 0.3455,
+     "right_jmargin_rad": 9.9,
+     "stage_variant": [
+      1,
+      null
+     ],
+     "gravity_moments_Nm": {
+      "joint4": 0.02063500031167552,
+      "joint5": 0.7333297634548768,
+      "joint6": 0.007004357198862939,
+      "joint4_5_6_abs_max": 0.7333297634548768
+     },
+     "q_press_deg": [
+      1.6,
+      119.2,
+      17.6,
+      10.4,
+      -6.9,
+      -9.3
+     ]
+    },
+    "n_passing_found": 3,
+    "_d": 0.4,
+    "corners": {
+     "feasible": false,
+     "corner_failures": [
+      [
+       [
+        -0.02,
+        0.02,
+        1.5
+       ],
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, joint-ordered,"
+      ],
+      [
+       [
+        0.02,
+        -0.02,
+        -1.5
+       ],
+       "left: L0 home->stage: collision ['tool_cabinet'] [0.012] (all 1 IK branches of the stage p"
+      ],
+      [
+       [
+        0.02,
+        -0.02,
+        1.5
+       ],
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, joint-ordered,"
+      ],
+      [
+       [
+        0.02,
+        0.02,
+        -1.5
+       ],
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, joint-ordered,"
+      ],
+      [
+       [
+        0.02,
+        0.02,
+        1.5
+       ],
+       "left: L0 home->stage: collision in every tried joint-space transit (direct, joint-ordered,"
+      ]
+     ],
+     "pose": {
+      "d": 0.4,
+      "lat": 0.12,
+      "lift": -0.6,
+      "slider_left": -0.12,
+      "slider_right": 0.005973
+     },
+     "mode": "left_only"
+    },
+    "_elapsed": 452.5
+   },
+   {
+    "feasible": false,
+    "stats": {
+     "stageA_candidates": 728,
+     "stageA_ik_ok": 14,
+     "stageA_clear_ok": 7,
+     "full_evals": 4,
+     "stageA_stage_ok": 7,
+     "stageA_right_ok": 7,
+     "stageA_s": 7.9,
+     "stageA_left_set": [
+      [
+       0.42,
+       0.04,
+       -0.6235,
+       -0.12,
+       0.0002
+      ],
+      [
+       0.42,
+       0.06,
+       -0.6235,
+       -0.12,
+       0.0002
+      ],
+      [
+       0.42,
+       0.08,
+       -0.6235,
+       -0.12,
+       0.0002
+      ],
+      [
+       0.42,
+       0.1,
+       -0.6235,
+       -0.06,
+       0.0031
+      ],
+      [
+       0.42,
+       0.1,
+       -0.6235,
+       -0.12,
+       0.0002
+      ],
+      [
+       0.42,
+       0.12,
+       -0.6235,
+       -0.06,
+       0.0031
+      ],
+      [
+       0.42,
+       0.12,
+       -0.6235,
+       -0.12,
+       0.0002
+      ]
+     ],
+     "stageA_top": [
+      [
+       0.0031,
+       0.42,
+       0.1,
+       -0.6235,
+       -0.06,
+       0.006
+      ],
+      [
+       0.0002,
+       0.42,
+       0.12,
+       -0.6235,
+       -0.12,
+       0.006
+      ],
+      [
+       0.0002,
+       0.42,
+       0.08,
+       -0.6235,
+       -0.12,
+       0.006
+      ],
+      [
+       0.0002,
+       0.42,
+       0.04,
+       -0.6235,
+       -0.12,
+       0.006
+      ]
+     ]
+    },
+    "fail_reasons": {
+     "left L0 home->stage: collision in every tried joint-space transit (direct, joint": 4,
+     "left L1 approach: branch flip at # #": 12
+    },
+    "elapsed_s": 193.0,
+    "_d": 0.42,
+    "_elapsed": 193.0
+   },
+   {
+    "feasible": false,
+    "stats": {
+     "stageA_candidates": 728,
+     "stageA_ik_ok": 0,
+     "stageA_clear_ok": 0,
+     "full_evals": 0,
+     "stageA_s": 5.4,
+     "stageA_left_set": [],
+     "stageA_top": []
+    },
+    "fail_reasons": {},
+    "elapsed_s": 5.4,
+    "_d": 0.44,
+    "_elapsed": 5.4
+   },
+   {
+    "feasible": false,
+    "stats": {
+     "stageA_candidates": 728,
+     "stageA_ik_ok": 0,
+     "stageA_clear_ok": 0,
+     "full_evals": 0,
+     "stageA_s": 6.6,
+     "stageA_left_set": [],
+     "stageA_top": []
+    },
+    "fail_reasons": {},
+    "elapsed_s": 6.6,
+    "_d": 0.46,
+    "_elapsed": 6.6
+   },
+   {
+    "feasible": false,
+    "stats": {
+     "stageA_candidates": 728,
+     "stageA_ik_ok": 0,
+     "stageA_clear_ok": 0,
+     "full_evals": 0,
+     "stageA_s": 8.6,
+     "stageA_left_set": [],
+     "stageA_top": []
+    },
+    "fail_reasons": {},
+    "elapsed_s": 8.6,
+    "_d": 0.48,
+    "_elapsed": 8.6
+   },
+   {
+    "feasible": false,
+    "stats": {
+     "stageA_candidates": 728,
+     "stageA_ik_ok": 0,
+     "stageA_clear_ok": 0,
+     "full_evals": 0,
+     "stageA_s": 8.8,
+     "stageA_left_set": [],
+     "stageA_top": []
+    },
+    "fail_reasons": {},
+    "elapsed_s": 8.8,
+    "_d": 0.5,
+    "_elapsed": 8.8
+   },
+   {
+    "feasible": false,
+    "stats": {
+     "stageA_candidates": 728,
+     "stageA_ik_ok": 0,
+     "stageA_clear_ok": 0,
+     "full_evals": 0,
+     "stageA_s": 8.2,
+     "stageA_left_set": [],
+     "stageA_top": []
+    },
+    "fail_reasons": {},
+    "elapsed_s": 8.2,
+    "_d": 0.52,
+    "_elapsed": 8.2
+   },
+   {
+    "feasible": false,
+    "stats": {
+     "stageA_candidates": 728,
+     "stageA_ik_ok": 0,
+     "stageA_clear_ok": 0,
+     "full_evals": 0,
+     "stageA_s": 8.0,
+     "stageA_left_set": [],
+     "stageA_top": []
+    },
+    "fail_reasons": {},
+    "elapsed_s": 8.0,
+    "_d": 0.54,
+    "_elapsed": 8.1
+   },
+   {
+    "feasible": false,
+    "stats": {
+     "stageA_candidates": 728,
+     "stageA_ik_ok": 0,
+     "stageA_clear_ok": 0,
+     "full_evals": 0,
+     "stageA_s": 8.1,
+     "stageA_left_set": [],
+     "stageA_top": []
+    },
+    "fail_reasons": {},
+    "elapsed_s": 8.1,
+    "_d": 0.56,
+    "_elapsed": 8.2
+   },
+   {
+    "feasible": false,
+    "stats": {
+     "stageA_candidates": 728,
+     "stageA_ik_ok": 0,
+     "stageA_clear_ok": 0,
+     "full_evals": 0,
+     "stageA_s": 8.2,
+     "stageA_left_set": [],
+     "stageA_top": []
+    },
+    "fail_reasons": {},
+    "elapsed_s": 8.2,
+    "_d": 0.58,
+    "_elapsed": 8.2
+   },
+   {
+    "feasible": false,
+    "stats": {
+     "stageA_candidates": 728,
+     "stageA_ik_ok": 0,
+     "stageA_clear_ok": 0,
+     "full_evals": 0,
+     "stageA_s": 7.7,
+     "stageA_left_set": [],
+     "stageA_top": []
+    },
+    "fail_reasons": {},
+    "elapsed_s": 7.7,
+    "_d": 0.6,
+    "_elapsed": 7.7
+   }
+  ],
+  "note": "left sequence only (stage, pre, press, pull 100, release, retract, transits from home), RRT transit fallback, search grid of angled_suction_study.search defaults"
+ },
+ "joint5": {
+  "planned": [
+   {
+    "target": "T2",
+    "ok": true,
+    "n_samples": 47,
+    "q5_min_deg": -52.46222819926952,
+    "q5_max_deg": 13.321332784808737,
+    "q6_min_deg": -3.620663255219932,
+    "q6_max_deg": 39.35319433004877,
+    "q4_min_deg": -75.8927704584683,
+    "q4_max_deg": 0.0,
+    "min_tool_to_wrist_mm": 50.36269789967325,
+    "closest_link": "link5",
+    "closest_segment": "L5 ->home",
+    "closest_q_deg": [
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    "min_by_link_mm": {
+     "link5": 50.36269789967325
+    },
+    "press_q5_deg": -16.688807019925857,
+    "press_q6_deg": 39.35319433004877
+   },
+   {
+    "target": "T3",
+    "ok": true,
+    "n_samples": 55,
+    "q5_min_deg": -39.70359451047597,
+    "q5_max_deg": 0.0,
+    "q6_min_deg": 0.0,
+    "q6_max_deg": 99.28537192303857,
+    "q4_min_deg": -115.56781960300486,
+    "q4_max_deg": 0.0,
+    "min_tool_to_wrist_mm": 50.36269789967325,
+    "closest_link": "link5",
+    "closest_segment": "L5 ->home",
+    "closest_q_deg": [
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    "min_by_link_mm": {
+     "link5": 50.36269789967325
+    },
+    "press_q5_deg": -22.659232578348362,
+    "press_q6_deg": 99.28537192303857
+   },
+   {
+    "target": "T4",
+    "ok": true,
+    "n_samples": 55,
+    "q5_min_deg": -39.70359441622189,
+    "q5_max_deg": 0.0,
+    "q6_min_deg": 0.0,
+    "q6_max_deg": 99.28537007375533,
+    "q4_min_deg": -115.56781613092816,
+    "q4_max_deg": 0.0,
+    "min_tool_to_wrist_mm": 50.36269789967325,
+    "closest_link": "link5",
+    "closest_segment": "L5 ->home",
+    "closest_q_deg": [
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    "min_by_link_mm": {
+     "link5": 50.36269789967325
+    },
+    "press_q5_deg": -22.65923396516647,
+    "press_q6_deg": 99.28537007375533
+   },
+   {
+    "target": "T5",
+    "ok": true,
+    "n_samples": 55,
+    "q5_min_deg": -32.79004553657802,
+    "q5_max_deg": 0.0,
+    "q6_min_deg": 0.0,
+    "q6_max_deg": 139.35162671606616,
+    "q4_min_deg": -148.91835780417017,
+    "q4_max_deg": 0.0,
+    "min_tool_to_wrist_mm": 50.3626971316736,
+    "closest_link": "link5",
+    "closest_segment": "L0b stage->pre",
+    "closest_q_deg": [
+     -22.6,
+     41.3,
+     71.9,
+     -136.7,
+     -25.4,
+     124.6
+    ],
+    "min_by_link_mm": {
+     "link5": 50.3626971316736
+    },
+    "press_q5_deg": -30.676142331034026,
+    "press_q6_deg": 139.35162671606616
+   },
+   {
+    "target": "T6",
+    "ok": true,
+    "n_samples": 55,
+    "q5_min_deg": -41.51193838249393,
+    "q5_max_deg": 0.0,
+    "q6_min_deg": 0.0,
+    "q6_max_deg": 148.78883887390285,
+    "q4_min_deg": -156.58423909630085,
+    "q4_max_deg": 0.0,
+    "min_tool_to_wrist_mm": 50.36269789967325,
+    "closest_link": "link5",
+    "closest_segment": "L5 ->home",
+    "closest_q_deg": [
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    "min_by_link_mm": {
+     "link5": 50.36269789967325
+    },
+    "press_q5_deg": -41.51193838249393,
+    "press_q6_deg": 148.78883887390285
+   },
+   {
+    "target": "T7",
+    "ok": true,
+    "n_samples": 55,
+    "q5_min_deg": 0.0,
+    "q5_max_deg": 42.3558148269333,
+    "q6_min_deg": -71.68451492869298,
+    "q6_max_deg": 0.0,
+    "q4_min_deg": 0.0,
+    "q4_max_deg": 50.11886438841977,
+    "min_tool_to_wrist_mm": 50.36269789967325,
+    "closest_link": "link5",
+    "closest_segment": "L5 ->home",
+    "closest_q_deg": [
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    "min_by_link_mm": {
+     "link5": 50.36269789967325
+    },
+    "press_q5_deg": 42.3558148269333,
+    "press_q6_deg": -30.669571219566333
+   },
+   {
+    "target": "T8",
+    "ok": true,
+    "n_samples": 55,
+    "q5_min_deg": -41.5119383824939,
+    "q5_max_deg": 0.0,
+    "q6_min_deg": 0.0,
+    "q6_max_deg": 148.78883887390285,
+    "q4_min_deg": -156.58423909630082,
+    "q4_max_deg": 0.0,
+    "min_tool_to_wrist_mm": 50.36269789967325,
+    "closest_link": "link5",
+    "closest_segment": "L5 ->home",
+    "closest_q_deg": [
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    "min_by_link_mm": {
+     "link5": 50.36269789967325
+    },
+    "press_q5_deg": -41.5119383824939,
+    "press_q6_deg": 148.78883887390285
+   },
+   {
+    "target": "E1",
+    "ok": true,
+    "n_samples": 55,
+    "q5_min_deg": -39.70359441622188,
+    "q5_max_deg": 0.0,
+    "q6_min_deg": 0.0,
+    "q6_max_deg": 99.28537007375535,
+    "q4_min_deg": -115.5678161309282,
+    "q4_max_deg": 0.0,
+    "min_tool_to_wrist_mm": 50.36269789967325,
+    "closest_link": "link5",
+    "closest_segment": "L5 ->home",
+    "closest_q_deg": [
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    "min_by_link_mm": {
+     "link5": 50.36269789967325
+    },
+    "press_q5_deg": -22.65923396516648,
+    "press_q6_deg": 99.28537007375535
+   }
+  ],
+  "wrist_map": {
+   "threshold_mm": 3.0,
+   "n_tool_points": 10000,
+   "q5_grid_deg": [
+    -94.0,
+    -88.0,
+    -82.0,
+    -76.0,
+    -70.0,
+    -64.0,
+    -58.0,
+    -52.0,
+    -46.0,
+    -40.0,
+    -34.0,
+    -28.0,
+    -22.0,
+    -16.0,
+    -10.0,
+    -4.0,
+    2.0,
+    8.0,
+    14.0,
+    20.0,
+    26.0,
+    32.0,
+    38.0,
+    44.0,
+    50.0,
+    56.0,
+    62.0,
+    68.0,
+    74.0,
+    80.0,
+    86.0,
+    92.0
+   ],
+   "q6_grid_deg": [
+    -176.0,
+    -154.0,
+    -132.0,
+    -110.0,
+    -88.0,
+    -66.0,
+    -44.0,
+    -22.0,
+    0.0,
+    22.0,
+    44.0,
+    66.0,
+    88.0,
+    110.0,
+    132.0,
+    154.0,
+    176.0
+   ],
+   "min_distance_map_mm": [
+    [
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6
+    ],
+    [
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5
+    ],
+    [
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6
+    ],
+    [
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5
+    ],
+    [
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5
+    ],
+    [
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5
+    ],
+    [
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5
+    ],
+    [
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6
+    ],
+    [
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5
+    ],
+    [
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6
+    ],
+    [
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5
+    ],
+    [
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5
+    ],
+    [
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6
+    ],
+    [
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5
+    ],
+    [
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6,
+     50.6
+    ],
+    [
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5
+    ],
+    [
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5,
+     50.5
+    ]
+   ],
+   "closest_link_map": [
+    [
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5"
+    ],
+    [
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5"
+    ],
+    [
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5"
+    ],
+    [
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5"
+    ],
+    [
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5"
+    ],
+    [
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5"
+    ],
+    [
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5"
+    ],
+    [
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5"
+    ],
+    [
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5"
+    ],
+    [
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5"
+    ],
+    [
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5"
+    ],
+    [
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5"
+    ],
+    [
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5"
+    ],
+    [
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5"
+    ],
+    [
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5"
+    ],
+    [
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5"
+    ],
+    [
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5",
+     "link5"
+    ]
+   ],
+   "overall_min_mm": 50.451800927139026,
+   "overall_min_at_q5_q6_deg": [
+    -94.0,
+    -154.0
+   ],
+   "per_link_minimum_over_grid_mm": {
+    "link5": {
+     "mm": 50.5,
+     "q5_deg": -94.0,
+     "q6_deg": -154.0
+    }
+   },
+   "allowed_q5_run_per_q6_deg": [
+    [
+     -94.0,
+     92.0
+    ],
+    [
+     -94.0,
+     92.0
+    ],
+    [
+     -94.0,
+     92.0
+    ],
+    [
+     -94.0,
+     92.0
+    ],
+    [
+     -94.0,
+     92.0
+    ],
+    [
+     -94.0,
+     92.0
+    ],
+    [
+     -94.0,
+     92.0
+    ],
+    [
+     -94.0,
+     92.0
+    ],
+    [
+     -94.0,
+     92.0
+    ],
+    [
+     -94.0,
+     92.0
+    ],
+    [
+     -94.0,
+     92.0
+    ],
+    [
+     -94.0,
+     92.0
+    ],
+    [
+     -94.0,
+     92.0
+    ],
+    [
+     -94.0,
+     92.0
+    ],
+    [
+     -94.0,
+     92.0
+    ],
+    [
+     -94.0,
+     92.0
+    ],
+    [
+     -94.0,
+     92.0
+    ]
+   ],
+   "q6_with_full_q5_range": 0,
+   "n_q6": 17,
+   "allowed_q5_all_q6_deg": [
+    -94.0,
+    92.0
+   ],
+   "fraction_of_grid_clear": 1.0,
+   "q5_zero_clear_all_q6": true,
+   "distances_q5_0_mm": {
+    "q6=+0": {
+     "link4": 86.9,
+     "motor5": 83.5,
+     "motor4": 257.4,
+     "link5": 50.5
+    },
+    "q6=+90": {
+     "link4": 89.9,
+     "motor5": 74.7,
+     "motor4": 257.2,
+     "link5": 50.6
+    },
+    "q6=-90": {
+     "link4": 70.0,
+     "motor5": 73.5,
+     "motor4": 257.2,
+     "link5": 50.6
+    },
+    "q6=+180": {
+     "link4": 89.1,
+     "motor5": 83.5,
+     "motor4": 257.2,
+     "link5": 50.5
+    }
+   },
+   "lowest_tool_z_link6_mm": 31.881798058748245,
+   "lowest_z_by_part_mm": {
+    "camera_gemini305": 70.16,
+    "collector": 62.41,
+    "decoder_pl3307": 57.6,
+    "elbow_L": 108.57,
+    "elbow_M": 70.45,
+    "elbow_R": 31.88,
+    "nut_front_L": 142.72,
+    "nut_front_M": 104.15,
+    "nut_front_R": 65.58,
+    "nut_rear_L": 136.97,
+    "nut_rear_M": 99.1,
+    "nut_rear_R": 59.84,
+    "pad_L": 119.66,
+    "pad_M": 81.1,
+    "pad_R": 42.53,
+    "scanner_se4710": 79.37,
+    "tool_body": 52.7,
+    "trunk_tube": 50.0,
+    "tube_L": 86.22,
+    "tube_M": 74.84,
+    "tube_R": 39.05,
+    "washer_L": 138.04,
+    "washer_M": 99.47,
+    "washer_R": 60.9
+   },
+   "n_points_below_flange_plane": 4030,
+   "min_distance_below_flange_to_link6_mm": 0.5001788312685417,
+   "method": "tool surface samples (visual meshes) vs surface samples of link4 / motor4 (q4 = 0) / motor5 / link5 (KD-tree, ~0.6 mm sample pitch, tool sample pitch ~2 mm: values within ~1.5 mm); kinematics from the URDF: joint5 axis -y at (0, 18.2, 0) of motor5, joint6 offset 76.8 mm; link6 housing is static (only the points below the flange plane are tested against it)",
+   "seconds": 138,
+   "per_link_min_over_coarse_grid_mm": {
+    "link4": {
+     "mm": 64.0,
+     "q5_deg": -94,
+     "q6_deg": 0
+    },
+    "motor5": {
+     "mm": 73.2,
+     "q5_deg": -75,
+     "q6_deg": -88
+    },
+    "motor4": {
+     "mm": 89.7,
+     "q5_deg": -94,
+     "q6_deg": 0
+    },
+    "link5": {
+     "mm": 50.5,
+     "q5_deg": 94,
+     "q6_deg": 176
+    }
+   },
+   "q5_range_allowed_deg": [
+    -94.0,
+    94.0
+   ],
+   "conclusion": "every (q5, q6) pose of the grid is >= 50.5 mm from link4 / motor4 / motor5 / link5: the whole joint-5 range (+-94 deg) and the whole joint-6 range are allowed; the tool puts no restriction on joint 5"
+  }
+ }
+}

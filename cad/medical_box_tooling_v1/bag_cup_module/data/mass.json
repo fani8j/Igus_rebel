@@ -1,0 +1,564 @@
+{
+ "left": {
+  "candidate": "L1",
+  "visual": [
+   "left_bag_cup",
+   "left_cup_cartridge",
+   "left_insert_g18_cartridge",
+   "left_insert_g18_receiver",
+   "left_dowel_0",
+   "left_dowel_1",
+   "left_thumb_screw_m4",
+   "left_retaining_clip",
+   "left_o_ring",
+   "left_pushin_fitting",
+   "left_tube_stub",
+   "left_receiver",
+   "left_m4_attach_0",
+   "left_m4_attach_1",
+   "left_v8_pad_left"
+  ],
+  "collision": [
+   {
+    "file": "meshes/collision/left_bag_cup_00.stl",
+    "source": "left_bag_cup",
+    "volume_mm3": 10087.58549307808
+   },
+   {
+    "file": "meshes/collision/left_bag_cup_01.stl",
+    "source": "left_bag_cup",
+    "volume_mm3": 3031.275618428546
+   },
+   {
+    "file": "meshes/collision/left_bag_cup_02.stl",
+    "source": "left_bag_cup",
+    "volume_mm3": 5403.754027448586
+   },
+   {
+    "file": "meshes/collision/left_bag_cup_03.stl",
+    "source": "left_bag_cup",
+    "volume_mm3": 3780.811225124476
+   },
+   {
+    "file": "meshes/collision/left_cup_cartridge_00.stl",
+    "source": "left_cup_cartridge",
+    "volume_mm3": 714.2519481902099
+   },
+   {
+    "file": "meshes/collision/left_cup_cartridge_01.stl",
+    "source": "left_cup_cartridge",
+    "volume_mm3": 729.3684279546419
+   },
+   {
+    "file": "meshes/collision/left_cup_cartridge_02.stl",
+    "source": "left_cup_cartridge",
+    "volume_mm3": 817.3085530221852
+   },
+   {
+    "file": "meshes/collision/left_cup_cartridge_03.stl",
+    "source": "left_cup_cartridge",
+    "volume_mm3": 252.67928495348997
+   },
+   {
+    "file": "meshes/collision/left_cup_cartridge_04.stl",
+    "source": "left_cup_cartridge",
+    "volume_mm3": 637.7977129379356
+   },
+   {
+    "file": "meshes/collision/left_cup_cartridge_05.stl",
+    "source": "left_cup_cartridge",
+    "volume_mm3": 9231.602474308036
+   },
+   {
+    "file": "meshes/collision/left_cup_cartridge_06.stl",
+    "source": "left_cup_cartridge",
+    "volume_mm3": 295.93108475416454
+   },
+   {
+    "file": "meshes/collision/left_cup_cartridge_07.stl",
+    "source": "left_cup_cartridge",
+    "volume_mm3": 715.0377426627887
+   },
+   {
+    "file": "meshes/collision/left_insert_g18_cartridge_00.stl",
+    "source": "left_insert_g18_cartridge",
+    "volume_mm3": 1577.4633452086296
+   },
+   {
+    "file": "meshes/collision/left_insert_g18_receiver_00.stl",
+    "source": "left_insert_g18_receiver",
+    "volume_mm3": 1577.46334520863
+   },
+   {
+    "file": "meshes/collision/left_retaining_clip_00.stl",
+    "source": "left_retaining_clip",
+    "volume_mm3": 30.046920861116945
+   },
+   {
+    "file": "meshes/collision/left_pushin_fitting_00.stl",
+    "source": "left_pushin_fitting",
+    "volume_mm3": 3456.83564731969
+   },
+   {
+    "file": "meshes/collision/left_receiver_00.stl",
+    "source": "left_receiver",
+    "volume_mm3": 3892.43973080829
+   },
+   {
+    "file": "meshes/collision/left_receiver_01.stl",
+    "source": "left_receiver",
+    "volume_mm3": 4308.7832528923955
+   },
+   {
+    "file": "meshes/collision/left_receiver_02.stl",
+    "source": "left_receiver",
+    "volume_mm3": 9090.700606559514
+   },
+   {
+    "file": "meshes/collision/left_receiver_03.stl",
+    "source": "left_receiver",
+    "volume_mm3": 685.8642526133899
+   },
+   {
+    "file": "meshes/collision/left_receiver_04.stl",
+    "source": "left_receiver",
+    "volume_mm3": 2682.295530856633
+   },
+   {
+    "file": "meshes/collision/left_receiver_05.stl",
+    "source": "left_receiver",
+    "volume_mm3": 686.0037323295946
+   },
+   {
+    "file": "meshes/collision/left_receiver_06.stl",
+    "source": "left_receiver",
+    "volume_mm3": 5385.10407691912
+   },
+   {
+    "file": "meshes/collision/left_receiver_07.stl",
+    "source": "left_receiver",
+    "volume_mm3": 686.1960538197613
+   },
+   {
+    "file": "meshes/collision/left_receiver_08.stl",
+    "source": "left_receiver",
+    "volume_mm3": 4172.141925755904
+   },
+   {
+    "file": "meshes/collision/left_receiver_09.stl",
+    "source": "left_receiver",
+    "volume_mm3": 686.3199608305782
+   },
+   {
+    "file": "meshes/collision/left_v8_pad_left_00.stl",
+    "source": "left_v8_pad_left",
+    "volume_mm3": 4740.6516677482205
+   },
+   {
+    "file": "meshes/collision/left_v8_pad_left_01.stl",
+    "source": "left_v8_pad_left",
+    "volume_mm3": 3984.221047405021
+   }
+  ],
+  "mass_kg": 0.0913196869256434,
+  "com_mm": [
+   -35.34792688180914,
+   7.85264109841104,
+   85.04243040294399
+  ],
+  "inertia_kg_mm2": [
+   [
+    37.43844103967381,
+    3.322994710264444,
+    -6.787568766937588
+   ],
+   [
+    3.322994710264444,
+    48.45463597968912,
+    6.494998818949227
+   ],
+   [
+    -6.787568766937588,
+    6.494998818949227,
+    66.43271519843064
+   ]
+  ],
+  "bodies": {
+   "bag_cup": 7.0,
+   "cup_cartridge": 11.97,
+   "insert_g18_cartridge": 6.0,
+   "insert_g18_receiver": 6.0,
+   "dowel_0": 0.9,
+   "dowel_1": 0.9,
+   "thumb_screw_m4": 6.0,
+   "retaining_clip": 0.1,
+   "o_ring": 0.2,
+   "pushin_fitting": 10.0,
+   "tube_stub": 1.2,
+   "receiver": 30.15,
+   "m4_attach_0": 1.4,
+   "m4_attach_1": 1.4,
+   "v8_pad_left": 8.1
+  },
+  "T_LC": [
+   [
+    -1.0,
+    0.0,
+    0.0,
+    -40.0
+   ],
+   [
+    0.0,
+    -1.0,
+    0.0,
+    0.0
+   ],
+   [
+    0.0,
+    0.0,
+    1.0,
+    82.0
+   ],
+   [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  ],
+  "T_tcp": [
+   [
+    0.0,
+    0.0,
+    -1.0,
+    -87.2
+   ],
+   [
+    0.0,
+    1.0,
+    0.0,
+    0.0
+   ],
+   [
+    1.0,
+    0.0,
+    0.0,
+    92.0
+   ],
+   [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  ],
+  "T_tcp_compressed": [
+   [
+    0.0,
+    0.0,
+    -1.0,
+    -77.2
+   ],
+   [
+    0.0,
+    1.0,
+    0.0,
+    0.0
+   ],
+   [
+    1.0,
+    0.0,
+    0.0,
+    92.0
+   ],
+   [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  ]
+ },
+ "right": {
+  "candidate": "R1m",
+  "visual": [
+   "right_bag_cup",
+   "right_cup_cartridge",
+   "right_insert_g18_cartridge",
+   "right_insert_g18_receiver",
+   "right_dowel_0",
+   "right_dowel_1",
+   "right_thumb_screw_m4",
+   "right_retaining_clip",
+   "right_o_ring",
+   "right_pushin_fitting",
+   "right_tube_stub",
+   "right_receiver",
+   "right_m5x60_foot_0",
+   "right_m5x60_foot_1",
+   "right_nut_m5_stop_0",
+   "right_nut_m5_stop_1"
+  ],
+  "collision": [
+   {
+    "file": "meshes/collision/right_bag_cup_00.stl",
+    "source": "right_bag_cup",
+    "volume_mm3": 9668.156888133315
+   },
+   {
+    "file": "meshes/collision/right_bag_cup_01.stl",
+    "source": "right_bag_cup",
+    "volume_mm3": 3735.3049053290842
+   },
+   {
+    "file": "meshes/collision/right_bag_cup_02.stl",
+    "source": "right_bag_cup",
+    "volume_mm3": 3620.10615620569
+   },
+   {
+    "file": "meshes/collision/right_bag_cup_03.stl",
+    "source": "right_bag_cup",
+    "volume_mm3": 5048.321919217642
+   },
+   {
+    "file": "meshes/collision/right_cup_cartridge_00.stl",
+    "source": "right_cup_cartridge",
+    "volume_mm3": 706.374780643859
+   },
+   {
+    "file": "meshes/collision/right_cup_cartridge_01.stl",
+    "source": "right_cup_cartridge",
+    "volume_mm3": 1567.8291048604324
+   },
+   {
+    "file": "meshes/collision/right_cup_cartridge_02.stl",
+    "source": "right_cup_cartridge",
+    "volume_mm3": 825.6950279737486
+   },
+   {
+    "file": "meshes/collision/right_cup_cartridge_03.stl",
+    "source": "right_cup_cartridge",
+    "volume_mm3": 1111.319019080924
+   },
+   {
+    "file": "meshes/collision/right_cup_cartridge_04.stl",
+    "source": "right_cup_cartridge",
+    "volume_mm3": 1078.8740367940459
+   },
+   {
+    "file": "meshes/collision/right_cup_cartridge_05.stl",
+    "source": "right_cup_cartridge",
+    "volume_mm3": 4741.284995013217
+   },
+   {
+    "file": "meshes/collision/right_cup_cartridge_06.stl",
+    "source": "right_cup_cartridge",
+    "volume_mm3": 2098.69379368573
+   },
+   {
+    "file": "meshes/collision/right_cup_cartridge_07.stl",
+    "source": "right_cup_cartridge",
+    "volume_mm3": 1567.208838977944
+   },
+   {
+    "file": "meshes/collision/right_insert_g18_cartridge_00.stl",
+    "source": "right_insert_g18_cartridge",
+    "volume_mm3": 1577.4633452086302
+   },
+   {
+    "file": "meshes/collision/right_insert_g18_receiver_00.stl",
+    "source": "right_insert_g18_receiver",
+    "volume_mm3": 1577.463345208631
+   },
+   {
+    "file": "meshes/collision/right_retaining_clip_00.stl",
+    "source": "right_retaining_clip",
+    "volume_mm3": 30.04692086111694
+   },
+   {
+    "file": "meshes/collision/right_pushin_fitting_00.stl",
+    "source": "right_pushin_fitting",
+    "volume_mm3": 3456.8356473196914
+   },
+   {
+    "file": "meshes/collision/right_receiver_00.stl",
+    "source": "right_receiver",
+    "volume_mm3": 15127.333995848025
+   },
+   {
+    "file": "meshes/collision/right_receiver_01.stl",
+    "source": "right_receiver",
+    "volume_mm3": 286.64410250551185
+   },
+   {
+    "file": "meshes/collision/right_receiver_02.stl",
+    "source": "right_receiver",
+    "volume_mm3": 3786.80959495279
+   },
+   {
+    "file": "meshes/collision/right_receiver_03.stl",
+    "source": "right_receiver",
+    "volume_mm3": 4167.78239476768
+   },
+   {
+    "file": "meshes/collision/right_receiver_04.stl",
+    "source": "right_receiver",
+    "volume_mm3": 1829.8632280607153
+   },
+   {
+    "file": "meshes/collision/right_receiver_05.stl",
+    "source": "right_receiver",
+    "volume_mm3": 3738.4848241455306
+   },
+   {
+    "file": "meshes/collision/right_receiver_06.stl",
+    "source": "right_receiver",
+    "volume_mm3": 3407.9199296728902
+   },
+   {
+    "file": "meshes/collision/right_receiver_07.stl",
+    "source": "right_receiver",
+    "volume_mm3": 3940.746729891198
+   },
+   {
+    "file": "meshes/collision/right_receiver_08.stl",
+    "source": "right_receiver",
+    "volume_mm3": 4326.311787244461
+   },
+   {
+    "file": "meshes/collision/right_receiver_09.stl",
+    "source": "right_receiver",
+    "volume_mm3": 735.3589380578622
+   },
+   {
+    "file": "meshes/collision/right_nut_m5_stop_0_00.stl",
+    "source": "right_nut_m5_stop_0",
+    "volume_mm3": 277.12812921102056
+   },
+   {
+    "file": "meshes/collision/right_nut_m5_stop_1_00.stl",
+    "source": "right_nut_m5_stop_1",
+    "volume_mm3": 277.1281292110208
+   }
+  ],
+  "mass_kg": 0.1148663779708077,
+  "com_mm": [
+   6.263900855016426,
+   -40.37385030587824,
+   103.82385946354462
+  ],
+  "inertia_kg_mm2": [
+   [
+    109.66219655473314,
+    10.537685682516127,
+    7.056944030550848
+   ],
+   [
+    10.537685682516127,
+    46.66499430138807,
+    -12.984643717531458
+   ],
+   [
+    7.056944030550848,
+    -12.984643717531458,
+    136.26163424778332
+   ]
+  ],
+  "bodies": {
+   "bag_cup": 7.0,
+   "cup_cartridge": 11.97,
+   "insert_g18_cartridge": 6.0,
+   "insert_g18_receiver": 6.0,
+   "dowel_0": 0.9,
+   "dowel_1": 0.9,
+   "thumb_screw_m4": 6.0,
+   "retaining_clip": 0.1,
+   "o_ring": 0.2,
+   "pushin_fitting": 10.0,
+   "tube_stub": 1.2,
+   "receiver": 35.99,
+   "m5x60_foot_0": 12.5,
+   "m5x60_foot_1": 12.5,
+   "nut_m5_stop_0": 1.8,
+   "nut_m5_stop_1": 1.8
+  },
+  "T_LC": [
+   [
+    0.0,
+    1.0,
+    0.0,
+    0.0
+   ],
+   [
+    -1.0,
+    0.0,
+    0.0,
+    -55.0
+   ],
+   [
+    0.0,
+    -0.0,
+    1.0,
+    100.0
+   ],
+   [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  ],
+  "T_tcp": [
+   [
+    0.0,
+    -1.0,
+    0.0,
+    0.0
+   ],
+   [
+    0.0,
+    0.0,
+    -1.0,
+    -102.2
+   ],
+   [
+    1.0,
+    0.0,
+    0.0,
+    110.0
+   ],
+   [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  ],
+  "T_tcp_compressed": [
+   [
+    0.0,
+    -1.0,
+    0.0,
+    0.0
+   ],
+   [
+    0.0,
+    0.0,
+    -1.0,
+    -92.2
+   ],
+   [
+    1.0,
+    0.0,
+    0.0,
+    110.0
+   ],
+   [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  ]
+ }
+}

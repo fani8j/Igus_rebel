@@ -1,0 +1,660 @@
+{
+ "bias": {
+  "lateral": 0.0001948351089612335,
+  "depth": 0.0001281730062845654,
+  "height": -0.0007937558231659314,
+  "yaw": 6.902610648555632e-05
+ },
+ "rows": [
+  {
+   "label": "nom",
+   "inject": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "cal": [
+    0,
+    0
+   ],
+   "pad_mm": 0,
+   "est_src": "render",
+   "truth_mm": {
+    "lat": 0.0,
+    "lat_wrapped": 0.0,
+    "depth": 0.0,
+    "height": 0.0,
+    "yaw_deg": 0.0
+   },
+   "est_mm": {
+    "lat": -0.005772292231618188,
+    "depth": -0.0009974771014165107,
+    "height": -0.13074699710940996,
+    "yaw_deg": 0.0020491604716602833
+   },
+   "alias_pitches": 0,
+   "est_compute_s": 0.2084662914276123,
+   "correction_compute_s": 0.016284704208374023,
+   "status": "PASS",
+   "first_violation": null,
+   "violated": [],
+   "min_clearance_mm": {
+    "X.arm_arm": 20.3,
+    "X.tool_tool": 21.9,
+    "R.tool_carton": 3.4,
+    "L.tool_neighbours": 6.0,
+    "R.tool_neighbours": 51.5,
+    "L.tool_cabinet": 26.4,
+    "R.tool_cabinet": 43.0
+   },
+   "residual_grasp_lat_mm": -0.002642889983205804,
+   "residual_grasp_depth_mm": -0.0009974211405347488,
+   "cycle_s": 17.795869883775385,
+   "left_home_s": 19.69259304376767,
+   "capture_stop_s": 0.6,
+   "n_ik": 143,
+   "plan_file": "topdown_T2_v7_single130_parallel_tol_cam_nom.json"
+  },
+  {
+   "label": "lat6",
+   "inject": [
+    6,
+    0,
+    0,
+    0
+   ],
+   "cal": [
+    0,
+    0
+   ],
+   "pad_mm": 0,
+   "est_src": "render",
+   "truth_mm": {
+    "lat": 6.000000000000005,
+    "lat_wrapped": 6.000000000000005,
+    "depth": 0.0,
+    "height": 0.0,
+    "yaw_deg": 0.0
+   },
+   "est_mm": {
+    "lat": 6.027220923945816,
+    "depth": 0.0037751279409053984,
+    "height": -0.1312114020289301,
+    "yaw_deg": 0.00043520897733672
+   },
+   "alias_pitches": 0,
+   "est_compute_s": 0.21242141723632812,
+   "correction_compute_s": 0.0160214900970459,
+   "status": "PASS",
+   "first_violation": null,
+   "violated": [],
+   "min_clearance_mm": {
+    "X.arm_arm": 19.8,
+    "X.tool_tool": 21.9,
+    "R.tool_carton": 3.4,
+    "L.tool_neighbours": 6.0,
+    "R.tool_neighbours": 51.5,
+    "L.tool_cabinet": 26.4,
+    "R.tool_cabinet": 43.0
+   },
+   "residual_grasp_lat_mm": 0.027885559034813295,
+   "residual_grasp_depth_mm": 0.003775130465046017,
+   "cycle_s": 17.79440558095353,
+   "left_home_s": 19.732026063702794,
+   "capture_stop_s": 0.6,
+   "n_ik": 144,
+   "plan_file": "topdown_T2_v7_single130_parallel_tol_cam_lat6.json"
+  },
+  {
+   "label": "latm8",
+   "inject": [
+    -8,
+    0,
+    0,
+    0
+   ],
+   "cal": [
+    0,
+    0
+   ],
+   "pad_mm": 0,
+   "est_src": "render",
+   "truth_mm": {
+    "lat": -8.000000000000007,
+    "lat_wrapped": -8.000000000000007,
+    "depth": 0.0,
+    "height": 0.0,
+    "yaw_deg": 0.0
+   },
+   "est_mm": {
+    "lat": -7.965240556804496,
+    "depth": 0.0003499720443028709,
+    "height": -0.10565061107375984,
+    "yaw_deg": 0.0034553147224763566
+   },
+   "alias_pitches": 0,
+   "est_compute_s": 0.19849061965942383,
+   "correction_compute_s": 0.020319461822509766,
+   "status": "PASS",
+   "first_violation": null,
+   "violated": [],
+   "min_clearance_mm": {
+    "X.arm_arm": 21.5,
+    "X.tool_tool": 21.9,
+    "R.tool_carton": 3.4,
+    "L.tool_neighbours": 6.0,
+    "R.tool_neighbours": 51.5,
+    "L.tool_cabinet": 26.4,
+    "R.tool_cabinet": 43.0
+   },
+   "residual_grasp_lat_mm": 0.04003627231980236,
+   "residual_grasp_depth_mm": 0.0003501311582124189,
+   "cycle_s": 17.90321871171076,
+   "left_home_s": 19.711043704781115,
+   "capture_stop_s": 0.6,
+   "n_ik": 143,
+   "plan_file": "topdown_T2_v7_single130_parallel_tol_cam_latm8.json"
+  },
+  {
+   "label": "depm10",
+   "inject": [
+    0,
+    -10,
+    0,
+    0
+   ],
+   "cal": [
+    0,
+    0
+   ],
+   "pad_mm": 0,
+   "est_src": "render",
+   "truth_mm": {
+    "lat": 0.0,
+    "lat_wrapped": 0.0,
+    "depth": -10.000000000000009,
+    "height": 0.0,
+    "yaw_deg": 0.0
+   },
+   "est_mm": {
+    "lat": 0.025490056230229974,
+    "depth": -9.585450715341622,
+    "height": -0.20981616920084933,
+    "yaw_deg": 0.0024817944515982183
+   },
+   "alias_pitches": 0,
+   "est_compute_s": 0.13581037521362305,
+   "correction_compute_s": 0.01948094367980957,
+   "status": "PASS",
+   "first_violation": null,
+   "violated": [],
+   "min_clearance_mm": {
+    "X.arm_arm": 17.2,
+    "X.tool_tool": 21.9,
+    "R.tool_carton": 3.3,
+    "L.tool_neighbours": 6.0,
+    "R.tool_neighbours": 51.1,
+    "L.tool_cabinet": 16.4,
+    "R.tool_cabinet": 39.8
+   },
+   "residual_grasp_lat_mm": 0.0292801611261077,
+   "residual_grasp_depth_mm": 0.41454936674360093,
+   "cycle_s": 17.55429244580734,
+   "left_home_s": 19.542281135132093,
+   "capture_stop_s": 0.6,
+   "n_ik": 142,
+   "plan_file": "topdown_T2_v7_single130_parallel_tol_cam_depm10.json"
+  },
+  {
+   "label": "yaw1",
+   "inject": [
+    17.0,
+    0,
+    1,
+    0
+   ],
+   "cal": [
+    0,
+    0
+   ],
+   "pad_mm": 0,
+   "est_src": "render",
+   "truth_mm": {
+    "lat": -16.28836322493411,
+    "lat_wrapped": 0.7116367750658915,
+    "depth": -1.5384452389132912,
+    "height": 0.0,
+    "yaw_deg": 1.0
+   },
+   "est_mm": {
+    "lat": 0.6412816031154615,
+    "depth": -1.257228469819488,
+    "height": -0.16245027574385285,
+    "yaw_deg": 1.0029505270784476
+   },
+   "alias_pitches": -1,
+   "est_compute_s": 0.2064976692199707,
+   "correction_compute_s": 0.042667388916015625,
+   "status": "PASS",
+   "first_violation": null,
+   "violated": [],
+   "min_clearance_mm": {
+    "X.arm_arm": 20.3,
+    "X.tool_tool": 21.9,
+    "R.tool_carton": 3.3,
+    "L.tool_neighbours": 6.1,
+    "R.tool_neighbours": 51.6,
+    "L.tool_cabinet": 24.0,
+    "R.tool_cabinet": 43.1
+   },
+   "residual_grasp_lat_mm": -0.06351979344265159,
+   "residual_grasp_depth_mm": -0.014288987940390407,
+   "cycle_s": 17.782858001571306,
+   "left_home_s": 19.747694601994663,
+   "capture_stop_s": 0.6,
+   "n_ik": 142,
+   "plan_file": "topdown_T2_v7_single130_parallel_tol_cam_yaw1.json"
+  },
+  {
+   "label": "yaw2",
+   "inject": [
+    34.0,
+    0,
+    2,
+    0
+   ],
+   "cal": [
+    0,
+    0
+   ],
+   "pad_mm": 0,
+   "est_src": "render",
+   "truth_mm": {
+    "lat": -32.54739608166357,
+    "lat_wrapped": 1.4526039183364314,
+    "depth": -3.3609273003646356,
+    "height": 0.0,
+    "yaw_deg": 2.0
+   },
+   "est_mm": {
+    "lat": 1.2975411611148577,
+    "depth": -2.230535908824813,
+    "height": -0.20075258054763623,
+    "yaw_deg": 2.0031003531762934
+   },
+   "alias_pitches": -2,
+   "est_compute_s": 0.17552471160888672,
+   "correction_compute_s": 0.020377159118652344,
+   "status": "PASS",
+   "first_violation": null,
+   "violated": [],
+   "min_clearance_mm": {
+    "X.arm_arm": 20.4,
+    "X.tool_tool": 21.9,
+    "R.tool_carton": 3.3,
+    "L.tool_neighbours": 6.2,
+    "R.tool_neighbours": 51.6,
+    "L.tool_cabinet": 17.1,
+    "R.tool_cabinet": 43.1
+   },
+   "residual_grasp_lat_mm": -0.13149534293714973,
+   "residual_grasp_depth_mm": -0.05146835995269855,
+   "cycle_s": 17.975100292379103,
+   "left_home_s": 20.072611962455404,
+   "capture_stop_s": 0.6,
+   "n_ik": 143,
+   "plan_file": "topdown_T2_v7_single130_parallel_tol_cam_yaw2.json"
+  },
+  {
+   "label": "hp4",
+   "inject": [
+    0,
+    0,
+    0,
+    4
+   ],
+   "cal": [
+    0,
+    0
+   ],
+   "pad_mm": 0,
+   "est_src": "render",
+   "truth_mm": {
+    "lat": 0.0,
+    "lat_wrapped": 0.0,
+    "depth": 0.0,
+    "height": -4.0,
+    "yaw_deg": 0.0
+   },
+   "est_mm": {
+    "lat": -0.002191336634639455,
+    "depth": -0.0017645541698779743,
+    "height": -4.189967888682034,
+    "yaw_deg": 0.0027727242984404966
+   },
+   "alias_pitches": 0,
+   "est_compute_s": 0.1823406219482422,
+   "correction_compute_s": 0.020603418350219727,
+   "status": "PASS",
+   "first_violation": null,
+   "violated": [],
+   "min_clearance_mm": {
+    "X.arm_arm": 20.8,
+    "X.tool_tool": 21.9,
+    "R.tool_carton": 3.3,
+    "L.tool_neighbours": 6.0,
+    "R.tool_neighbours": 51.5,
+    "L.tool_cabinet": 26.4,
+    "R.tool_cabinet": 43.0
+   },
+   "residual_grasp_lat_mm": 0.002043065586283116,
+   "residual_grasp_depth_mm": -0.0017644517117040848,
+   "cycle_s": 17.869030410511563,
+   "left_home_s": 19.758044796605915,
+   "capture_stop_s": 0.6,
+   "n_ik": 143,
+   "plan_file": "topdown_T2_v7_single130_parallel_tol_cam_hp4.json"
+  },
+  {
+   "label": "hm4",
+   "inject": [
+    0,
+    0,
+    0,
+    -4
+   ],
+   "cal": [
+    0,
+    0
+   ],
+   "pad_mm": 0,
+   "est_src": "render",
+   "truth_mm": {
+    "lat": 0.0,
+    "lat_wrapped": 0.0,
+    "depth": 0.0,
+    "height": 4.0,
+    "yaw_deg": 0.0
+   },
+   "est_mm": {
+    "lat": -0.03897529851082764,
+    "depth": -0.0012526211365798678,
+    "height": 3.832019669780362,
+    "yaw_deg": 0.002422521854192193
+   },
+   "alias_pitches": 0,
+   "est_compute_s": 0.1711575984954834,
+   "correction_compute_s": 0.02034926414489746,
+   "status": "PASS",
+   "first_violation": null,
+   "violated": [],
+   "min_clearance_mm": {
+    "X.arm_arm": 19.9,
+    "X.tool_tool": 21.9,
+    "R.tool_carton": 3.3,
+    "L.tool_neighbours": 6.1,
+    "R.tool_neighbours": 51.5,
+    "L.tool_cabinet": 26.4,
+    "R.tool_cabinet": 43.0
+   },
+   "residual_grasp_lat_mm": -0.035275712538179044,
+   "residual_grasp_depth_mm": -0.0012525429254547915,
+   "cycle_s": 17.872504828502713,
+   "left_home_s": 19.74813684114593,
+   "capture_stop_s": 0.6,
+   "n_ik": 144,
+   "plan_file": "topdown_T2_v7_single130_parallel_tol_cam_hm4.json"
+  },
+  {
+   "label": "comb",
+   "inject": [
+    23.0,
+    5,
+    1,
+    4
+   ],
+   "cal": [
+    0,
+    0
+   ],
+   "pad_mm": 0,
+   "est_src": "render",
+   "truth_mm": {
+    "lat": -10.37653908618216,
+    "lat_wrapped": 6.623460913817842,
+    "depth": 3.565507675492394,
+    "height": -4.0,
+    "yaw_deg": 1.0
+   },
+   "est_mm": {
+    "lat": 6.60203138901444,
+    "depth": 3.7455642259565103,
+    "height": -4.172480457739214,
+    "yaw_deg": 1.0017080512413503
+   },
+   "alias_pitches": -1,
+   "est_compute_s": 0.17424345016479492,
+   "correction_compute_s": 0.020582914352416992,
+   "status": "PASS",
+   "first_violation": null,
+   "violated": [],
+   "min_clearance_mm": {
+    "X.arm_arm": 20.0,
+    "X.tool_tool": 21.9,
+    "R.tool_carton": 3.3,
+    "L.tool_neighbours": 6.0,
+    "R.tool_neighbours": 51.7,
+    "L.tool_cabinet": 31.4,
+    "R.tool_cabinet": 43.2
+   },
+   "residual_grasp_lat_mm": -0.018264550403311944,
+   "residual_grasp_depth_mm": -0.11628774679724868,
+   "cycle_s": 18.061623877897052,
+   "left_home_s": 20.074267925720317,
+   "capture_stop_s": 0.6,
+   "n_ik": 146,
+   "plan_file": "topdown_T2_v7_single130_parallel_tol_cam_comb.json"
+  },
+  {
+   "label": "calR2",
+   "inject": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "cal": [
+    2,
+    0
+   ],
+   "pad_mm": 0,
+   "est_src": "render",
+   "truth_mm": {
+    "lat": 0.0,
+    "lat_wrapped": 0.0,
+    "depth": 0.0,
+    "height": 0.0,
+    "yaw_deg": 0.0
+   },
+   "est_mm": {
+    "lat": 0.004097801519270576,
+    "depth": 0.00041070674069998425,
+    "height": -0.08771365335658032,
+    "yaw_deg": 0.003372662678547402
+   },
+   "alias_pitches": 0,
+   "est_compute_s": 0.18531346321105957,
+   "correction_compute_s": 0.020424842834472656,
+   "status": "PASS",
+   "first_violation": null,
+   "violated": [],
+   "min_clearance_mm": {
+    "X.arm_arm": 21.0,
+    "X.tool_tool": 22.6,
+    "R.tool_carton": 3.4,
+    "L.tool_neighbours": 6.0,
+    "R.tool_neighbours": 51.5,
+    "L.tool_cabinet": 26.4,
+    "R.tool_cabinet": 43.0
+   },
+   "residual_grasp_lat_mm": 2.0092484074925347,
+   "residual_grasp_depth_mm": 0.0004108583335007965,
+   "cycle_s": 17.80676745288194,
+   "left_home_s": 19.691727607632746,
+   "capture_stop_s": 0.6,
+   "n_ik": 144,
+   "plan_file": "topdown_T2_v7_single130_parallel_tol_cam_calR2.json"
+  },
+  {
+   "label": "calRyaw",
+   "inject": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "cal": [
+    0,
+    0.5
+   ],
+   "pad_mm": 0,
+   "est_src": "render",
+   "truth_mm": {
+    "lat": 0.0,
+    "lat_wrapped": 0.0,
+    "depth": 0.0,
+    "height": 0.0,
+    "yaw_deg": 0.0
+   },
+   "est_mm": {
+    "lat": -0.0036380284679711256,
+    "depth": -0.0022120924777074835,
+    "height": -0.12495584253166547,
+    "yaw_deg": 0.003072917320384891
+   },
+   "alias_pitches": 0,
+   "est_compute_s": 0.18291902542114258,
+   "correction_compute_s": 0.019953012466430664,
+   "status": "PASS",
+   "first_violation": null,
+   "violated": [],
+   "min_clearance_mm": {
+    "X.arm_arm": 17.6,
+    "X.tool_tool": 18.0,
+    "R.tool_carton": 3.4,
+    "L.tool_neighbours": 6.0,
+    "R.tool_neighbours": 54.0,
+    "L.tool_cabinet": 26.4,
+    "R.tool_cabinet": 45.4
+   },
+   "residual_grasp_lat_mm": -4.3534605398172745,
+   "residual_grasp_depth_mm": -2.689514240395839,
+   "cycle_s": 17.803157816232492,
+   "left_home_s": 19.67618152044487,
+   "capture_stop_s": 0.6,
+   "n_ik": 142,
+   "plan_file": "topdown_T2_v7_single130_parallel_tol_cam_calRyaw.json"
+  },
+  {
+   "label": "pad2",
+   "inject": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "cal": [
+    0,
+    0
+   ],
+   "pad_mm": 2,
+   "est_src": "render",
+   "truth_mm": {
+    "lat": 0.0,
+    "lat_wrapped": 0.0,
+    "depth": 0.0,
+    "height": 0.0,
+    "yaw_deg": 0.0
+   },
+   "est_mm": {
+    "lat": -0.0019353126306552513,
+    "depth": 0.00019686959418230288,
+    "height": -0.13214845508674467,
+    "yaw_deg": 0.001650568424238757
+   },
+   "alias_pitches": 0,
+   "est_compute_s": 0.2126786708831787,
+   "correction_compute_s": 0.020685911178588867,
+   "status": "PASS",
+   "first_violation": null,
+   "violated": [],
+   "min_clearance_mm": {
+    "X.arm_arm": 19.3,
+    "X.tool_tool": 21.0,
+    "R.tool_carton": 3.4,
+    "L.tool_neighbours": 4.0,
+    "R.tool_neighbours": 51.5,
+    "L.tool_cabinet": 26.4,
+    "R.tool_cabinet": 43.0
+   },
+   "residual_grasp_lat_mm": 0.0005853745530977339,
+   "residual_grasp_depth_mm": 0.00019690590206261627,
+   "cycle_s": 17.987809004021635,
+   "left_home_s": 19.871940644662644,
+   "capture_stop_s": 0.6,
+   "n_ik": 145,
+   "plan_file": "topdown_T2_v7_single130_parallel_tol_cam_pad2.json"
+  },
+  {
+   "label": "vid",
+   "inject": [
+    23.0,
+    0,
+    1,
+    0
+   ],
+   "cal": [
+    0,
+    0
+   ],
+   "pad_mm": 0,
+   "est_src": "render",
+   "truth_mm": {
+    "lat": -10.289277053995749,
+    "lat_wrapped": 6.710722946004253,
+    "depth": -1.4337308002895925,
+    "height": 0.0,
+    "yaw_deg": 1.0
+   },
+   "est_mm": {
+    "lat": 6.676444123347512,
+    "depth": -1.2552773865935618,
+    "height": -0.13828492884146448,
+    "yaw_deg": 1.0010367944540988
+   },
+   "alias_pitches": -1,
+   "est_compute_s": 0.20595121383666992,
+   "correction_compute_s": 0.030021190643310547,
+   "status": "PASS",
+   "first_violation": null,
+   "violated": [],
+   "min_clearance_mm": {
+    "X.arm_arm": 20.0,
+    "X.tool_tool": 21.9,
+    "R.tool_carton": 3.4,
+    "L.tool_neighbours": 6.0,
+    "R.tool_neighbours": 51.7,
+    "L.tool_cabinet": 24.7,
+    "R.tool_cabinet": 43.2
+   },
+   "residual_grasp_lat_mm": -0.03216498843355321,
+   "residual_grasp_depth_mm": -0.11766641278606466,
+   "cycle_s": 17.758992966928883,
+   "left_home_s": 19.81111682382232,
+   "capture_stop_s": 0.6,
+   "n_ik": 142,
+   "plan_file": "topdown_T2_v7_single130_parallel_tol_cam_vid.json"
+  }
+ ]
+}

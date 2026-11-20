@@ -1,0 +1,421 @@
+{
+ "frame": "link6 (all pieces rigid in the link6 frame)",
+ "units": "metres",
+ "note": "convex pieces; the tubes (flexible) are excluded; camera = hull envelope",
+ "pieces": [
+  {
+   "file": "meshes/collision/tool_body_00.stl",
+   "source": "tool_body",
+   "volume_mm3": 3628.7777990982995,
+   "faces": 32
+  },
+  {
+   "file": "meshes/collision/tool_body_01.stl",
+   "source": "tool_body",
+   "volume_mm3": 7842.069474460148,
+   "faces": 52
+  },
+  {
+   "file": "meshes/collision/tool_body_02.stl",
+   "source": "tool_body",
+   "volume_mm3": 2248.6937456484598,
+   "faces": 16
+  },
+  {
+   "file": "meshes/collision/tool_body_03.stl",
+   "source": "tool_body",
+   "volume_mm3": 4219.20510080702,
+   "faces": 140
+  },
+  {
+   "file": "meshes/collision/tool_body_04.stl",
+   "source": "tool_body",
+   "volume_mm3": 4767.163315433701,
+   "faces": 32
+  },
+  {
+   "file": "meshes/collision/tool_body_05.stl",
+   "source": "tool_body",
+   "volume_mm3": 2263.427403280172,
+   "faces": 34
+  },
+  {
+   "file": "meshes/collision/tool_body_06.stl",
+   "source": "tool_body",
+   "volume_mm3": 4934.381821169233,
+   "faces": 182
+  },
+  {
+   "file": "meshes/collision/tool_body_07.stl",
+   "source": "tool_body",
+   "volume_mm3": 2961.7095303088945,
+   "faces": 82
+  },
+  {
+   "file": "meshes/collision/tool_body_08.stl",
+   "source": "tool_body",
+   "volume_mm3": 2543.0553162114848,
+   "faces": 44
+  },
+  {
+   "file": "meshes/collision/tool_body_09.stl",
+   "source": "tool_body",
+   "volume_mm3": 1549.6141261905038,
+   "faces": 358
+  },
+  {
+   "file": "meshes/collision/tool_body_10.stl",
+   "source": "tool_body",
+   "volume_mm3": 5319.2159718513985,
+   "faces": 84
+  },
+  {
+   "file": "meshes/collision/tool_body_11.stl",
+   "source": "tool_body",
+   "volume_mm3": 8920.994143153532,
+   "faces": 242
+  },
+  {
+   "file": "meshes/collision/tool_body_12.stl",
+   "source": "tool_body",
+   "volume_mm3": 1069.7479143970152,
+   "faces": 18
+  },
+  {
+   "file": "meshes/collision/tool_body_13.stl",
+   "source": "tool_body",
+   "volume_mm3": 1332.3037194861913,
+   "faces": 26
+  },
+  {
+   "file": "meshes/collision/tool_body_14.stl",
+   "source": "tool_body",
+   "volume_mm3": 1539.2683638295327,
+   "faces": 32
+  },
+  {
+   "file": "meshes/collision/tool_body_15.stl",
+   "source": "tool_body",
+   "volume_mm3": 122.24886281993491,
+   "faces": 12
+  },
+  {
+   "file": "meshes/collision/tool_body_16.stl",
+   "source": "tool_body",
+   "volume_mm3": 398.79701389007533,
+   "faces": 22
+  },
+  {
+   "file": "meshes/collision/tool_body_17.stl",
+   "source": "tool_body",
+   "volume_mm3": 2800.791969233821,
+   "faces": 426
+  },
+  {
+   "file": "meshes/collision/tool_body_18.stl",
+   "source": "tool_body",
+   "volume_mm3": 7443.335665605766,
+   "faces": 52
+  },
+  {
+   "file": "meshes/collision/tool_body_19.stl",
+   "source": "tool_body",
+   "volume_mm3": 8061.1688977746935,
+   "faces": 112
+  },
+  {
+   "file": "meshes/collision/tool_body_20.stl",
+   "source": "tool_body",
+   "volume_mm3": 2793.38372944073,
+   "faces": 32
+  },
+  {
+   "file": "meshes/collision/tool_body_21.stl",
+   "source": "tool_body",
+   "volume_mm3": 4162.597315428154,
+   "faces": 180
+  },
+  {
+   "file": "meshes/collision/tool_body_22.stl",
+   "source": "tool_body",
+   "volume_mm3": 2713.075527265639,
+   "faces": 48
+  },
+  {
+   "file": "meshes/collision/tool_body_23.stl",
+   "source": "tool_body",
+   "volume_mm3": 3077.4816402932315,
+   "faces": 120
+  },
+  {
+   "file": "meshes/collision/tool_body_24.stl",
+   "source": "tool_body",
+   "volume_mm3": 2365.1277131645224,
+   "faces": 42
+  },
+  {
+   "file": "meshes/collision/tool_body_25.stl",
+   "source": "tool_body",
+   "volume_mm3": 50.47522402265291,
+   "faces": 12
+  },
+  {
+   "file": "meshes/collision/tool_body_26.stl",
+   "source": "tool_body",
+   "volume_mm3": 1390.4073590482612,
+   "faces": 42
+  },
+  {
+   "file": "meshes/collision/tool_body_27.stl",
+   "source": "tool_body",
+   "volume_mm3": 232.96716902508328,
+   "faces": 16
+  },
+  {
+   "file": "meshes/collision/tool_body_28.stl",
+   "source": "tool_body",
+   "volume_mm3": 2778.4689773063183,
+   "faces": 152
+  },
+  {
+   "file": "meshes/collision/tool_body_29.stl",
+   "source": "tool_body",
+   "volume_mm3": 3324.9232466908693,
+   "faces": 50
+  },
+  {
+   "file": "meshes/collision/tool_body_30.stl",
+   "source": "tool_body",
+   "volume_mm3": 993.6457486488872,
+   "faces": 12
+  },
+  {
+   "file": "meshes/collision/tool_body_31.stl",
+   "source": "tool_body",
+   "volume_mm3": 404.15342206958894,
+   "faces": 16
+  },
+  {
+   "file": "meshes/collision/pad_L_00.stl",
+   "source": "pad_L",
+   "volume_mm3": 3308.2048971725453,
+   "faces": 264
+  },
+  {
+   "file": "meshes/collision/pad_L_01.stl",
+   "source": "pad_L",
+   "volume_mm3": 324.73151906357816,
+   "faces": 346
+  },
+  {
+   "file": "meshes/collision/pad_L_02.stl",
+   "source": "pad_L",
+   "volume_mm3": 270.696294652152,
+   "faces": 252
+  },
+  {
+   "file": "meshes/collision/pad_L_03.stl",
+   "source": "pad_L",
+   "volume_mm3": 709.537946225351,
+   "faces": 356
+  },
+  {
+   "file": "meshes/collision/elbow_L_00.stl",
+   "source": "elbow_L",
+   "volume_mm3": 533.1404539951427,
+   "faces": 286
+  },
+  {
+   "file": "meshes/collision/elbow_L_01.stl",
+   "source": "elbow_L",
+   "volume_mm3": 677.7253592584856,
+   "faces": 346
+  },
+  {
+   "file": "meshes/collision/nut_front_L_00.stl",
+   "source": "nut_front_L",
+   "volume_mm3": 509.22293742525005,
+   "faces": 20
+  },
+  {
+   "file": "meshes/collision/washer_L_00.stl",
+   "source": "washer_L",
+   "volume_mm3": 312.56671980047486,
+   "faces": 140
+  },
+  {
+   "file": "meshes/collision/nut_rear_L_00.stl",
+   "source": "nut_rear_L",
+   "volume_mm3": 509.22293742525005,
+   "faces": 20
+  },
+  {
+   "file": "meshes/collision/pad_M_00.stl",
+   "source": "pad_M",
+   "volume_mm3": 3308.204897172545,
+   "faces": 264
+  },
+  {
+   "file": "meshes/collision/pad_M_01.stl",
+   "source": "pad_M",
+   "volume_mm3": 379.51161034459943,
+   "faces": 346
+  },
+  {
+   "file": "meshes/collision/pad_M_02.stl",
+   "source": "pad_M",
+   "volume_mm3": 214.80989430832383,
+   "faces": 224
+  },
+  {
+   "file": "meshes/collision/pad_M_03.stl",
+   "source": "pad_M",
+   "volume_mm3": 700.202918183001,
+   "faces": 308
+  },
+  {
+   "file": "meshes/collision/elbow_M_00.stl",
+   "source": "elbow_M",
+   "volume_mm3": 877.893175568495,
+   "faces": 204
+  },
+  {
+   "file": "meshes/collision/elbow_M_01.stl",
+   "source": "elbow_M",
+   "volume_mm3": 293.91653186336026,
+   "faces": 184
+  },
+  {
+   "file": "meshes/collision/nut_front_M_00.stl",
+   "source": "nut_front_M",
+   "volume_mm3": 509.2229374252503,
+   "faces": 20
+  },
+  {
+   "file": "meshes/collision/washer_M_00.stl",
+   "source": "washer_M",
+   "volume_mm3": 312.56671980047497,
+   "faces": 140
+  },
+  {
+   "file": "meshes/collision/nut_rear_M_00.stl",
+   "source": "nut_rear_M",
+   "volume_mm3": 509.2229374252504,
+   "faces": 20
+  },
+  {
+   "file": "meshes/collision/pad_R_00.stl",
+   "source": "pad_R",
+   "volume_mm3": 3308.204897172546,
+   "faces": 264
+  },
+  {
+   "file": "meshes/collision/pad_R_01.stl",
+   "source": "pad_R",
+   "volume_mm3": 215.1946280044843,
+   "faces": 346
+  },
+  {
+   "file": "meshes/collision/pad_R_02.stl",
+   "source": "pad_R",
+   "volume_mm3": 214.68187404518716,
+   "faces": 224
+  },
+  {
+   "file": "meshes/collision/pad_R_03.stl",
+   "source": "pad_R",
+   "volume_mm3": 858.6944929902678,
+   "faces": 316
+  },
+  {
+   "file": "meshes/collision/elbow_R_00.stl",
+   "source": "elbow_R",
+   "volume_mm3": 316.64581094869516,
+   "faces": 212
+  },
+  {
+   "file": "meshes/collision/elbow_R_01.stl",
+   "source": "elbow_R",
+   "volume_mm3": 815.1509615455639,
+   "faces": 290
+  },
+  {
+   "file": "meshes/collision/nut_front_R_00.stl",
+   "source": "nut_front_R",
+   "volume_mm3": 509.22293742525056,
+   "faces": 20
+  },
+  {
+   "file": "meshes/collision/washer_R_00.stl",
+   "source": "washer_R",
+   "volume_mm3": 312.56671980047497,
+   "faces": 140
+  },
+  {
+   "file": "meshes/collision/nut_rear_R_00.stl",
+   "source": "nut_rear_R",
+   "volume_mm3": 509.22293742525056,
+   "faces": 20
+  },
+  {
+   "file": "meshes/collision/collector_00.stl",
+   "source": "collector",
+   "volume_mm3": 3065.545593343714,
+   "faces": 168
+  },
+  {
+   "file": "meshes/collision/collector_01.stl",
+   "source": "collector",
+   "volume_mm3": 1604.26675068719,
+   "faces": 84
+  },
+  {
+   "file": "meshes/collision/collector_02.stl",
+   "source": "collector",
+   "volume_mm3": 1479.5841264107673,
+   "faces": 84
+  },
+  {
+   "file": "meshes/collision/scanner_se4710_00.stl",
+   "source": "scanner_se4710",
+   "volume_mm3": 2474.6309999999944,
+   "faces": 12
+  },
+  {
+   "file": "meshes/collision/decoder_pl3307_00.stl",
+   "source": "decoder_pl3307",
+   "volume_mm3": 6692.107967999999,
+   "faces": 12
+  },
+  {
+   "file": "meshes/collision/camera_gemini305_00.stl",
+   "source": "camera_gemini305",
+   "volume_mm3": 38514.63854854308,
+   "faces": 188
+  }
+ ],
+ "hull_over_part_volume": {
+  "tool_body": 1.699,
+  "pad_L": 1.101,
+  "elbow_L": 1.108,
+  "nut_front_L": 1.861,
+  "washer_L": 1.374,
+  "nut_rear_L": 1.861,
+  "pad_M": 1.098,
+  "elbow_M": 1.072,
+  "nut_front_M": 1.861,
+  "washer_M": 1.374,
+  "nut_rear_M": 1.861,
+  "pad_R": 1.097,
+  "elbow_R": 1.036,
+  "nut_front_R": 1.861,
+  "washer_R": 1.374,
+  "nut_rear_R": 1.861,
+  "collector": 1.188,
+  "scanner_se4710": 1.005,
+  "decoder_pl3307": 1.0,
+  "camera_gemini305": 1.0
+ },
+ "n_pieces": 65,
+ "total_hull_over_total_volume": 1.346
+}

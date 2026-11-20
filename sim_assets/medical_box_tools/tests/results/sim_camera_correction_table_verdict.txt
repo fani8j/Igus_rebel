@@ -1,0 +1,12 @@
+| axis (one at a time) | W open loop (Isaac, neighbours <= 3 mm / <= 5 mm) | W with camera (Isaac) |
+|---|---|---|
+| cycle time | 17.2 s | 17.8 s (17.6-18.1 s depending on the shift) |
+| lateral (cabinet / AMR) | 1.5 mm / 3 mm (2 mm: 3.4, 3 mm: 3.3, 4 mm: 7.2, 5 mm: 5.8, 6 mm: 8.7 mm) | +-8 mm tested, 6 mm: 0.65 mm, -8 mm: 0.69 mm; +-10 mm aliases to +-7 mm and picks the neighbour: tolerance is the 17 mm pitch (prior of +-8.5 mm for the right carton) |
+| yaw about the AMR origin | < 0.25 deg (0.25 deg passes, 0.5 deg misses the spine) | 2 deg tested (30 mm at the shelf, aliased to the neighbour carton): neighbours 0.36 mm; gate 3 deg |
+| yaw about the target spine | +-1 deg (W study) | corrected up to the 3 deg gate |
+| depth | +-1.5 mm (press criterion; pick completes at +-5 mm) | -10 mm tested (press travel 5.0 mm, neighbours 0.35 mm); +9 mm kinematic OK, +10 mm fail closed (IK); gate 12 mm |
+| height | -1 .. +4 mm | +-4 mm tested (0.56 / 1.09 mm); kinematic +-6 mm OK, gate 8 mm |
+| combinations | fail | (6, 5, 1 deg, 4 mm) passes, neighbours 0.8 mm |
+| right-arm calibration, lateral (not visible to the camera) | - | <= 4 mm for 3 mm, <= 6 mm for 5 mm (4 mm: 2.6, 5 mm: 3.1, 6 mm: 4.6 mm); 2 mm: 0.4 mm |
+| right-arm calibration, yaw about its base | - | <= 0.2 deg for 3 mm; 0.25 deg: 3.6 mm (< 5), 0.5 deg: 8.6 mm (fail) |
+| pad seating offset on the spine | - | <= 4 mm passes (0.38 mm), 6 mm: left tool touches the neighbours (fail) |

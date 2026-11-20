@@ -1,0 +1,10 @@
+| | plan F | plan W (14 mm per side) |
+|---|---|---|
+| cycle, carton lifted 50 mm (plan = Isaac, no gate wait) | 14.9 s | 17.2 s (two-stage close 16.9 s, 50 mm/s pull / extract 19.1 s) |
+| Isaac nominal | PASS | PASS (also two-stage and 50 mm/s variants) |
+| lateral | < 2 mm: fingers rub from 2 mm, neighbours 6.2 mm at 4 mm | about +-1.5 mm: no finger contact, but clamp push gives neighbours 3.4 mm at 2 mm, 3.3 at 3 mm, 8.7 at 6 mm |
+| yaw about the AMR origin (1 deg = 15 mm at the shelf) | < 0.1 deg (rub), 0.25 deg short pull | +-0.25 deg passes, 0.5 deg fails (vacuum misses the spine) |
+| yaw about the target spine | not tested in Isaac (kinematic: fails the 3 mm finger rule from 0.25 deg) | +-1 deg passes (Isaac 1 deg, kinematic 1 deg) |
+| depth | +-1.5 mm press criterion (pick completes at +-5 mm) | same (the press is the same left-arm step; combo case fails only the press criterion) |
+| height | 0 .. +2 mm (-2: lift 47.9 mm) | -1 .. +4 mm (-2: lift criterion; kinematic: stop bar 4 mm above the carton, rule 3 mm) |
+| limiting check | finger gate (3.5 mm per side) and clamp push | clamp push inside the row (lateral), left tool vs neighbours 6.0 mm nominal (kinematic), stop bar height (vertical) |

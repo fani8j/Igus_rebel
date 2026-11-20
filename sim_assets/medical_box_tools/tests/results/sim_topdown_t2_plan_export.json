@@ -1,0 +1,173 @@
+{
+ "cmd": "tools/export_plan_topdown_t2.py",
+ "pose": {
+  "d": 0.38,
+  "lat": 0.08,
+  "lift": -0.6235,
+  "sl": -0.005973,
+  "sr": 0.005973
+ },
+ "cfg": {
+  "P": 0.13,
+  "theta": 15,
+  "sig": 1,
+  "s": 0.0425,
+  "roll": 0.0
+ },
+ "left_variants_failed": [
+  "variant 0: L0 home->stage: collision in every tried joint-space transit (direct, joint-ordered, random via points) (all 1 IK branches of the stage pose tried)"
+ ],
+ "left": {
+  "stage_variant": 1,
+  "q_pulled": [
+   -0.49778793782378455,
+   1.6438696948218543,
+   1.3106645048445271,
+   -0.5938170256502523,
+   -0.712473901905734,
+   0.13625568650024128
+  ],
+  "jm_deg": 28.513601329539597,
+  "clr_mm": {
+   "arm_cabinet": 90.3,
+   "arm_blocks": 72.6,
+   "arm_carton": 72.1,
+   "tool_cabinet": 31.9,
+   "tool_neighbours": 6.0,
+   "robot_amr": 354.5,
+   "robot_stand": 49.3,
+   "arm_arm": 134.5,
+   "tool_tool": 380.9
+  }
+ },
+ "recheck_hold": {
+  "n_checked": 697,
+  "n_violations": 0,
+  "violations": [],
+  "min_joint_margin_deg": 27.79,
+  "min_slack_mm_by_rule": {
+   "arm_arm": 10.1,
+   "arm_blocks": 57.6,
+   "arm_cabinet": 27.7,
+   "arm_carton": 51.7,
+   "robot_amr": 305.3,
+   "robot_stand": 3.7,
+   "tool_cabinet": 2.6,
+   "tool_neighbours": 3.0,
+   "tool_tool": 12.0
+  }
+ },
+ "recheck_release_first": {
+  "n_checked": 649,
+  "n_violations": 0,
+  "violations": [],
+  "min_joint_margin_deg": 27.79,
+  "min_slack_mm_by_rule": {
+   "arm_arm": 102.1,
+   "arm_blocks": 57.6,
+   "arm_cabinet": 51.7,
+   "arm_carton": 57.1,
+   "robot_amr": 305.3,
+   "robot_stand": 3.7,
+   "tool_cabinet": 11.3,
+   "tool_neighbours": 3.0,
+   "tool_tool": 302.1
+  }
+ },
+ "right_hold_eval": {
+  "stage_up": 0.0,
+  "jm_deg": 29.785863208745614,
+  "slack_mm": {
+   "arm_cabinet": 51.9,
+   "arm_blocks": 58.0,
+   "arm_carton": 109.6,
+   "tool_cabinet": 27.9,
+   "tool_neighbours": 48.5,
+   "robot_amr": 517.2,
+   "robot_stand": 35.7,
+   "arm_arm": 30.7,
+   "tool_tool": 12.0,
+   "carton_static": 0.2,
+   "carton_stand": 325.3,
+   "carton_amr": 384.7,
+   "carton_left": 62.1
+  },
+  "branch_q_deg": [
+   36.6,
+   67.0,
+   36.9,
+   -9.9,
+   64.2,
+   129.9
+  ]
+ },
+ "right_extract_eval": {
+  "jm_deg": 27.78716905013272,
+  "slack_mm": {
+   "arm_cabinet": 51.9,
+   "arm_blocks": 58.0,
+   "arm_carton": 109.6,
+   "tool_cabinet": 27.9,
+   "tool_neighbours": 48.5,
+   "robot_amr": 434.2,
+   "robot_stand": 74.6,
+   "arm_arm": 187.3,
+   "tool_tool": 870.1,
+   "carton_static": 0.2,
+   "carton_stand": 183.2,
+   "carton_amr": 277.6,
+   "carton_left": 232.9
+  },
+  "D_mm": 152.0
+ },
+ "right_release_first_eval": {
+  "stage_up": 0.0,
+  "jm_deg": 27.78716905013272,
+  "slack_mm": {
+   "arm_cabinet": 51.9,
+   "arm_blocks": 58.0,
+   "arm_carton": 109.6,
+   "tool_cabinet": 27.9,
+   "tool_neighbours": 48.5,
+   "robot_amr": 434.2,
+   "robot_stand": 35.7,
+   "arm_arm": 130.5,
+   "tool_tool": 318.9,
+   "carton_static": 0.2,
+   "carton_stand": 183.2,
+   "carton_amr": 277.6,
+   "carton_left": 232.9
+  }
+ },
+ "durations_s": {
+  "hold": {
+   "left:L0 home->stage": 5.5,
+   "left:L0b stage->pre": 2.6,
+   "left:L1 approach": 3.2,
+   "left:L2 press": 0.0,
+   "left:L3 pull": 2.9,
+   "left:L4 retract 100 mm": 2.2,
+   "left:L4b retract to stage": 1.5,
+   "left:L5 ->home": 7.8,
+   "right:R0 home->stage": 7.2,
+   "right:R1 descend 70 mm": 4.1,
+   "right:R4 extract": 3.2,
+   "right:R5 lift 50 mm": 3.0
+  },
+  "release_first": {
+   "left:L0 home->stage": 5.5,
+   "left:L0b stage->pre": 2.6,
+   "left:L1 approach": 3.2,
+   "left:L2 press": 0.0,
+   "left:L3 pull": 2.9,
+   "left:L4 retract 100 mm": 2.2,
+   "left:L4b retract to stage": 1.5,
+   "left:L5 ->home": 6.9,
+   "right:R0 home->stage": 7.2,
+   "right:R1 descend 70 mm": 4.1,
+   "right:R4 extract": 3.2,
+   "right:R5 lift 50 mm": 3.0
+  }
+ },
+ "elapsed_s": 146
+}

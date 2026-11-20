@@ -210,8 +210,11 @@ class Robot:
             P = np.array([(r * math.cos(a), r * math.sin(a), z) for z in zs for a in ang] + [(0, 0, -L / 2), (0, 0, L / 2)])
         else:
             fn = g.filename
-            pk, rel = fn[len('package://'):].split('/', 1)
-            m = trimesh.load(str(PKG[pk] / rel), force='mesh')
+            if fn.startswith('file://'):                      # absolute mesh URI (scratch URDF of a tool variant, e.g. suction tool v6); package:// behaviour unchanged
+                m = trimesh.load(fn[len('file://'):], force='mesh')
+            else:
+                pk, rel = fn[len('package://'):].split('/', 1)
+                m = trimesh.load(str(PKG[pk] / rel), force='mesh')
             sc = getattr(g, 'scale', None)
             V = np.asarray(m.vertices, float) * (np.asarray(sc, float) if sc is not None else 1.0)
             hull = trimesh.Trimesh(V, m.faces).convex_hull

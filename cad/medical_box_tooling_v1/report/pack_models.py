@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Packs the suction tool and gripper visual STLs (metres, link6 frame) into media/models.js for the report's 3D viewer.
 
-Usage: python3 pack_models.py [--suction-dir ../suction_tool_v5]
+Usage: python3 pack_models.py [--suction-dir ../suction_tool_v7]
 Vertices are de-duplicated and stored as base64 Float32 positions + Uint32 indices; the page builds BufferGeometries from them.
 """
 import argparse
@@ -24,6 +24,8 @@ SUCTION_COLORS = {          # part-name prefix -> (colour, label)
     'tube_': ('#e8e8e8', 'Ø4 tubes'),
     'trunk_tube': ('#e8e8e8', 'Ø4 tubes'),
     'collector': ('#d9a21b', 'Collector'),
+    'scanner_se4710': ('#2a8a4a', 'SE4710 scanner'),
+    'decoder_pl3307': ('#2a8a4a', 'PL3307 decoder'),
 }
 GRIPPER_BASE = {
     'base_flange_disc': ('#7d8590', 'Flange'),
@@ -63,7 +65,7 @@ def pick(name, table):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--suction-dir', default=str(HERE.parent / 'suction_tool_v5'))
+    ap.add_argument('--suction-dir', default=str(HERE.parent / 'suction_tool_v7'))
     ap.add_argument('--gripper-dir', default=str(HERE.parent / 'gripper_tool'))
     ap.add_argument('--out', default=str(HERE / 'media' / 'models.js'))
     a = ap.parse_args()

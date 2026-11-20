@@ -1,0 +1,64 @@
+{
+ "suction_tcp": {
+  "pos_err_mm": 0.0,
+  "ang_err_deg": 0.0
+ },
+ "suction_tcp_compressed": {
+  "pos_err_mm": 0.0,
+  "ang_err_deg": 0.0
+ },
+ "wrist_camera_mount": {
+  "pos_err_mm": 0.0,
+  "ang_err_deg": 0.0
+ },
+ "wrist_camera_color_optical_frame": {
+  "pos_err_mm": 0.0,
+  "ang_err_deg": 0.0
+ },
+ "scanner_optical_frame": {
+  "pos_err_mm": 0.0,
+  "ang_err_deg": 0.0
+ },
+ "pad_1_suction_frame": {
+  "pos_err_mm": 0.0,
+  "ang_err_deg": 0.0
+ },
+ "pad_2_suction_frame": {
+  "pos_err_mm": 0.0,
+  "ang_err_deg": 0.0
+ },
+ "pad_3_suction_frame": {
+  "pos_err_mm": 0.0,
+  "ang_err_deg": 0.0
+ },
+ "attach_1_vs_urdf_pad_frame": {
+  "pos_err_mm": 0.0,
+  "ang_err_deg": 0.0011
+ },
+ "buffer_1_vs_urdf_pad_frame": {
+  "pos_err_mm": 0.0,
+  "ang_err_deg": 0.0011
+ },
+ "attach_2_vs_urdf_pad_frame": {
+  "pos_err_mm": 0.0,
+  "ang_err_deg": 0.0011
+ },
+ "buffer_2_vs_urdf_pad_frame": {
+  "pos_err_mm": 0.0,
+  "ang_err_deg": 0.0011
+ },
+ "attach_3_vs_urdf_pad_frame": {
+  "pos_err_mm": 0.0,
+  "ang_err_deg": 0.0011
+ },
+ "buffer_3_vs_urdf_pad_frame": {
+  "pos_err_mm": 0.0,
+  "ang_err_deg": 0.0011
+ },
+ "tool_prim_in_link6_identity": 2.7755575615628914e-17,
+ "worst": {
+  "pos_mm": 6.726228906244238e-06,
+  "ang_deg": 0.0011248680825923642,
+  "ok": true
+ }
+}

@@ -1,0 +1,119 @@
+{
+ "printed": [
+  {
+   "arm": "left",
+   "part": "cup_cartridge",
+   "kind": "printed",
+   "volume_cm3": 11.084912977948035,
+   "mass_g": 11.971706016183877,
+   "material": "PA12-CF (carbon-fibre nylon), FDM/SLS",
+   "orient": "seat face down on the bed (O-ring groove face, flat), boss axis along +x: the boss is a horizontal cylinder, add 45 deg teardrop to the insert hole if the slicer bridges it"
+  },
+  {
+   "arm": "left",
+   "part": "receiver_left",
+   "kind": "printed",
+   "volume_cm3": 27.915952503573934,
+   "mass_g": 30.14922870385985,
+   "material": "PA12-CF (carbon-fibre nylon), FDM/SLS",
+   "orient": "sealing (seat) face DOWN on the bed (best flatness), plate on the bed, gusset + foot rising behind it: support under the gusset / foot overhang (support volume not computed)"
+  },
+  {
+   "arm": "left",
+   "part": "v8_pad_left",
+   "kind": "printed_delta",
+   "volume_cm3": 7.498844634814525,
+   "mass_g": 8.098752205599688,
+   "material": "PA12-CF (carbon-fibre nylon), FDM/SLS",
+   "orient": null
+  },
+  {
+   "arm": "right",
+   "part": "cup_cartridge",
+   "kind": "printed",
+   "volume_cm3": 11.084912977948035,
+   "mass_g": 11.971706016183877,
+   "material": "PA12-CF (carbon-fibre nylon), FDM/SLS",
+   "orient": "seat face down on the bed (O-ring groove face, flat), boss axis along +x: the boss is a horizontal cylinder, add 45 deg teardrop to the insert hole if the slicer bridges it"
+  },
+  {
+   "arm": "right",
+   "part": "receiver_right",
+   "kind": "printed",
+   "volume_cm3": 33.32839995798504,
+   "mass_g": 35.99467195462385,
+   "material": "PA12-CF (carbon-fibre nylon), FDM/SLS",
+   "orient": "sealing (seat) face DOWN on the bed (best flatness), plate on the bed, gusset + foot rising behind it: support under the gusset / foot overhang (support volume not computed)"
+  }
+ ],
+ "stl": {
+  "cup_cartridge": {
+   "watertight": true,
+   "volume_cm3": 11.084004555118883,
+   "frame": "cartridge frame C (seat face z = 0 on the bed, +z up)",
+   "bbox_mm": [
+    [
+     -20.0,
+     -17.0,
+     0.0
+    ],
+    [
+     21.0,
+     17.0,
+     19.0
+    ]
+   ]
+  },
+  "receiver_left": {
+   "watertight": true,
+   "volume_cm3": 27.91542641358822,
+   "frame": "link6 frame (mm); orient on the bed in the slicer, see README print notes",
+   "bbox_mm": [
+    [
+     -61.0,
+     -18.0,
+     67.0
+    ],
+    [
+     7.46,
+     34.0,
+     116.39
+    ]
+   ]
+  },
+  "v8_pad_left": {
+   "watertight": true,
+   "volume_cm3": 7.4990058984406085,
+   "frame": "link6 frame (mm); orient on the bed in the slicer, see README print notes",
+   "bbox_mm": [
+    [
+     -14.39,
+     -11.6,
+     79.09
+    ],
+    [
+     15.12,
+     11.6,
+     111.56
+    ]
+   ]
+  },
+  "receiver_right": {
+   "watertight": true,
+   "volume_cm3": 33.32801098774684,
+   "frame": "link6 frame (mm); orient on the bed in the slicer, see README print notes",
+   "bbox_mm": [
+    [
+     -21.0,
+     -76.0,
+     85.0
+    ],
+    [
+     34.0,
+     -24.0,
+     124.0
+    ]
+   ]
+  }
+ }
+}

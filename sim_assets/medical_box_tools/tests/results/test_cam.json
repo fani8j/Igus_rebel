@@ -1,0 +1,215 @@
+{
+ "bias": {
+  "lateral": 0.0,
+  "depth": 0.0,
+  "height": 0.0,
+  "yaw": 0.0
+ },
+ "rows": [
+  {
+   "label": "nom",
+   "inject": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "cal": [
+    0,
+    0
+   ],
+   "pad_mm": 0.0,
+   "est_src": "oracle",
+   "truth_mm": {
+    "lat": 0.0,
+    "lat_wrapped": 0.0,
+    "depth": 0.0,
+    "height": 0.0,
+    "yaw_deg": 0.0
+   },
+   "est_mm": {
+    "lat": 0.0,
+    "depth": 0.0,
+    "height": 0.0,
+    "yaw_deg": 0.0
+   },
+   "alias_pitches": 0,
+   "est_compute_s": 9.5367431640625e-07,
+   "correction_compute_s": 0.021061182022094727,
+   "status": "PASS",
+   "first_violation": null,
+   "violated": [],
+   "min_clearance_mm": {
+    "X.arm_arm": 20.2,
+    "X.tool_tool": 21.5,
+    "R.tool_carton": 3.5,
+    "L.tool_neighbours": 6.1,
+    "R.tool_neighbours": 51.5,
+    "L.tool_cabinet": 26.4,
+    "R.tool_cabinet": 43.0
+   },
+   "residual_grasp_lat_mm": 3.469446951953614e-15,
+   "residual_grasp_depth_mm": 3.469446951953614e-14,
+   "cycle_s": 17.79472048143865,
+   "left_home_s": 19.66767441959299,
+   "capture_stop_s": 0.6,
+   "n_ik": 142
+  },
+  {
+   "label": "lat6",
+   "inject": [
+    6,
+    0,
+    0,
+    0
+   ],
+   "cal": [
+    0,
+    0
+   ],
+   "pad_mm": 0.0,
+   "est_src": "oracle",
+   "truth_mm": {
+    "lat": 6.000000000000005,
+    "lat_wrapped": 6.000000000000005,
+    "depth": 0.0,
+    "height": 0.0,
+    "yaw_deg": 0.0
+   },
+   "est_mm": {
+    "lat": 6.000000000000005,
+    "depth": 0.0,
+    "height": 0.0,
+    "yaw_deg": 0.0
+   },
+   "alias_pitches": 0,
+   "est_compute_s": 4.76837158203125e-07,
+   "correction_compute_s": 0.009446144104003906,
+   "status": "PASS",
+   "first_violation": null,
+   "violated": [],
+   "min_clearance_mm": {
+    "X.arm_arm": 19.8,
+    "X.tool_tool": 21.5,
+    "R.tool_carton": 3.5,
+    "L.tool_neighbours": 6.1,
+    "R.tool_neighbours": 51.5,
+    "L.tool_cabinet": 26.4,
+    "R.tool_cabinet": 43.0
+   },
+   "residual_grasp_lat_mm": 3.469446951953614e-15,
+   "residual_grasp_depth_mm": 3.469446951953614e-14,
+   "cycle_s": 17.798766660010767,
+   "left_home_s": 19.736201771094727,
+   "capture_stop_s": 0.6,
+   "n_ik": 143
+  },
+  {
+   "label": "lat6yaw1",
+   "inject": [
+    23.0,
+    0,
+    1,
+    0
+   ],
+   "cal": [
+    0,
+    0
+   ],
+   "pad_mm": 0.0,
+   "est_src": "oracle",
+   "truth_mm": {
+    "lat": -10.289277053995749,
+    "lat_wrapped": 6.710722946004253,
+    "depth": -1.4337308002895925,
+    "height": 0.0,
+    "yaw_deg": 1.0
+   },
+   "est_mm": {
+    "lat": 6.710722946004253,
+    "depth": -1.4337308002895925,
+    "height": 0.0,
+    "yaw_deg": 1.0
+   },
+   "alias_pitches": -1,
+   "est_compute_s": 2.384185791015625e-07,
+   "correction_compute_s": 0.008669137954711914,
+   "status": "PASS",
+   "first_violation": null,
+   "violated": [],
+   "min_clearance_mm": {
+    "X.arm_arm": 19.9,
+    "X.tool_tool": 21.5,
+    "R.tool_carton": 3.5,
+    "L.tool_neighbours": 6.1,
+    "R.tool_neighbours": 51.8,
+    "L.tool_cabinet": 25.2,
+    "R.tool_cabinet": 43.3
+   },
+   "residual_grasp_lat_mm": -0.002589182341330293,
+   "residual_grasp_depth_mm": -0.2966909094338152,
+   "cycle_s": 17.74745773276352,
+   "left_home_s": 19.801092771989577,
+   "capture_stop_s": 0.6,
+   "n_ik": 143
+  },
+  {
+   "label": "open_lat6",
+   "inject": [
+    6,
+    0,
+    0,
+    0
+   ],
+   "cal": [
+    0,
+    0
+   ],
+   "pad_mm": 0.0,
+   "est_src": "none",
+   "truth_mm": {
+    "lat": 6.000000000000005,
+    "lat_wrapped": 6.000000000000005,
+    "depth": 0.0,
+    "height": 0.0,
+    "yaw_deg": 0.0
+   },
+   "est_mm": {
+    "lat": 0.0,
+    "depth": 0.0,
+    "height": 0.0,
+    "yaw_deg": 0.0
+   },
+   "alias_pitches": 0,
+   "est_compute_s": 2.384185791015625e-07,
+   "correction_compute_s": 0.0,
+   "status": "FAIL",
+   "first_violation": [
+    5.34,
+    "L.tool_neighbours",
+    2.7,
+    3.0,
+    "L1 approach",
+    "idle"
+   ],
+   "violated": [
+    "L.tool_neighbours"
+   ],
+   "min_clearance_mm": {
+    "X.arm_arm": 20.2,
+    "X.tool_tool": 21.5,
+    "R.tool_carton": 3.5,
+    "L.tool_neighbours": 0.1,
+    "R.tool_neighbours": 51.5,
+    "L.tool_cabinet": 26.4,
+    "R.tool_cabinet": 43.0
+   },
+   "residual_grasp_lat_mm": -6.000000000000002,
+   "residual_grasp_depth_mm": 3.469446951953614e-14,
+   "cycle_s": 17.194523594536427,
+   "left_home_s": 19.06747753269077,
+   "capture_stop_s": 0.6,
+   "n_ik": null
+  }
+ ]
+}

@@ -1,0 +1,1007 @@
+{
+ "mode": "topdown",
+ "runs": [
+  {
+   "pull_out_mm": 130.0,
+   "target": "T2",
+   "shelf": 2,
+   "box": "accuforce",
+   "which": "mid",
+   "variant": "parallel",
+   "mode": "topdown",
+   "thickness_mm": 16.0,
+   "clear_height_mm": 229.99999999999997,
+   "carton_path": "/World/Cartons/Shelf_02/accuforce_029",
+   "vacuum_kpa": 50.0,
+   "steps": {
+    "1_press": {
+     "compression_mm": [
+      0.27649416006170213,
+      0.302131287753582,
+      0.3411343786865473
+     ],
+     "carton_pushed_back_mm": 4.311129450798035,
+     "travel_past_contact_mm": 4.617716059631978,
+     "ok": true
+    },
+    "2_vacuum": {
+     "status": "Closed",
+     "gripped": [
+      "/World/Cartons/Shelf_02/accuforce_029"
+     ],
+     "ok": true,
+     "gate_s": 0.5
+    },
+    "3_pull": {
+     "carton_disp_mm": 133.82317125797272,
+     "carton_net_disp_from_rest_mm": 129.91823256015778,
+     "status": "Closed",
+     "monitor_tripped": null,
+     "monitor_max_pad_tension_N": 0.9383240938186646,
+     "coaxial_limit_per_pad_N": 5.8,
+     "neighbour_disp_mm": 0.005252997492327092,
+     "neighbour_tilt_deg": 0.0026032402052709657,
+     "carton_yaw_tilt_deg": 0.027823411016284664,
+     "arm_joint_err_max_rad_during_pull": 0.057531041600794586,
+     "pull_speed_mm_s": 50.0,
+     "ok": true
+    },
+    "4a_approach": {
+     "carton_shift_mm": 1.0523199931563756,
+     "neighbour_disp_mm": 0.005252997492327092,
+     "gripper_carton_contacts_before_clamp": 0,
+     "ok": true
+    },
+    "4b_clamp": {
+     "gap_mm": 15.99922225996852,
+     "gap_error_mm": -0.0007777400314809557,
+     "carton_shift_during_close_mm": 0.46963150634919676,
+     "finger_effort_N": 20.75244903564453,
+     "force_gate_wait_s": 0.0,
+     "ok": true
+    },
+    "5_release_after_clamp": {
+     "status": "Open",
+     "carton_shift_mm": 0.4628237887903044,
+     "max_tilt_x_so_far_deg": 0.04415303433522143,
+     "ok": true
+    },
+    "6_extract": {
+     "carton_travel_mm": 149.9861478805542,
+     "gripper_travel_mm": 150.14467388391495,
+     "slip_mm": 0.013891722737767535,
+     "carton_lift_max_mm": 0.5397200584411621,
+     "neighbour_disp_mm": 0.7139509416840213,
+     "neighbour_tilt_deg": 0.06009301245269966,
+     "carton_rotation_deg": 0.2694605788020284,
+     "carton_rear_end_y_mm": 39.19605910778046,
+     "shelf_front_edge_y_mm": 49.999999999999986,
+     "arm_joint_err_max_rad": 0.0521418090936725,
+     "extract_speed_mm_s": 50.0,
+     "ok": true
+    },
+    "7_lift50": {
+     "carton_rise_mm": 49.93778467178345,
+     "slip_mm_total": 0.061866623419065916,
+     "carton_rotation_deg": 0.2883379890077415,
+     "carton_rotation_final_deg": 0.25024829185003555,
+     "ok": true
+    },
+    "8_left_home": {
+     "max_joint_dev_from_home_rad": 0.0030393614433705807,
+     "carton_shift_since_lift_mm": 0.0,
+     "ok": true
+    }
+   },
+   "notes": [],
+   "parking": {
+    "d_mm": 380.0,
+    "lateral_mm": 80.0,
+    "lift_m": [
+     -0.6235,
+     -0.6235
+    ],
+    "slider_left_m": -0.005973,
+    "slider_right_m": 0.005973
+   },
+   "clamp_series_t_gap_mm_force_N": [
+    [
+     0.025,
+     22.76,
+     0.01
+    ],
+    [
+     0.05,
+     22.332,
+     0.0
+    ],
+    [
+     0.075,
+     21.853,
+     0.0
+    ],
+    [
+     0.1,
+     21.358,
+     0.0
+    ],
+    [
+     0.125,
+     20.86,
+     0.0
+    ],
+    [
+     0.15,
+     20.36,
+     0.0
+    ],
+    [
+     0.175,
+     19.86,
+     0.0
+    ],
+    [
+     0.2,
+     19.36,
+     0.0
+    ],
+    [
+     0.225,
+     18.86,
+     0.0
+    ],
+    [
+     0.25,
+     18.36,
+     0.0
+    ],
+    [
+     0.275,
+     17.86,
+     0.0
+    ],
+    [
+     0.3,
+     17.36,
+     0.0
+    ],
+    [
+     0.325,
+     16.86,
+     0.0
+    ],
+    [
+     0.35,
+     16.36,
+     0.0
+    ],
+    [
+     0.375,
+     16.177,
+     3.11
+    ],
+    [
+     0.4,
+     16.089,
+     5.08
+    ],
+    [
+     0.425,
+     15.993,
+     6.27
+    ],
+    [
+     0.45,
+     15.98,
+     5.25
+    ],
+    [
+     0.475,
+     15.971,
+     6.09
+    ],
+    [
+     0.5,
+     15.965,
+     6.82
+    ],
+    [
+     0.525,
+     15.958,
+     7.72
+    ],
+    [
+     0.55,
+     15.952,
+     8.67
+    ],
+    [
+     0.575,
+     15.946,
+     9.53
+    ],
+    [
+     0.6,
+     15.94,
+     10.41
+    ],
+    [
+     0.625,
+     15.934,
+     11.2
+    ],
+    [
+     0.65,
+     15.927,
+     12.02
+    ],
+    [
+     0.675,
+     15.921,
+     12.78
+    ],
+    [
+     0.7,
+     15.915,
+     13.64
+    ],
+    [
+     0.725,
+     15.909,
+     14.49
+    ],
+    [
+     0.75,
+     15.903,
+     15.32
+    ],
+    [
+     0.775,
+     15.897,
+     16.1
+    ],
+    [
+     0.8,
+     15.89,
+     16.98
+    ],
+    [
+     0.825,
+     15.885,
+     17.84
+    ],
+    [
+     0.85,
+     15.883,
+     18.36
+    ],
+    [
+     0.875,
+     15.896,
+     18.28
+    ],
+    [
+     0.9,
+     15.913,
+     18.29
+    ],
+    [
+     0.925,
+     15.933,
+     18.37
+    ],
+    [
+     0.95,
+     15.952,
+     18.38
+    ],
+    [
+     0.975,
+     15.969,
+     18.42
+    ],
+    [
+     1.0,
+     15.985,
+     18.42
+    ],
+    [
+     1.025,
+     15.998,
+     18.42
+    ],
+    [
+     1.05,
+     15.989,
+     17.62
+    ],
+    [
+     1.075,
+     16.005,
+     23.79
+    ],
+    [
+     1.1,
+     16.005,
+     21.13
+    ],
+    [
+     1.125,
+     16.003,
+     20.79
+    ],
+    [
+     1.15,
+     16.002,
+     20.75
+    ],
+    [
+     1.175,
+     16.001,
+     20.71
+    ],
+    [
+     1.2,
+     16.001,
+     20.71
+    ],
+    [
+     1.225,
+     16.0,
+     20.7
+    ],
+    [
+     1.25,
+     16.0,
+     20.73
+    ],
+    [
+     1.275,
+     16.0,
+     20.72
+    ],
+    [
+     1.3,
+     15.999,
+     20.77
+    ],
+    [
+     1.325,
+     15.999,
+     20.76
+    ],
+    [
+     1.35,
+     15.999,
+     20.77
+    ],
+    [
+     1.375,
+     15.992,
+     24.14
+    ],
+    [
+     1.4,
+     16.001,
+     24.06
+    ],
+    [
+     1.425,
+     15.942,
+     24.1
+    ],
+    [
+     1.45,
+     15.997,
+     24.82
+    ],
+    [
+     1.475,
+     15.997,
+     24.84
+    ],
+    [
+     1.5,
+     15.998,
+     24.9
+    ],
+    [
+     1.525,
+     15.999,
+     24.25
+    ],
+    [
+     1.55,
+     16.0,
+     24.2
+    ],
+    [
+     1.575,
+     15.999,
+     24.3
+    ],
+    [
+     1.6,
+     16.0,
+     24.24
+    ],
+    [
+     1.625,
+     16.0,
+     24.25
+    ],
+    [
+     1.65,
+     16.001,
+     24.38
+    ],
+    [
+     1.675,
+     15.999,
+     24.31
+    ],
+    [
+     1.7,
+     16.008,
+     24.26
+    ],
+    [
+     1.725,
+     16.001,
+     24.26
+    ],
+    [
+     1.75,
+     16.001,
+     24.33
+    ],
+    [
+     1.775,
+     16.001,
+     24.31
+    ],
+    [
+     1.8,
+     16.0,
+     24.25
+    ],
+    [
+     1.825,
+     16.001,
+     24.31
+    ],
+    [
+     1.85,
+     16.0,
+     24.26
+    ],
+    [
+     1.875,
+     16.0,
+     24.29
+    ],
+    [
+     1.9,
+     16.009,
+     24.3
+    ],
+    [
+     1.925,
+     16.008,
+     24.32
+    ],
+    [
+     1.95,
+     16.001,
+     24.31
+    ],
+    [
+     1.975,
+     16.0,
+     24.34
+    ],
+    [
+     2.0,
+     16.0,
+     24.3
+    ],
+    [
+     2.025,
+     16.001,
+     24.25
+    ],
+    [
+     2.05,
+     16.0,
+     24.29
+    ],
+    [
+     2.075,
+     16.0,
+     24.29
+    ],
+    [
+     2.1,
+     16.001,
+     24.31
+    ],
+    [
+     2.125,
+     16.0,
+     24.31
+    ],
+    [
+     2.15,
+     16.0,
+     24.26
+    ],
+    [
+     2.175,
+     16.0,
+     24.31
+    ],
+    [
+     2.2,
+     16.007,
+     24.34
+    ],
+    [
+     2.225,
+     16.0,
+     24.31
+    ],
+    [
+     2.25,
+     16.0,
+     24.29
+    ],
+    [
+     2.275,
+     16.001,
+     24.31
+    ],
+    [
+     2.3,
+     16.009,
+     24.36
+    ],
+    [
+     2.325,
+     16.0,
+     24.3
+    ],
+    [
+     2.35,
+     16.0,
+     24.29
+    ],
+    [
+     2.375,
+     16.0,
+     24.28
+    ],
+    [
+     2.4,
+     16.0,
+     24.29
+    ],
+    [
+     2.425,
+     16.0,
+     24.34
+    ],
+    [
+     2.45,
+     16.0,
+     24.35
+    ],
+    [
+     2.475,
+     16.0,
+     24.32
+    ]
+   ],
+   "timeline_meas": {
+    "meas": {
+     "t_clamp_start_sim": 17.275,
+     "t_force_ok_sim": 18.329166666666666,
+     "t_lift_sim": 26.833333333333332,
+     "t_left_home_sim": 29.55
+    },
+    "gate_clamp_wait_s": 0.0,
+    "plan_times": {
+     "t_press": 11.32109075174155,
+     "t_close": 11.52109075174155,
+     "t_pull": 11.82109075174155,
+     "t_pull_end": 14.704948339220056,
+     "t_seat": 7.321467709460327,
+     "up_mm": 30.0,
+     "t_desc0": 11.52109075174155,
+     "t_clamp0": 17.272778026343673,
+     "t_clamp_end": 18.322778026343673,
+     "t_vent": 18.622778026343674,
+     "t_ret0": 18.922778026343675,
+     "t_desc_end": 17.17277802634367,
+     "t_aside_end": 22.313038534452115,
+     "t_aside_mid": 21.013126269375658,
+     "t_left_home": 29.34858510542323,
+     "t_extract0": 20.122778026343674,
+     "t_extract_end": 23.333000696420026,
+     "t_lift0": 23.533000696420025,
+     "t_lift_end": 26.533000696420025,
+     "t_cycle": 26.533000696420025
+    },
+    "plan_t_end": 29.94858510542323,
+    "sim_event_times": {
+     "label@0.00": 0.0,
+     "check_press@11.47": 11.475,
+     "suction_close@11.52": 11.525,
+     "label@11.52": 11.525,
+     "check_vacuum@11.82": 11.825,
+     "check_pull@14.80": 14.808333333333334,
+     "check_approach@17.25": 17.254166666666666,
+     "label@17.27": 17.275,
+     "gate_clamp@18.32": 18.325,
+     "check_clamp@18.60": 18.604166666666668,
+     "suction_open@18.62": 18.625,
+     "check_release@18.90": 18.904166666666665,
+     "label@18.92": 18.925,
+     "snap_extract@20.11": 20.116666666666667,
+     "check_extract@23.38": 23.383333333333333,
+     "check_lift@26.83": 26.833333333333332,
+     "check_left_home@29.55": 29.55
+    },
+    "cycle_plan_s": 26.533000696420025,
+    "cycle_sim_s": 26.533000696420025,
+    "left_home_sim_s": 29.55
+   },
+   "plan_variant": "cons",
+   "plan_params": {
+    "vj": 0.5,
+    "aj": 0.5,
+    "v_high": 0.05,
+    "v_app_fast": 0.02,
+    "v_pull": 0.05,
+    "v_ret": 0.05,
+    "v_aside": 0.05,
+    "v_ext": 0.05,
+    "lift_T": 3.0,
+    "v_desc_fast": 0.02,
+    "ret_mode": "aside-",
+    "pull_settle": 0.15,
+    "up_mm": 25.0,
+    "desc_off": -0.3,
+    "ext_delay": 1.2
+   },
+   "side_force_N": 0.0,
+   "mu_cc": null,
+   "carton_states": [
+    {
+     "label": "start (after settle)",
+     "t_sim": 0.0,
+     "y_mm": 195.0000673532486,
+     "z_mm": 600.0000834465027,
+     "com_margin_to_shelf_edge_mm": 145.0000673532486,
+     "tilt_x_deg": 0.0,
+     "tilt_total_deg": 0.0
+    },
+    {
+     "label": "pulled, suction on",
+     "t_sim": 14.808333333333334,
+     "y_mm": 65.08183479309082,
+     "z_mm": 600.2733707427979,
+     "com_margin_to_shelf_edge_mm": 15.081834793090831,
+     "tilt_x_deg": 0.019241983121484275,
+     "tilt_total_deg": 0.027823411016284664
+    },
+    {
+     "label": "gripper in place (before clamp)",
+     "t_sim": 17.254166666666666,
+     "y_mm": 64.029760658741,
+     "z_mm": 600.2909541130066,
+     "com_margin_to_shelf_edge_mm": 14.029760658741008,
+     "tilt_x_deg": 0.019671223016137617,
+     "tilt_total_deg": 0.027854836987028557
+    },
+    {
+     "label": "clamped",
+     "t_sim": 18.604166666666668,
+     "y_mm": 64.15892392396927,
+     "z_mm": 600.2378463745117,
+     "com_margin_to_shelf_edge_mm": 14.15892392396928,
+     "tilt_x_deg": 0.0118130098076274,
+     "tilt_total_deg": 0.0731781772418022
+    },
+    {
+     "label": "suction off (gripper clamped)",
+     "t_sim": 18.904166666666665,
+     "y_mm": 64.18793648481369,
+     "z_mm": 600.1813411712646,
+     "com_margin_to_shelf_edge_mm": 14.1879364848137,
+     "tilt_x_deg": 0.03707300868320607,
+     "tilt_total_deg": 0.24683756704074997
+    },
+    {
+     "label": "extracted",
+     "t_sim": 23.383333333333333,
+     "y_mm": -85.80394089221954,
+     "z_mm": 600.540041923523,
+     "com_margin_to_shelf_edge_mm": -135.80394089221954,
+     "tilt_x_deg": 0.06703031084688849,
+     "tilt_total_deg": 0.2653172906962048
+    },
+    {
+     "label": "lifted 50 mm",
+     "t_sim": 26.833333333333332,
+     "y_mm": -87.60672807693481,
+     "z_mm": 650.115966796875,
+     "com_margin_to_shelf_edge_mm": -137.60672807693481,
+     "tilt_x_deg": 0.06689598691140487,
+     "tilt_total_deg": 0.25024829185003555
+    }
+   ],
+   "unexpected_contacts": {},
+   "robot_cabinet_contacts": {},
+   "contact_pairs_debug": {
+    "/World/D200/right_wheel | /World/GroundPlane": 7670,
+    "/World/D200/front_right_wheel_2 | /World/GroundPlane": 7670,
+    "/World/D200/rear_right_wheel_2 | /World/GroundPlane": 7670,
+    "/World/D200/front_right_wheel_1 | /World/GroundPlane": 7670,
+    "/World/D200/rear_right_wheel_1 | /World/GroundPlane": 7670,
+    "/World/D200/front_left_wheel_2 | /World/GroundPlane": 7670,
+    "/World/D200/rear_left_wheel_2 | /World/GroundPlane": 7670,
+    "/World/D200/front_left_wheel_1 | /World/GroundPlane": 7670,
+    "/World/D200/rear_left_wheel_1 | /World/GroundPlane": 7670,
+    "/World/D200/left_wheel | /World/GroundPlane": 7670,
+    "/World/D200/UpperAssembly/dual_arm_rig/slider_left | /World/D200/UpperAssembly/ch_v4_R1": 7668,
+    "/World/D200/UpperAssembly/dual_arm_rig/slider_left | /World/D200/UpperAssembly/ch_v4_R2": 7668,
+    "/World/D200/UpperAssembly/dual_arm_rig/slider_right | /World/D200/UpperAssembly/ch_v4_L2": 7668,
+    "/World/D200/UpperAssembly/dual_arm_rig/slider_right | /World/D200/UpperAssembly/ch_v4_L1": 7668,
+    "/World/D200/UpperAssembly/dual_arm_rig/arm_left/left_suction_tool/pad_3 | /World/Cartons/Shelf_02/accuforce_029": 613,
+    "/World/D200/UpperAssembly/dual_arm_rig/arm_left/left_suction_tool/pad_2 | /World/Cartons/Shelf_02/accuforce_029": 745,
+    "/World/D200/UpperAssembly/dual_arm_rig/arm_left/left_suction_tool/pad_1 | /World/Cartons/Shelf_02/accuforce_029": 609,
+    " | ": 2,
+    "/World/D200/UpperAssembly/dual_arm_rig/arm_left/left_suction_tool/pad_3 | ": 4,
+    "/World/D200/UpperAssembly/dual_arm_rig/arm_left/left_suction_tool/pad_2 | ": 6,
+    "/World/D200/UpperAssembly/dual_arm_rig/arm_right/right_gripper_tool/finger_left | /World/Cartons/Shelf_02/accuforce_029": 6240,
+    "/World/D200/UpperAssembly/dual_arm_rig/arm_right/right_gripper_tool/finger_right | /World/Cartons/Shelf_02/accuforce_029": 6227,
+    "/World/D200/UpperAssembly/dual_arm_rig/arm_right/right_gripper_tool/finger_right | ": 6,
+    "/World/D200/UpperAssembly/dual_arm_rig/arm_right/right_gripper_tool/finger_left | ": 6
+   },
+   "min_clearance_mm": {
+    "SX.shelf_above": 43.65160333867498,
+    "SX.shelf_below": 35.1069840165414,
+    "SX.walls_trim_back": 33.037738609524276,
+    "SX.neighbours": 6.444064086433219,
+    "GR.shelf_above": 43.20218190893475,
+    "GR.shelf_below": 184.19679734559233,
+    "GR.walls_trim_back": 206.44892083815276,
+    "GR.neighbours": 51.62302148575099,
+    "GR.to_other_tool": 23.565124648020255,
+    "ARM.shelf_above": 75.53617907534645,
+    "ARM.shelf_below": 138.44352388664987,
+    "ARM.walls_trim_back": 86.29860968584929,
+    "ARM.neighbours": 72.82168274378061
+   },
+   "min_clearance_by_phase_mm": {
+    "0_settle": {
+     "SX.shelf_above": 1078.3211935476745,
+     "SX.shelf_below": 1300.5517404061359,
+     "SX.walls_trim_back": 577.8783228250416,
+     "SX.neighbours": 1114.7251506669757,
+     "GR.shelf_above": 1064.9860657168679,
+     "GR.shelf_below": 1293.5206401294308,
+     "GR.walls_trim_back": 456.30763254140504,
+     "GR.neighbours": 1117.544107192801,
+     "GR.to_other_tool": 359.60911709381367,
+     "ARM.shelf_above": 477.944123684205,
+     "ARM.shelf_below": 544.1330787074853,
+     "ARM.walls_trim_back": 457.37043489412247,
+     "ARM.neighbours": 500.5003200561937
+    },
+    "3_both arms leave home: ": {
+     "SX.shelf_above": 43.66015133569101,
+     "SX.shelf_below": 35.110330052312015,
+     "SX.walls_trim_back": 56.54802089660553,
+     "SX.neighbours": 6.452033108346078,
+     "GR.shelf_above": 50.69956813663432,
+     "GR.shelf_below": 266.3850367696155,
+     "GR.walls_trim_back": 206.44892083815276,
+     "GR.neighbours": 80.93038237363129,
+     "GR.to_other_tool": 61.3005964908288,
+     "ARM.shelf_above": 75.64035080059452,
+     "ARM.shelf_below": 138.51891531030162,
+     "ARM.walls_trim_back": 180.89325975200725,
+     "ARM.neighbours": 72.92311019144138
+    },
+    "4_right gripper descends": {
+     "SX.shelf_above": 43.65160333867498,
+     "SX.shelf_below": 35.1069840165414,
+     "SX.walls_trim_back": 325.17396283005803,
+     "SX.neighbours": 6.526557047482284,
+     "GR.shelf_above": 54.628986984268096,
+     "GR.shelf_below": 276.93830221899583,
+     "GR.walls_trim_back": 379.22242502314543,
+     "GR.neighbours": 87.30526789475779,
+     "GR.to_other_tool": 99.10345058608057,
+     "ARM.shelf_above": 75.53617907534645,
+     "ARM.shelf_below": 138.44352388664987,
+     "ARM.walls_trim_back": 385.2592553271655,
+     "ARM.neighbours": 72.82168274378061
+    },
+    "3_pull": {
+     "SX.shelf_above": 43.656867348105685,
+     "SX.shelf_below": 35.109608500179114,
+     "SX.walls_trim_back": 325.23626177184354,
+     "SX.neighbours": 6.444064086433219,
+     "GR.shelf_above": 43.399420412851356,
+     "GR.shelf_below": 226.91682714963093,
+     "GR.walls_trim_back": 378.1711064756796,
+     "GR.neighbours": 62.874898817885885,
+     "GR.to_other_tool": 34.08789033165085,
+     "ARM.shelf_above": 75.59952744822318,
+     "ARM.shelf_below": 138.4894736077603,
+     "ARM.walls_trim_back": 382.63937266540506,
+     "ARM.neighbours": 72.88331386868228
+    },
+    "4_gripper_descent_clamp": {
+     "SX.shelf_above": 117.58250340863721,
+     "SX.shelf_below": 115.66361620428167,
+     "SX.walls_trim_back": 429.30330307377795,
+     "SX.neighbours": 129.34229223127377,
+     "GR.shelf_above": 43.20218190893475,
+     "GR.shelf_below": 184.5775861294713,
+     "GR.walls_trim_back": 376.78942180962736,
+     "GR.neighbours": 51.87286214519915,
+     "GR.to_other_tool": 23.565124648020255,
+     "ARM.shelf_above": 129.52981530820503,
+     "ARM.shelf_below": 241.14048017531016,
+     "ARM.walls_trim_back": 378.74478710041996,
+     "ARM.neighbours": 165.80252549120766
+    },
+    "7_clamp (24.3 N per fing": {
+     "SX.shelf_above": 118.40498184859152,
+     "SX.shelf_below": 115.97337446276686,
+     "SX.walls_trim_back": 429.34483539550786,
+     "SX.neighbours": 130.23512236744034,
+     "GR.shelf_above": 46.22892433798285,
+     "GR.shelf_below": 184.19679734559233,
+     "GR.walls_trim_back": 376.5802780994009,
+     "GR.neighbours": 51.64207916972327,
+     "GR.to_other_tool": 25.21597497279308,
+     "ARM.shelf_above": 129.16538903876875,
+     "ARM.shelf_below": 241.83460252493305,
+     "ARM.walls_trim_back": 378.62118870981317,
+     "ARM.neighbours": 165.4430936405212
+    },
+    "5_vent": {
+     "SX.shelf_above": 118.42682174426933,
+     "SX.shelf_below": 115.97452683599653,
+     "SX.walls_trim_back": 429.40884464390456,
+     "SX.neighbours": 130.23993172448144,
+     "GR.shelf_above": 46.213609882121766,
+     "GR.shelf_below": 184.2179226626584,
+     "GR.walls_trim_back": 376.48991107320796,
+     "GR.neighbours": 51.623374808951404,
+     "GR.to_other_tool": 25.398139475113254,
+     "ARM.shelf_above": 129.1823151705284,
+     "ARM.shelf_below": 241.83845933064882,
+     "ARM.walls_trim_back": 378.6610423937153,
+     "ARM.neighbours": 165.4563209976627
+    },
+    "6_retract_extract_lift": {
+     "SX.shelf_above": 119.14929037606036,
+     "SX.shelf_below": 116.35348770668918,
+     "SX.walls_trim_back": 429.5109093211522,
+     "SX.neighbours": 130.95636941219468,
+     "GR.shelf_above": 46.213305240928456,
+     "GR.shelf_below": 184.25073755631087,
+     "GR.walls_trim_back": 376.48859610011067,
+     "GR.neighbours": 51.62302148575099,
+     "GR.to_other_tool": 26.218253995624295,
+     "ARM.shelf_above": 129.20863106549845,
+     "ARM.shelf_below": 241.84224272057864,
+     "ARM.walls_trim_back": 378.725262708947,
+     "ARM.neighbours": 165.49504563410227
+    },
+    "10_left retracts 30 mm, m": {
+     "SX.shelf_above": 58.82178397132859,
+     "SX.shelf_below": 116.3551393381946,
+     "SX.walls_trim_back": 33.037738609524276,
+     "SX.neighbours": 109.25877577649388,
+     "GR.shelf_above": 46.213432860208016,
+     "GR.shelf_below": 184.246627603399,
+     "GR.walls_trim_back": 376.4840001679072,
+     "GR.neighbours": 51.62318733126611,
+     "GR.to_other_tool": 26.21918387514335,
+     "ARM.shelf_above": 129.20605258499538,
+     "ARM.shelf_below": 241.8980293447607,
+     "ARM.walls_trim_back": 86.29860968584929,
+     "ARM.neighbours": 165.4928034736568
+    }
+   },
+   "neighbour_max_disp_mm": 0.7139509416840213,
+   "neighbour_max_tilt_deg": 0.06009301245269966,
+   "shelf_max_disp_mm": 0.7139509416840213,
+   "carton_max_rotation_deg": 0.2883379890077415,
+   "arm_joint_tracking_error_max_rad": 0.057531041600794586,
+   "arm_joint_tracking_error_by_phase_rad": {
+    "0_settle": 6.807500284367052e-06,
+    "3_both arms leave home: ": 0.03847521439945911,
+    "4_right gripper descends": 0.0018473706849950755,
+    "3_pull": 0.057531041600794586,
+    "4_gripper_descent_clamp": 0.008878017035308439,
+    "7_clamp (24.3 N per fing": 0.0016971480998031474,
+    "5_vent": 0.001695717588328538,
+    "6_retract_extract_lift": 0.00168379665937346,
+    "10_left retracts 30 mm, m": 0.0521418090936725
+   },
+   "arm_joint_tracking_error_by_segment_rad": {
+    "left:idle": 6.807500284367052e-06,
+    "right:idle": 3.5796064992155152e-06,
+    "left:L0 home->stage": 0.03847521439945911,
+    "right:R0 home->waiting pose": 0.03847276763058484,
+    "left:L0b stage->pre": 0.027479478902202703,
+    "right:hold after R0": 0.016417775789190125,
+    "left:L1 approach": 0.02431969025297742,
+    "left:hold after L1": 0.011790448038507928,
+    "right:R1 descent to grasp pose": 0.008878017035308439,
+    "left:L3 pull": 0.057531041600794586,
+    "left:hold after L3": 0.010382980186323998,
+    "right:hold after R1": 0.004236839276180737,
+    "left:L4a retract 30 mm": 0.01658151757160753,
+    "left:L4c aside 120 mm": 0.020828567689044453,
+    "right:R4 extract": 0.0521418090936725,
+    "left:L6 ->home": 0.03846966020758169,
+    "right:hold after R4": 0.011184994293845119,
+    "left:hold after L6": 0.019923195242881775
+   },
+   "arm_joint_effort_max": {
+    "arm_left_joint1": 12.802183151245117,
+    "arm_left_joint2": 51.71746063232422,
+    "arm_left_joint3": 19.93988609313965,
+    "arm_left_joint4": 2.7190051078796387,
+    "arm_left_joint5": 2.0085854530334473,
+    "arm_left_joint6": 1.5616627931594849,
+    "arm_right_joint1": 5.823093414306641,
+    "arm_right_joint2": 69.55169677734375,
+    "arm_right_joint3": 28.071983337402344,
+    "arm_right_joint4": 2.3252081871032715,
+    "arm_right_joint5": 3.2083959579467773,
+    "arm_right_joint6": 0.7664982676506042
+   },
+   "arm_joint_effort_limit": {
+    "arm_left_joint1": 330.0,
+    "arm_left_joint2": 330.0,
+    "arm_left_joint3": 330.0,
+    "arm_left_joint4": 330.0,
+    "arm_left_joint5": 330.0,
+    "arm_left_joint6": 330.0,
+    "arm_right_joint1": 330.0,
+    "arm_right_joint2": 330.0,
+    "arm_right_joint3": 330.0,
+    "arm_right_joint4": 330.0,
+    "arm_right_joint5": 330.0,
+    "arm_right_joint6": 330.0
+   },
+   "arm_effort_ratio_max": 0.21076271750710227,
+   "plan_stage_variant": [
+    1,
+    null
+   ],
+   "planned_min_clearance_m": null,
+   "carton_tilt_x_max_deg": 0.07448190202452311,
+   "carton_tilt_x_min_deg": -0.0049740504673302785,
+   "plan_recheck": 0,
+   "success": true
+  }
+ ],
+ "cabinet_clear_mm": {
+  "1": 299.99999999999994,
+  "2": 229.99999999999997,
+  "3": 260.0,
+  "4": 310.00000000000006,
+  "5": 289.99999999999983,
+  "6": 280.0
+ }
+}
