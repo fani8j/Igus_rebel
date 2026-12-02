@@ -1,0 +1,60 @@
+{
+ "bias": {
+  "lateral": 0.0001948351089612335,
+  "depth": 0.0001281730062845654,
+  "height": -0.0007937558231659314,
+  "yaw": 6.902610648555632e-05
+ },
+ "rows": [
+  {
+   "label": "nom",
+   "inject": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "cal": [
+    0,
+    0
+   ],
+   "pad_mm": 0.0,
+   "est_src": "render",
+   "truth_mm": {
+    "lat": 0.0,
+    "lat_wrapped": 0.0,
+    "depth": 0.0,
+    "height": 0.0,
+    "yaw_deg": 0.0
+   },
+   "est_mm": {
+    "lat": -0.005772292231618188,
+    "depth": -0.0009974771014165107,
+    "height": -0.13074699710940996,
+    "yaw_deg": 0.0020491604716602833
+   },
+   "alias_pitches": 0,
+   "est_compute_s": 1.1509177684783936,
+   "correction_compute_s": 0.011842012405395508,
+   "status": "PASS",
+   "first_violation": null,
+   "violated": [],
+   "min_clearance_mm": {
+    "X.arm_arm": 17.6,
+    "X.tool_tool": 22.8,
+    "R.tool_carton": 3.4,
+    "L.tool_neighbours": 6.0,
+    "R.tool_neighbours": 51.5,
+    "L.tool_cabinet": 26.2,
+    "R.tool_cabinet": 43.0
+   },
+   "residual_grasp_lat_mm": -0.002642889983205804,
+   "residual_grasp_depth_mm": -0.0009974211405347488,
+   "cycle_s": 28.831135325240616,
+   "left_home_s": 30.610681731238238,
+   "capture_stop_s": 0.6,
+   "n_ik": 143,
+   "plan_file": "topdown_T2_v7_single130_parallel_safe_cam_S60_nom.json"
+  }
+ ]
+}

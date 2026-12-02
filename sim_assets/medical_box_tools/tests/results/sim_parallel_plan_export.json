@@ -1,5 +1,5 @@
 {
- "cmd": "tools/export_plan_topdown_t2_parallel.py --variants tol@straddle_m=0.014;close_mid_m=0.0035,tol@straddle_m=0.014;v_pull=0.05;pull_slow_mm=0;v_ext=0.05",
+ "cmd": "tools/export_plan_topdown_t2_parallel.py --desc-off-min 0.0 --variants safe_S@v_ext=0.04,safe_S60@v_ext=0.04",
  "pose": {
   "d": 0.38,
   "lat": 0.08,
@@ -6086,6 +6086,1178 @@
      "right": "idle"
     }
    }
+  },
+  "safe_S": {
+   "file": "topdown_T2_v7_single130_parallel_safe_S.json",
+   "params": {
+    "vj": 0.4127,
+    "aj": 0.2863,
+    "vc_aj": 0.2863,
+    "v_high": 0.05,
+    "v_app_fast": 0.02,
+    "app_slow_mm": 25.0,
+    "v_app_slow": 0.01,
+    "v_pull": 0.05,
+    "pull_slow_mm": 30.0,
+    "v_pull_slow": 0.03,
+    "v_ret": 0.05,
+    "v_aside": 0.05,
+    "v_ext": 0.05,
+    "v_desc_fast": 0.02,
+    "v_desc_slow": 0.02,
+    "lift_T": 3.0,
+    "gate": 1.0,
+    "clamp_confirm": 0.5,
+    "vent_dwell": 0.5,
+    "capture_s": 0.6,
+    "ret_mode": "aside-",
+    "pull_settle": 0.15,
+    "up_mm": 25.0,
+    "desc_off": -0.1,
+    "ext_delay": 1.1
+   },
+   "times": {
+    "t_capture": 6.6801757323705955,
+    "t_press": 14.615907243470836,
+    "t_close": 14.815907243470836,
+    "t_pull": 15.615907243470836,
+    "t_pull_end": 18.90634870346063,
+    "t_seat": 8.904113462482954,
+    "up_mm": 30.0,
+    "t_desc0": 15.515907243470837,
+    "t_clamp0": 21.26759451807296,
+    "t_clamp_end": 22.317594518072962,
+    "t_vent": 22.817594518072962,
+    "t_ret0": 23.317594518072962,
+    "t_desc_end": 21.16759451807296,
+    "t_aside_end": 26.707855026181402,
+    "t_aside_mid": 25.407942761104945,
+    "t_left_home": 35.26372644101755,
+    "t_extract0": 24.417594518072963,
+    "t_extract_end": 27.71450696203122,
+    "t_lift0": 27.91450696203122,
+    "t_lift_end": 30.91450696203122,
+    "t_cycle": 30.91450696203122
+   },
+   "n_violations": 0,
+   "violations": [],
+   "timeline": [
+    {
+     "arm": "left",
+     "name": "L0 home->stage",
+     "start": 0.0,
+     "end": 6.68,
+     "duration": 6.68,
+     "tool_speed_mm_s": null
+    },
+    {
+     "arm": "left",
+     "name": "L0b stage->pre",
+     "start": 7.28,
+     "end": 9.92,
+     "duration": 2.64,
+     "tool_speed_mm_s": 50.0
+    },
+    {
+     "arm": "left",
+     "name": "L1 approach",
+     "start": 9.92,
+     "end": 14.62,
+     "duration": 4.7,
+     "tool_speed_mm_s": 10.0
+    },
+    {
+     "arm": "left",
+     "name": "L3 pull",
+     "start": 15.62,
+     "end": 18.91,
+     "duration": 3.29,
+     "tool_speed_mm_s": 50.0
+    },
+    {
+     "arm": "left",
+     "name": "L4a retract 30 mm",
+     "start": 23.32,
+     "end": 24.11,
+     "duration": 0.79,
+     "tool_speed_mm_s": 50.0
+    },
+    {
+     "arm": "left",
+     "name": "L4c aside 120 mm",
+     "start": 24.11,
+     "end": 26.71,
+     "duration": 2.6,
+     "tool_speed_mm_s": 50.0
+    },
+    {
+     "arm": "left",
+     "name": "L6 ->home",
+     "start": 26.71,
+     "end": 35.26,
+     "duration": 8.56,
+     "tool_speed_mm_s": null
+    },
+    {
+     "arm": "right",
+     "name": "R0 home->waiting pose",
+     "start": 0.0,
+     "end": 8.9,
+     "duration": 8.9,
+     "tool_speed_mm_s": null
+    },
+    {
+     "arm": "right",
+     "name": "R1 descent to grasp pose",
+     "start": 15.52,
+     "end": 21.17,
+     "duration": 5.65,
+     "tool_speed_mm_s": 20.0
+    },
+    {
+     "arm": "right",
+     "name": "R4 extract",
+     "start": 24.42,
+     "end": 27.71,
+     "duration": 3.3,
+     "tool_speed_mm_s": 50.0
+    },
+    {
+     "arm": "gripper",
+     "name": "pre-open fingers to the straddle gap",
+     "start": 0.0,
+     "end": null,
+     "duration": null
+    },
+    {
+     "arm": "gripper",
+     "name": "clamp (push 10 mm/s)",
+     "start": 21.27,
+     "end": null,
+     "duration": null
+    },
+    {
+     "arm": "suction",
+     "name": "vacuum on",
+     "start": 14.82,
+     "end": 22.82,
+     "duration": 8.0
+    },
+    {
+     "arm": "lift",
+     "name": "lift 50 mm",
+     "start": 27.91,
+     "end": 30.91,
+     "duration": 3.0
+    }
+   ],
+   "min_slack": {
+    "C.carton_amr": {
+     "slack_mm": 277.6,
+     "t": 27.72,
+     "left": "L6 ->home",
+     "right": "idle"
+    },
+    "C.carton_stand": {
+     "slack_mm": 183.1,
+     "t": 27.72,
+     "left": "L6 ->home",
+     "right": "idle"
+    },
+    "C.carton_static": {
+     "slack_mm": 0.2,
+     "t": 22.32,
+     "left": "idle",
+     "right": "idle"
+    },
+    "L.arm_blocks": {
+     "slack_mm": 57.6,
+     "t": 14.62,
+     "left": "idle",
+     "right": "idle"
+    },
+    "L.arm_cabinet": {
+     "slack_mm": 71.5,
+     "t": 32.94,
+     "left": "L6 ->home",
+     "right": "idle"
+    },
+    "L.arm_carton": {
+     "slack_mm": 53.6,
+     "t": 26.04,
+     "left": "L4c aside 120 mm",
+     "right": "R4 extract"
+    },
+    "L.robot_amr": {
+     "slack_mm": 339.1,
+     "t": 6.69,
+     "left": "idle",
+     "right": "R0 home->waiting pose"
+    },
+    "L.robot_stand": {
+     "slack_mm": 27.9,
+     "t": 0.0,
+     "left": "L0 home->stage",
+     "right": "R0 home->waiting pose"
+    },
+    "L.tool_cabinet": {
+     "slack_mm": 11.1,
+     "t": 2.62,
+     "left": "L0 home->stage",
+     "right": "R0 home->waiting pose"
+    },
+    "L.tool_carton": {
+     "slack_mm": 7.2,
+     "t": 25.67,
+     "left": "L4c aside 120 mm",
+     "right": "R4 extract"
+    },
+    "L.tool_neighbours": {
+     "slack_mm": 3.0,
+     "t": 14.62,
+     "left": "idle",
+     "right": "idle"
+    },
+    "R.arm_blocks": {
+     "slack_mm": 58.0,
+     "t": 21.17,
+     "left": "idle",
+     "right": "idle"
+    },
+    "R.arm_cabinet": {
+     "slack_mm": 51.9,
+     "t": 18.54,
+     "left": "L3 pull",
+     "right": "R1 descent to grasp pose"
+    },
+    "R.arm_carton": {
+     "slack_mm": 109.1,
+     "t": 24.57,
+     "left": "L4c aside 120 mm",
+     "right": "R4 extract"
+    },
+    "R.robot_amr": {
+     "slack_mm": 433.8,
+     "t": 27.72,
+     "left": "L6 ->home",
+     "right": "idle"
+    },
+    "R.robot_stand": {
+     "slack_mm": 34.4,
+     "t": 0.0,
+     "left": "L0 home->stage",
+     "right": "R0 home->waiting pose"
+    },
+    "R.tool_cabinet": {
+     "slack_mm": 28.0,
+     "t": 20.25,
+     "left": "idle",
+     "right": "R1 descent to grasp pose"
+    },
+    "R.tool_carton": {
+     "slack_mm": 0.5,
+     "t": 20.89,
+     "left": "idle",
+     "right": "R1 descent to grasp pose"
+    },
+    "R.tool_neighbours": {
+     "slack_mm": 48.5,
+     "t": 21.17,
+     "left": "idle",
+     "right": "idle"
+    },
+    "X.arm_arm": {
+     "slack_mm": 0.7,
+     "t": 16.4,
+     "left": "L3 pull",
+     "right": "R1 descent to grasp pose"
+    },
+    "X.tool_tool": {
+     "slack_mm": 10.1,
+     "t": 21.62,
+     "left": "idle",
+     "right": "idle"
+    }
+   }
+  },
+  "safe_S60": {
+   "file": "topdown_T2_v7_single130_parallel_safe_S60.json",
+   "params": {
+    "vj": 0.6,
+    "aj": 0.6,
+    "vc_aj": 0.2863,
+    "v_high": 0.05,
+    "v_app_fast": 0.02,
+    "app_slow_mm": 25.0,
+    "v_app_slow": 0.01,
+    "v_pull": 0.05,
+    "pull_slow_mm": 30.0,
+    "v_pull_slow": 0.03,
+    "v_ret": 0.05,
+    "v_aside": 0.05,
+    "v_ext": 0.05,
+    "v_desc_fast": 0.02,
+    "v_desc_slow": 0.02,
+    "lift_T": 3.0,
+    "gate": 1.0,
+    "clamp_confirm": 0.5,
+    "vent_dwell": 0.5,
+    "capture_s": 0.6,
+    "ret_mode": "aside-",
+    "pull_settle": 0.15,
+    "up_mm": 25.0,
+    "desc_off": -0.1,
+    "ext_delay": 1.1
+   },
+   "times": {
+    "t_capture": 4.59597622876879,
+    "t_press": 12.53170773986903,
+    "t_close": 12.73170773986903,
+    "t_pull": 13.53170773986903,
+    "t_pull_end": 16.822149199858824,
+    "t_seat": 6.125736825492059,
+    "up_mm": 30.0,
+    "t_desc0": 13.431707739869031,
+    "t_clamp0": 19.183395014471156,
+    "t_clamp_end": 20.233395014471157,
+    "t_vent": 20.733395014471157,
+    "t_ret0": 21.233395014471157,
+    "t_desc_end": 19.083395014471154,
+    "t_aside_end": 24.623655522579597,
+    "t_aside_mid": 23.32374325750314,
+    "t_left_home": 30.509792460534673,
+    "t_extract0": 22.333395014471158,
+    "t_extract_end": 25.630307458429414,
+    "t_lift0": 25.830307458429413,
+    "t_lift_end": 28.830307458429413,
+    "t_cycle": 28.830307458429413
+   },
+   "n_violations": 0,
+   "violations": [],
+   "timeline": [
+    {
+     "arm": "left",
+     "name": "L0 home->stage",
+     "start": 0.0,
+     "end": 4.6,
+     "duration": 4.6,
+     "tool_speed_mm_s": null
+    },
+    {
+     "arm": "left",
+     "name": "L0b stage->pre",
+     "start": 5.2,
+     "end": 7.83,
+     "duration": 2.64,
+     "tool_speed_mm_s": 50.0
+    },
+    {
+     "arm": "left",
+     "name": "L1 approach",
+     "start": 7.83,
+     "end": 12.53,
+     "duration": 4.7,
+     "tool_speed_mm_s": 10.0
+    },
+    {
+     "arm": "left",
+     "name": "L3 pull",
+     "start": 13.53,
+     "end": 16.82,
+     "duration": 3.29,
+     "tool_speed_mm_s": 50.0
+    },
+    {
+     "arm": "left",
+     "name": "L4a retract 30 mm",
+     "start": 21.23,
+     "end": 22.02,
+     "duration": 0.79,
+     "tool_speed_mm_s": 50.0
+    },
+    {
+     "arm": "left",
+     "name": "L4c aside 120 mm",
+     "start": 22.02,
+     "end": 24.62,
+     "duration": 2.6,
+     "tool_speed_mm_s": 50.0
+    },
+    {
+     "arm": "left",
+     "name": "L6 ->home",
+     "start": 24.62,
+     "end": 30.51,
+     "duration": 5.89,
+     "tool_speed_mm_s": null
+    },
+    {
+     "arm": "right",
+     "name": "R0 home->waiting pose",
+     "start": 0.0,
+     "end": 6.13,
+     "duration": 6.13,
+     "tool_speed_mm_s": null
+    },
+    {
+     "arm": "right",
+     "name": "R1 descent to grasp pose",
+     "start": 13.43,
+     "end": 19.08,
+     "duration": 5.65,
+     "tool_speed_mm_s": 20.0
+    },
+    {
+     "arm": "right",
+     "name": "R4 extract",
+     "start": 22.33,
+     "end": 25.63,
+     "duration": 3.3,
+     "tool_speed_mm_s": 50.0
+    },
+    {
+     "arm": "gripper",
+     "name": "pre-open fingers to the straddle gap",
+     "start": 0.0,
+     "end": null,
+     "duration": null
+    },
+    {
+     "arm": "gripper",
+     "name": "clamp (push 10 mm/s)",
+     "start": 19.18,
+     "end": null,
+     "duration": null
+    },
+    {
+     "arm": "suction",
+     "name": "vacuum on",
+     "start": 12.73,
+     "end": 20.73,
+     "duration": 8.0
+    },
+    {
+     "arm": "lift",
+     "name": "lift 50 mm",
+     "start": 25.83,
+     "end": 28.83,
+     "duration": 3.0
+    }
+   ],
+   "min_slack": {
+    "C.carton_amr": {
+     "slack_mm": 277.6,
+     "t": 25.64,
+     "left": "L6 ->home",
+     "right": "idle"
+    },
+    "C.carton_stand": {
+     "slack_mm": 183.1,
+     "t": 25.64,
+     "left": "L6 ->home",
+     "right": "idle"
+    },
+    "C.carton_static": {
+     "slack_mm": 0.2,
+     "t": 20.24,
+     "left": "idle",
+     "right": "idle"
+    },
+    "L.arm_blocks": {
+     "slack_mm": 57.6,
+     "t": 12.54,
+     "left": "idle",
+     "right": "idle"
+    },
+    "L.arm_cabinet": {
+     "slack_mm": 71.5,
+     "t": 28.91,
+     "left": "L6 ->home",
+     "right": "idle"
+    },
+    "L.arm_carton": {
+     "slack_mm": 53.6,
+     "t": 23.95,
+     "left": "L4c aside 120 mm",
+     "right": "R4 extract"
+    },
+    "L.robot_amr": {
+     "slack_mm": 339.1,
+     "t": 4.6,
+     "left": "idle",
+     "right": "R0 home->waiting pose"
+    },
+    "L.robot_stand": {
+     "slack_mm": 27.9,
+     "t": 0.0,
+     "left": "L0 home->stage",
+     "right": "R0 home->waiting pose"
+    },
+    "L.tool_cabinet": {
+     "slack_mm": 11.2,
+     "t": 1.8,
+     "left": "L0 home->stage",
+     "right": "R0 home->waiting pose"
+    },
+    "L.tool_carton": {
+     "slack_mm": 7.2,
+     "t": 23.59,
+     "left": "L4c aside 120 mm",
+     "right": "R4 extract"
+    },
+    "L.tool_neighbours": {
+     "slack_mm": 3.0,
+     "t": 12.54,
+     "left": "idle",
+     "right": "idle"
+    },
+    "R.arm_blocks": {
+     "slack_mm": 58.0,
+     "t": 19.09,
+     "left": "idle",
+     "right": "idle"
+    },
+    "R.arm_cabinet": {
+     "slack_mm": 51.9,
+     "t": 16.45,
+     "left": "L3 pull",
+     "right": "R1 descent to grasp pose"
+    },
+    "R.arm_carton": {
+     "slack_mm": 109.1,
+     "t": 22.48,
+     "left": "L4c aside 120 mm",
+     "right": "R4 extract"
+    },
+    "R.robot_amr": {
+     "slack_mm": 433.8,
+     "t": 25.64,
+     "left": "L6 ->home",
+     "right": "idle"
+    },
+    "R.robot_stand": {
+     "slack_mm": 34.4,
+     "t": 0.0,
+     "left": "L0 home->stage",
+     "right": "R0 home->waiting pose"
+    },
+    "R.tool_cabinet": {
+     "slack_mm": 28.0,
+     "t": 18.16,
+     "left": "idle",
+     "right": "R1 descent to grasp pose"
+    },
+    "R.tool_carton": {
+     "slack_mm": 0.5,
+     "t": 18.81,
+     "left": "idle",
+     "right": "R1 descent to grasp pose"
+    },
+    "R.tool_neighbours": {
+     "slack_mm": 48.5,
+     "t": 19.09,
+     "left": "idle",
+     "right": "idle"
+    },
+    "X.arm_arm": {
+     "slack_mm": 0.7,
+     "t": 14.31,
+     "left": "L3 pull",
+     "right": "R1 descent to grasp pose"
+    },
+    "X.tool_tool": {
+     "slack_mm": 10.1,
+     "t": 19.54,
+     "left": "idle",
+     "right": "idle"
+    }
+   }
+  },
+  "safe_S_v_ext0.04": {
+   "file": "topdown_T2_v7_single130_parallel_safe_S_v_ext0.04.json",
+   "params": {
+    "vj": 0.4127,
+    "aj": 0.2863,
+    "vc_aj": 0.2863,
+    "v_high": 0.05,
+    "v_app_fast": 0.02,
+    "app_slow_mm": 25.0,
+    "v_app_slow": 0.01,
+    "v_pull": 0.05,
+    "pull_slow_mm": 30.0,
+    "v_pull_slow": 0.03,
+    "v_ret": 0.05,
+    "v_aside": 0.05,
+    "v_ext": 0.04,
+    "v_desc_fast": 0.02,
+    "v_desc_slow": 0.02,
+    "lift_T": 3.0,
+    "gate": 1.0,
+    "clamp_confirm": 0.5,
+    "vent_dwell": 0.5,
+    "capture_s": 0.6,
+    "ret_mode": "aside-",
+    "pull_settle": 0.15,
+    "up_mm": 25.0,
+    "desc_off": 0.0,
+    "ext_delay": 0.8
+   },
+   "times": {
+    "t_capture": 6.6801757323705955,
+    "t_press": 14.615907243470836,
+    "t_close": 14.815907243470836,
+    "t_pull": 15.615907243470836,
+    "t_pull_end": 18.90634870346063,
+    "t_seat": 8.904113462482954,
+    "up_mm": 30.0,
+    "t_desc0": 15.615907243470836,
+    "t_clamp0": 21.367594518072963,
+    "t_clamp_end": 22.417594518072963,
+    "t_vent": 22.917594518072963,
+    "t_ret0": 23.417594518072963,
+    "t_desc_end": 21.26759451807296,
+    "t_aside_end": 26.807855026181404,
+    "t_aside_mid": 25.507942761104946,
+    "t_left_home": 35.363726441017555,
+    "t_extract0": 24.217594518072964,
+    "t_extract_end": 28.250046870600844,
+    "t_lift0": 28.450046870600843,
+    "t_lift_end": 31.450046870600843,
+    "t_cycle": 31.450046870600843
+   },
+   "n_violations": 0,
+   "violations": [],
+   "timeline": [
+    {
+     "arm": "left",
+     "name": "L0 home->stage",
+     "start": 0.0,
+     "end": 6.68,
+     "duration": 6.68,
+     "tool_speed_mm_s": null
+    },
+    {
+     "arm": "left",
+     "name": "L0b stage->pre",
+     "start": 7.28,
+     "end": 9.92,
+     "duration": 2.64,
+     "tool_speed_mm_s": 50.0
+    },
+    {
+     "arm": "left",
+     "name": "L1 approach",
+     "start": 9.92,
+     "end": 14.62,
+     "duration": 4.7,
+     "tool_speed_mm_s": 10.0
+    },
+    {
+     "arm": "left",
+     "name": "L3 pull",
+     "start": 15.62,
+     "end": 18.91,
+     "duration": 3.29,
+     "tool_speed_mm_s": 50.0
+    },
+    {
+     "arm": "left",
+     "name": "L4a retract 30 mm",
+     "start": 23.42,
+     "end": 24.21,
+     "duration": 0.79,
+     "tool_speed_mm_s": 50.0
+    },
+    {
+     "arm": "left",
+     "name": "L4c aside 120 mm",
+     "start": 24.21,
+     "end": 26.81,
+     "duration": 2.6,
+     "tool_speed_mm_s": 50.0
+    },
+    {
+     "arm": "left",
+     "name": "L6 ->home",
+     "start": 26.81,
+     "end": 35.36,
+     "duration": 8.56,
+     "tool_speed_mm_s": null
+    },
+    {
+     "arm": "right",
+     "name": "R0 home->waiting pose",
+     "start": 0.0,
+     "end": 8.9,
+     "duration": 8.9,
+     "tool_speed_mm_s": null
+    },
+    {
+     "arm": "right",
+     "name": "R1 descent to grasp pose",
+     "start": 15.62,
+     "end": 21.27,
+     "duration": 5.65,
+     "tool_speed_mm_s": 20.0
+    },
+    {
+     "arm": "right",
+     "name": "R4 extract",
+     "start": 24.22,
+     "end": 28.25,
+     "duration": 4.03,
+     "tool_speed_mm_s": 40.0
+    },
+    {
+     "arm": "gripper",
+     "name": "pre-open fingers to the straddle gap",
+     "start": 0.0,
+     "end": null,
+     "duration": null
+    },
+    {
+     "arm": "gripper",
+     "name": "clamp (push 10 mm/s)",
+     "start": 21.37,
+     "end": null,
+     "duration": null
+    },
+    {
+     "arm": "suction",
+     "name": "vacuum on",
+     "start": 14.82,
+     "end": 22.92,
+     "duration": 8.1
+    },
+    {
+     "arm": "lift",
+     "name": "lift 50 mm",
+     "start": 28.45,
+     "end": 31.45,
+     "duration": 3.0
+    }
+   ],
+   "min_slack": {
+    "C.carton_amr": {
+     "slack_mm": 277.6,
+     "t": 28.26,
+     "left": "L6 ->home",
+     "right": "idle"
+    },
+    "C.carton_stand": {
+     "slack_mm": 183.0,
+     "t": 28.26,
+     "left": "L6 ->home",
+     "right": "idle"
+    },
+    "C.carton_static": {
+     "slack_mm": 0.2,
+     "t": 22.42,
+     "left": "idle",
+     "right": "idle"
+    },
+    "L.arm_blocks": {
+     "slack_mm": 57.6,
+     "t": 14.62,
+     "left": "idle",
+     "right": "idle"
+    },
+    "L.arm_cabinet": {
+     "slack_mm": 71.5,
+     "t": 33.04,
+     "left": "L6 ->home",
+     "right": "idle"
+    },
+    "L.arm_carton": {
+     "slack_mm": 53.6,
+     "t": 26.03,
+     "left": "L4c aside 120 mm",
+     "right": "R4 extract"
+    },
+    "L.robot_amr": {
+     "slack_mm": 339.1,
+     "t": 6.69,
+     "left": "idle",
+     "right": "R0 home->waiting pose"
+    },
+    "L.robot_stand": {
+     "slack_mm": 28.0,
+     "t": 0.0,
+     "left": "L0 home->stage",
+     "right": "R0 home->waiting pose"
+    },
+    "L.tool_cabinet": {
+     "slack_mm": 11.1,
+     "t": 2.62,
+     "left": "L0 home->stage",
+     "right": "R0 home->waiting pose"
+    },
+    "L.tool_carton": {
+     "slack_mm": 1.6,
+     "t": 24.77,
+     "left": "L4c aside 120 mm",
+     "right": "R4 extract"
+    },
+    "L.tool_neighbours": {
+     "slack_mm": 3.0,
+     "t": 14.54,
+     "left": "L1 approach",
+     "right": "idle"
+    },
+    "R.arm_blocks": {
+     "slack_mm": 58.0,
+     "t": 21.27,
+     "left": "idle",
+     "right": "idle"
+    },
+    "R.arm_cabinet": {
+     "slack_mm": 51.9,
+     "t": 18.64,
+     "left": "L3 pull",
+     "right": "R1 descent to grasp pose"
+    },
+    "R.arm_carton": {
+     "slack_mm": 109.1,
+     "t": 24.37,
+     "left": "L4c aside 120 mm",
+     "right": "R4 extract"
+    },
+    "R.robot_amr": {
+     "slack_mm": 433.8,
+     "t": 28.26,
+     "left": "L6 ->home",
+     "right": "idle"
+    },
+    "R.robot_stand": {
+     "slack_mm": 34.0,
+     "t": 0.0,
+     "left": "L0 home->stage",
+     "right": "R0 home->waiting pose"
+    },
+    "R.tool_cabinet": {
+     "slack_mm": 28.0,
+     "t": 20.54,
+     "left": "idle",
+     "right": "R1 descent to grasp pose"
+    },
+    "R.tool_carton": {
+     "slack_mm": 0.5,
+     "t": 20.99,
+     "left": "idle",
+     "right": "R1 descent to grasp pose"
+    },
+    "R.tool_neighbours": {
+     "slack_mm": 48.5,
+     "t": 21.27,
+     "left": "idle",
+     "right": "idle"
+    },
+    "X.arm_arm": {
+     "slack_mm": 2.2,
+     "t": 16.41,
+     "left": "L3 pull",
+     "right": "R1 descent to grasp pose"
+    },
+    "X.tool_tool": {
+     "slack_mm": 8.2,
+     "t": 21.72,
+     "left": "idle",
+     "right": "idle"
+    }
+   }
+  },
+  "safe_S60_v_ext0.04": {
+   "file": "topdown_T2_v7_single130_parallel_safe_S60_v_ext0.04.json",
+   "params": {
+    "vj": 0.6,
+    "aj": 0.6,
+    "vc_aj": 0.2863,
+    "v_high": 0.05,
+    "v_app_fast": 0.02,
+    "app_slow_mm": 25.0,
+    "v_app_slow": 0.01,
+    "v_pull": 0.05,
+    "pull_slow_mm": 30.0,
+    "v_pull_slow": 0.03,
+    "v_ret": 0.05,
+    "v_aside": 0.05,
+    "v_ext": 0.04,
+    "v_desc_fast": 0.02,
+    "v_desc_slow": 0.02,
+    "lift_T": 3.0,
+    "gate": 1.0,
+    "clamp_confirm": 0.5,
+    "vent_dwell": 0.5,
+    "capture_s": 0.6,
+    "ret_mode": "aside-",
+    "pull_settle": 0.15,
+    "up_mm": 25.0,
+    "desc_off": 0.0,
+    "ext_delay": 0.8
+   },
+   "times": {
+    "t_capture": 4.59597622876879,
+    "t_press": 12.53170773986903,
+    "t_close": 12.73170773986903,
+    "t_pull": 13.53170773986903,
+    "t_pull_end": 16.822149199858824,
+    "t_seat": 6.125736825492059,
+    "up_mm": 30.0,
+    "t_desc0": 13.53170773986903,
+    "t_clamp0": 19.283395014471154,
+    "t_clamp_end": 20.333395014471154,
+    "t_vent": 20.833395014471154,
+    "t_ret0": 21.333395014471154,
+    "t_desc_end": 19.183395014471152,
+    "t_aside_end": 24.723655522579595,
+    "t_aside_mid": 23.423743257503137,
+    "t_left_home": 30.60979246053467,
+    "t_extract0": 22.133395014471155,
+    "t_extract_end": 26.165847366999035,
+    "t_lift0": 26.365847366999034,
+    "t_lift_end": 29.365847366999034,
+    "t_cycle": 29.365847366999034
+   },
+   "n_violations": 0,
+   "violations": [],
+   "timeline": [
+    {
+     "arm": "left",
+     "name": "L0 home->stage",
+     "start": 0.0,
+     "end": 4.6,
+     "duration": 4.6,
+     "tool_speed_mm_s": null
+    },
+    {
+     "arm": "left",
+     "name": "L0b stage->pre",
+     "start": 5.2,
+     "end": 7.83,
+     "duration": 2.64,
+     "tool_speed_mm_s": 50.0
+    },
+    {
+     "arm": "left",
+     "name": "L1 approach",
+     "start": 7.83,
+     "end": 12.53,
+     "duration": 4.7,
+     "tool_speed_mm_s": 10.0
+    },
+    {
+     "arm": "left",
+     "name": "L3 pull",
+     "start": 13.53,
+     "end": 16.82,
+     "duration": 3.29,
+     "tool_speed_mm_s": 50.0
+    },
+    {
+     "arm": "left",
+     "name": "L4a retract 30 mm",
+     "start": 21.33,
+     "end": 22.12,
+     "duration": 0.79,
+     "tool_speed_mm_s": 50.0
+    },
+    {
+     "arm": "left",
+     "name": "L4c aside 120 mm",
+     "start": 22.12,
+     "end": 24.72,
+     "duration": 2.6,
+     "tool_speed_mm_s": 50.0
+    },
+    {
+     "arm": "left",
+     "name": "L6 ->home",
+     "start": 24.72,
+     "end": 30.61,
+     "duration": 5.89,
+     "tool_speed_mm_s": null
+    },
+    {
+     "arm": "right",
+     "name": "R0 home->waiting pose",
+     "start": 0.0,
+     "end": 6.13,
+     "duration": 6.13,
+     "tool_speed_mm_s": null
+    },
+    {
+     "arm": "right",
+     "name": "R1 descent to grasp pose",
+     "start": 13.53,
+     "end": 19.18,
+     "duration": 5.65,
+     "tool_speed_mm_s": 20.0
+    },
+    {
+     "arm": "right",
+     "name": "R4 extract",
+     "start": 22.13,
+     "end": 26.17,
+     "duration": 4.03,
+     "tool_speed_mm_s": 40.0
+    },
+    {
+     "arm": "gripper",
+     "name": "pre-open fingers to the straddle gap",
+     "start": 0.0,
+     "end": null,
+     "duration": null
+    },
+    {
+     "arm": "gripper",
+     "name": "clamp (push 10 mm/s)",
+     "start": 19.28,
+     "end": null,
+     "duration": null
+    },
+    {
+     "arm": "suction",
+     "name": "vacuum on",
+     "start": 12.73,
+     "end": 20.83,
+     "duration": 8.1
+    },
+    {
+     "arm": "lift",
+     "name": "lift 50 mm",
+     "start": 26.37,
+     "end": 29.37,
+     "duration": 3.0
+    }
+   ],
+   "min_slack": {
+    "C.carton_amr": {
+     "slack_mm": 277.6,
+     "t": 26.17,
+     "left": "L6 ->home",
+     "right": "idle"
+    },
+    "C.carton_stand": {
+     "slack_mm": 183.0,
+     "t": 26.17,
+     "left": "L6 ->home",
+     "right": "idle"
+    },
+    "C.carton_static": {
+     "slack_mm": 0.2,
+     "t": 20.34,
+     "left": "idle",
+     "right": "idle"
+    },
+    "L.arm_blocks": {
+     "slack_mm": 57.6,
+     "t": 12.54,
+     "left": "idle",
+     "right": "idle"
+    },
+    "L.arm_cabinet": {
+     "slack_mm": 71.5,
+     "t": 29.01,
+     "left": "L6 ->home",
+     "right": "idle"
+    },
+    "L.arm_carton": {
+     "slack_mm": 53.6,
+     "t": 23.94,
+     "left": "L4c aside 120 mm",
+     "right": "R4 extract"
+    },
+    "L.robot_amr": {
+     "slack_mm": 339.1,
+     "t": 4.6,
+     "left": "idle",
+     "right": "R0 home->waiting pose"
+    },
+    "L.robot_stand": {
+     "slack_mm": 28.0,
+     "t": 0.0,
+     "left": "L0 home->stage",
+     "right": "R0 home->waiting pose"
+    },
+    "L.tool_cabinet": {
+     "slack_mm": 11.2,
+     "t": 1.8,
+     "left": "L0 home->stage",
+     "right": "R0 home->waiting pose"
+    },
+    "L.tool_carton": {
+     "slack_mm": 1.6,
+     "t": 22.68,
+     "left": "L4c aside 120 mm",
+     "right": "R4 extract"
+    },
+    "L.tool_neighbours": {
+     "slack_mm": 3.0,
+     "t": 12.45,
+     "left": "L1 approach",
+     "right": "idle"
+    },
+    "R.arm_blocks": {
+     "slack_mm": 58.0,
+     "t": 19.19,
+     "left": "idle",
+     "right": "idle"
+    },
+    "R.arm_cabinet": {
+     "slack_mm": 51.9,
+     "t": 16.55,
+     "left": "L3 pull",
+     "right": "R1 descent to grasp pose"
+    },
+    "R.arm_carton": {
+     "slack_mm": 109.1,
+     "t": 22.28,
+     "left": "L4c aside 120 mm",
+     "right": "R4 extract"
+    },
+    "R.robot_amr": {
+     "slack_mm": 433.8,
+     "t": 26.17,
+     "left": "L6 ->home",
+     "right": "idle"
+    },
+    "R.robot_stand": {
+     "slack_mm": 34.0,
+     "t": 0.0,
+     "left": "L0 home->stage",
+     "right": "R0 home->waiting pose"
+    },
+    "R.tool_cabinet": {
+     "slack_mm": 28.0,
+     "t": 18.45,
+     "left": "idle",
+     "right": "R1 descent to grasp pose"
+    },
+    "R.tool_carton": {
+     "slack_mm": 0.5,
+     "t": 18.91,
+     "left": "idle",
+     "right": "R1 descent to grasp pose"
+    },
+    "R.tool_neighbours": {
+     "slack_mm": 48.5,
+     "t": 19.19,
+     "left": "idle",
+     "right": "idle"
+    },
+    "X.arm_arm": {
+     "slack_mm": 2.2,
+     "t": 14.32,
+     "left": "L3 pull",
+     "right": "R1 descent to grasp pose"
+    },
+    "X.tool_tool": {
+     "slack_mm": 8.2,
+     "t": 19.64,
+     "left": "idle",
+     "right": "idle"
+    }
+   }
   }
  },
  "waiting_height_static_arm_arm_mm": {
@@ -6102,20 +7274,20 @@
    "L3": 13.7
   },
   "15": {
-   "L1": 18.1,
+   "L1": 17.2,
    "L3": 18.1
   },
   "20": {
-   "L1": 20.7,
-   "L3": 22.8
+   "L1": 18.5,
+   "L3": 20.7
   },
   "25": {
-   "L1": 22.6,
-   "L3": 25.2
+   "L1": 21.0,
+   "L3": 23.0
   },
   "30": {
-   "L1": 25.5,
-   "L3": 27.8
+   "L1": 24.3,
+   "L3": 26.1
   }
  }
 }

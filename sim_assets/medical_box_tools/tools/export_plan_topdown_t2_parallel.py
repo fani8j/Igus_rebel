@@ -29,6 +29,7 @@ import export_plan_topdown_t2 as x1  # noqa: E402
 import parking as pk  # noqa: E402
 import t2_topdown_study as td  # noqa: E402
 
+DESC_OFF_MIN = -0.4                  # --desc-off-min 0.0: right descent starts only after the left pull has started (safe profile interlock)
 RES = HERE.parent / 'tests' / 'results'
 OUTJ = RES / 'sim_parallel_plan_export.json'
 
@@ -43,6 +44,11 @@ VARIANTS = {
                 tol_split=1.0, straddle_m=0.012),
     # joint transits 100 % of the limits, pull / extract 100 mm/s, lift 0.8 s
     'fast': dict(vj=1.0, aj=1.0, v_high=0.12, v_app_fast=0.06, v_pull=0.10, v_ret=0.10, v_aside=0.15, v_ext=0.10, lift_T=0.8, v_desc_fast=0.06, ret_mode='aside-', pull_settle=0.15),
+    # SAFE profile S (operator decision 2026-11-20): plan F phases / gates / geometry + camera capture stop, real-arm H-cut transit scalings, slow shelf-side moves, soft press, long vacuum / clamp / vent dwells
+    'safe_S': dict(vj=0.4127, aj=0.2863, vc_aj=0.2863, v_high=0.05, v_app_fast=0.02, app_slow_mm=25.0, v_app_slow=0.01, v_pull=0.05, pull_slow_mm=30.0, v_pull_slow=0.03, v_ret=0.05, v_aside=0.05, v_ext=0.05,
+                   v_desc_fast=0.02, v_desc_slow=0.02, lift_T=3.0, gate=1.0, clamp_confirm=0.5, vent_dwell=0.5, capture_s=0.6, ret_mode='aside-', pull_settle=0.15),
+    'safe_S60': dict(vj=0.6, aj=0.6, vc_aj=0.2863, v_high=0.05, v_app_fast=0.02, app_slow_mm=25.0, v_app_slow=0.01, v_pull=0.05, pull_slow_mm=30.0, v_pull_slow=0.03, v_ret=0.05, v_aside=0.05, v_ext=0.05,
+                   v_desc_fast=0.02, v_desc_slow=0.02, lift_T=3.0, gate=1.0, clamp_confirm=0.5, vent_dwell=0.5, capture_s=0.6, ret_mode='aside-', pull_settle=0.15),
 }
 
 
@@ -93,7 +99,7 @@ def schedule(cx, name, spec, log=print):
     prm = dict(spec)
     # --- descent start relative to the start of the pull
     chosen = None
-    for d in np.arange(-0.4, 3.01, 0.1):
+    for d in np.arange(DESC_OFF_MIN, 3.01, 0.1):
         prm['desc_off'] = round(float(d), 2)
         tl, info = cx.build(prm)
         viol, _ = cx.check(tl, info, dt=0.04, t_start=info['t_pull'] - 0.6, t_end=info['t_clamp0'] + 0.3, stop_at_first=True)
@@ -180,8 +186,11 @@ def main():
     ap.add_argument('--variants', default='cons,mid,fast', help="comma list; 'fast@v_pull=0.065;v_ext=0.07' = variant with overrides (';' separates overrides)")
     ap.add_argument('--cache', default=str(RES / '.parallel_cache.pkl'))
     ap.add_argument('--tag', default='')
+    ap.add_argument('--desc-off-min', type=float, default=-0.4)
     a = ap.parse_args()
     os.nice(19)
+    global DESC_OFF_MIN
+    DESC_OFF_MIN = a.desc_off_min
     cx = Ctxs(a.cache)
     out = json.load(open(OUTJ)) if OUTJ.exists() else dict(variants={})
     out.update(cmd=' '.join(sys.argv), pose=cx.pose, cfg=cx.cfg)

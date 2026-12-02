@@ -56,10 +56,12 @@ def main():
     ap.add_argument('--sigma-scale', type=float, default=1.0)
     ap.add_argument('--dt', type=float, default=0.02)
     ap.add_argument('--write-plans', default='', help='comma list of case labels: write the corrected plan json (data/plans/..._tol_cam_<label>.json)')
+    ap.add_argument('--plan', default=W_PLAN, help='base plan json in data/plans/ whose params (incl. desc_off / ext_delay) are used (default: the tolerant plan W)')
+    ap.add_argument('--plan-prefix', default='tol_cam_', help="written corrected plans: parallel_<prefix><label>.json (safe-profile study: 'safe_cam_S_')")
     a = ap.parse_args()
     os.nice(19)
     cx = ex.Ctxs(str(RES / '.parallel_cache.pkl'))
-    plan = json.load(open(L.PLANS / W_PLAN))
+    plan = json.load(open(L.PLANS / a.plan))
     prm = dict(plan['params'])
     prm.pop('name', None)
     prm['capture_s'] = CAPTURE_S
@@ -161,9 +163,9 @@ def main():
         out.append(row)
         print(json.dumps(row, default=float), flush=True)
         if a.write_plans and row['label'] in a.write_plans.split(','):
-            pl = ex.to_plan(cx, 'tol_cam_' + row['label'], dict(prm), tl, tinfo, viol, slack)
+            pl = ex.to_plan(cx, a.plan_prefix + row['label'], dict(prm), tl, tinfo, viol, slack)
             pl['camera'] = dict(est=est, truth=tr, capture_s=CAPTURE_S, correction_compute_s=info.get('compute_s'), cal_right=list(cal), pad_shift_m=pad)
-            fn = f"topdown_T2_v7_single130_parallel_tol_cam_{row['label']}.json"
+            fn = f"topdown_T2_v7_single130_parallel_{a.plan_prefix}{row['label']}.json"
             (L.PLANS / fn).write_text(json.dumps(pl))
             row['plan_file'] = fn
     json.dump(dict(bias=bias, rows=out), open(RES / a.out, 'w'), indent=1, default=float)
