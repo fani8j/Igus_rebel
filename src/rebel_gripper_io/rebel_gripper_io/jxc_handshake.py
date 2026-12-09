@@ -95,7 +95,7 @@ class JxcConfig:
     # Timing [s]
     stale_s: float = 0.3                 # digital_io older than this (or invalid) = refuse/abort
     poll_s: float = 0.005
-    servo_on_timeout_s: float = 3.0      # SVON -> SVRE
+    servo_on_timeout_s: float = 5.0      # SVON -> SVRE (right arm measured 2.1 s, 2026-12-10)
     home_timeout_s: float = 30.0         # SETUP -> SETON (+INP)
     dout_confirm_timeout_s: float = 0.5  # output command -> dout bit seen in digital_io
     step_setup_delay_s: float = 0.05     # IN0/IN1 stable before DRIVE
