@@ -31,7 +31,10 @@
 
 #include "hardware_interface/types/hardware_interface_type_values.hpp"
 #include "igus_rebel_msgs/action/move_joint.hpp"
+#include "igus_rebel_msgs/msg/digital_io_state.hpp"
 #include "igus_rebel_msgs/msg/hardware_state.hpp"
+#include "igus_rebel_msgs/srv/set_digital_output.hpp"
+#include "igus_rebel_msgs/srv/set_digital_outputs.hpp"
 #include "sensor_msgs/msg/joint_state.hpp"
 #include "rclcpp_action/rclcpp_action.hpp"
 #include "std_srvs/srv/trigger.hpp"
@@ -126,6 +129,12 @@ public:
   void SetKinstate(int kinstate) {kinstate_ = kinstate;}
   // Value reported in the STATUS ESTOP field (0 in all captured/fake traffic).
   void SetEStopField(int value) {eStopField_ = value;}
+  // DIN / DOUT masks reported in every STATUS (printed as hex, as the real controller does).
+  void SetDigitalMasks(std::uint64_t din, std::uint64_t dout)
+  {
+    din_ = din;
+    dout_ = dout;
+  }
   std::size_t Connections() const {return connections_.load();}
 
   // ---- Robot-side "CMD Move Joint" emulation (measured behaviour of the real controller) ----
@@ -250,7 +259,8 @@ private:
       s << " " << (i < 6 ? joints[i] : 0.0f);
     }
     s << " POSCARTROBOT 0 0 0 0 0 0 POSCARTPLATTFORM 0 0 0 OVERRIDE " << override_.load() <<
-      " DIN 0 DOUT 0 ESTOP " << eStopField_.load() << " SUPPLY 48 CURRENTALL 2 CURRENTJOINTS";
+      " DIN " << std::hex << din_.load() << " DOUT " << dout_.load() << std::dec <<
+      " ESTOP " << eStopField_.load() << " SUPPLY 48 CURRENTALL 2 CURRENTJOINTS";
     for (int i = 0; i < 16; ++i) {
       s << " 0";
     }
@@ -501,6 +511,8 @@ private:
   std::atomic<bool> ignoreEnable_{false};
   std::atomic<int> kinstate_{0};
   std::atomic<int> eStopField_{0};
+  std::atomic<std::uint64_t> din_{0};
+  std::atomic<std::uint64_t> dout_{0};
   std::atomic<float> jointStepDeg_{0.0f};
   std::atomic<float> override_{40.0f};
   std::atomic<std::size_t> connections_{0};
@@ -1494,6 +1506,311 @@ TEST_F(RebelDriverTest, DigitalOutputReportsConnectionState)
   EXPECT_FALSE(response->success);
 }
 
+// ---- ~/digital_io and the iRC-numbered SetDigitalOutputs service ----
+class DigitalIoListener
+{
+public:
+  using Msg = igus_rebel_msgs::msg::DigitalIOState;
+  explicit DigitalIoListener(const std::string & topic = "/igus_rebel/digital_io")
+  {
+    node_ = std::make_shared<rclcpp::Node>("dio_listener_" + std::to_string(counter_++));
+    sub_ = node_->create_subscription<Msg>(
+      topic, rclcpp::QoS(rclcpp::KeepLast(10)).reliable(), [this](Msg::ConstSharedPtr msg) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        msgs_.push_back({*msg, Clock::now()});
+      });
+    executor_.add_node(node_);
+    thread_ = std::thread([this]() {executor_.spin(); finished_ = true;});
+  }
+  ~DigitalIoListener()
+  {
+    while (!finished_) {
+      executor_.cancel();
+      std::this_thread::sleep_for(2ms);
+    }
+    if (thread_.joinable()) {
+      thread_.join();
+    }
+  }
+  struct Sample
+  {
+    Msg msg;
+    Clock::time_point received;
+  };
+  std::vector<Sample> All()
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return msgs_;
+  }
+  template<class Predicate>
+  bool Wait(Predicate predicate, std::chrono::milliseconds timeout)
+  {
+    return WaitFor(
+      [&]() {
+        std::lock_guard<std::mutex> lock(mutex_);
+        return !msgs_.empty() && predicate(msgs_.back().msg);
+      }, timeout);
+  }
+
+private:
+  static inline std::atomic<int> counter_{0};
+  std::atomic<bool> finished_{false};
+  rclcpp::Node::SharedPtr node_;
+  rclcpp::Subscription<Msg>::SharedPtr sub_;
+  rclcpp::executors::SingleThreadedExecutor executor_;
+  std::thread thread_;
+  std::mutex mutex_;
+  std::vector<Sample> msgs_;
+};
+
+TEST_F(RebelDriverTest, DigitalIoTopicDecodesMasksToIrcNumbers)
+{
+  FakeCriServer server;
+  server.SetDigitalMasks(0x5, 0x0);
+  StartDriver(server);
+  DigitalIoListener listener;
+
+  // DIN bits 0 and 2 -> iRC 1 and 3 (offset 1); DOUT empty.
+  ASSERT_TRUE(listener.Wait([](const auto & m) {return m.valid;}, 3000ms));
+  auto last = listener.All().back().msg;
+  EXPECT_EQ(last.din_raw, 0x5u);
+  EXPECT_EQ(last.dout_raw, 0u);
+  EXPECT_EQ(last.irc_offset, 1);
+  EXPECT_EQ(last.din_on, (std::vector<std::uint8_t>{1, 3}));
+  EXPECT_TRUE(last.dout_on.empty());
+  EXPECT_EQ(last.component, "rebel_arm_controller");
+
+  // A DOUT change (bit 30 = iRC DOut31) is published at once, well inside the 100 ms period.
+  const auto changeAt = Clock::now();
+  server.SetDigitalMasks(0x5, 1ull << 30);
+  ASSERT_TRUE(
+    listener.Wait([](const auto & m) {return m.valid && m.dout_raw == (1ull << 30);}, 1000ms));
+  const auto samples = listener.All();
+  EXPECT_LT(samples.back().received - changeAt, 120ms);
+  EXPECT_EQ(samples.back().msg.dout_on, (std::vector<std::uint8_t>{31}));
+
+  // 10 Hz while nothing changes: more than a few messages within a second.
+  const std::size_t before = listener.All().size();
+  std::this_thread::sleep_for(1000ms);
+  const std::size_t n = listener.All().size() - before;
+  EXPECT_GE(n, 7u);
+  EXPECT_LE(n, 13u);
+
+  // STATUS stops: valid goes false, lists are emptied.
+  server.SetSendStatus(false);
+  ASSERT_TRUE(listener.Wait([](const auto & m) {return !m.valid;}, 1500ms));
+  EXPECT_TRUE(listener.All().back().msg.dout_on.empty());
+}
+
+TEST_F(RebelDriverTest, DigitalOutputsServiceSendsIrcOffsetCommandsInOrder)
+{
+  FakeCriServer server;
+  StartDriver(server);
+  ASSERT_TRUE(WaitFor([&]() {return server.Commands().size() >= 6;}, 2000ms));
+  const std::size_t base = server.Commands().size();
+
+  using Srv = igus_rebel_msgs::srv::SetDigitalOutputs;
+  auto request = std::make_shared<Srv::Request>();
+  auto response = std::make_shared<Srv::Response>();
+  request->irc_outputs = {27, 22, 21};
+  request->states = {true, false, true};
+  rebel->dios_callback(request, response);
+  EXPECT_TRUE(response->success) << response->message;
+  ASSERT_TRUE(WaitFor([&]() {return server.Commands().size() >= base + 3;}, 1000ms));
+  const auto commands = server.Commands();
+  EXPECT_EQ(commands[base], "DOUT 26 true");
+  EXPECT_EQ(commands[base + 1], "DOUT 21 false");
+  EXPECT_EQ(commands[base + 2], "DOUT 20 true");
+
+  // Rejected requests send nothing at all (all-or-nothing validation).
+  const std::size_t count = server.Commands().size();
+  const std::vector<std::pair<std::vector<std::uint8_t>, std::vector<bool>>> bad = {
+    {{}, {}}, {{21, 22}, {true}}, {{21, 28}, {true, true}}, {{21, 21}, {true, false}},
+    {{21, 33}, {true, true}}};
+  for (const auto & [outputs, states] : bad) {
+    auto badRequest = std::make_shared<Srv::Request>();
+    badRequest->irc_outputs = outputs;
+    badRequest->states.assign(states.begin(), states.end());
+    auto badResponse = std::make_shared<Srv::Response>();
+    rebel->dios_callback(badRequest, badResponse);
+    EXPECT_FALSE(badResponse->success);
+    EXPECT_NE(badResponse->message.find("nothing sent"), std::string::npos);
+  }
+  std::this_thread::sleep_for(150ms);
+  EXPECT_EQ(server.Commands().size(), count);
+
+  // The old service keeps its CRI numbering.
+  auto oldRequest = std::make_shared<igus_rebel_msgs::srv::SetDigitalOutput::Request>();
+  auto oldResponse = std::make_shared<igus_rebel_msgs::srv::SetDigitalOutput::Response>();
+  oldRequest->output.output = 30;
+  oldRequest->output.is_on = true;
+  rebel->dio_callback(oldRequest, oldResponse);
+  EXPECT_TRUE(oldResponse->success);
+  ASSERT_TRUE(WaitFor([&]() {return server.Commands().back() == "DOUT 30 true";}, 1000ms));
+
+  // Not connected: refused.
+  server.Shutdown();
+  std::this_thread::sleep_for(300ms);
+  rebel->dios_callback(request, response);
+  EXPECT_FALSE(response->success);
+  EXPECT_NE(response->message.find("not connected"), std::string::npos);
+}
+
+TEST_F(RebelDriverTest, DigitalOutputsServiceIsAdvertisedGlobally)
+{
+  FakeCriServer server;
+  StartDriver(server);
+  auto probe = std::make_shared<rclcpp::Node>("dio_global_probe");
+  EXPECT_TRUE(
+    WaitFor(
+      [&]() {
+        const auto names = probe->get_service_names_and_types();
+        return names.count("/set_digital_outputs") == 1 && names.count("/set_digital_output") == 1;
+      }, 3000ms));
+  rebel->Stop();
+}
+
+TEST_F(RebelDriverTest, DigitalOutputsDefaultAllowListRefusesTheKnifeOutput)
+{
+  FakeCriServer server;
+  StartDriver(server);
+  ASSERT_TRUE(WaitFor([&]() {return server.Commands().size() >= 6;}, 2000ms));
+  const std::size_t base = server.Commands().size();
+
+  using Srv = igus_rebel_msgs::srv::SetDigitalOutputs;
+  for (unsigned pin : {31u, 32u, 28u, 20u}) {
+    auto request = std::make_shared<Srv::Request>();
+    auto response = std::make_shared<Srv::Response>();
+    request->irc_outputs = {21, static_cast<std::uint8_t>(pin)};
+    request->states = {true, true};
+    rebel->dios_callback(request, response);
+    EXPECT_FALSE(response->success) << pin;
+    EXPECT_NE(response->message.find("nothing sent"), std::string::npos) << pin;
+  }
+  std::this_thread::sleep_for(150ms);
+  EXPECT_EQ(server.Commands().size(), base);  // all-or-nothing: not even DOut21 went out
+
+  auto request = std::make_shared<Srv::Request>();
+  auto response = std::make_shared<Srv::Response>();
+  request->irc_outputs = {21, 27};
+  request->states = {true, true};
+  rebel->dios_callback(request, response);
+  EXPECT_TRUE(response->success) << response->message;
+  rebel->Stop();
+}
+
+TEST(RebelDriverInit, DioAllowedOutputsAndIrcOffsetAreParsedInOnInit)
+{
+  using Srv = igus_rebel_msgs::srv::SetDigitalOutputs;
+  FakeCriServer server;
+  Igus::Rebel rebel("127.0.0.1", server.port());
+  auto info = MakeInfo("rebel_arm_controller");
+  info.hardware_parameters["dio_allowed_outputs"] = "21-27, 31";   // explicit knife opt-in
+  info.hardware_parameters["dio_irc_offset"] = "0";
+  ASSERT_EQ(rebel.on_init(info), CallbackReturn::SUCCESS);
+  ASSERT_TRUE(WaitFor([&]() {return server.Commands().size() >= 6;}, 2000ms));
+  const std::size_t base = server.Commands().size();
+
+  auto request = std::make_shared<Srv::Request>();
+  auto response = std::make_shared<Srv::Response>();
+  request->irc_outputs = {31, 22};
+  request->states = {true, true};
+  rebel.dios_callback(request, response);
+  EXPECT_TRUE(response->success) << response->message;
+  ASSERT_TRUE(WaitFor([&]() {return server.Commands().size() >= base + 2;}, 1000ms));
+  EXPECT_EQ(server.Commands()[base], "DOUT 31 true");      // offset 0: CRI number == iRC number
+  EXPECT_EQ(server.Commands()[base + 1], "DOUT 22 true");
+
+  auto refused = std::make_shared<Srv::Request>();           // 32 is not in the custom list
+  auto refusedResponse = std::make_shared<Srv::Response>();
+  refused->irc_outputs = {32};
+  refused->states = {true};
+  rebel.dios_callback(refused, refusedResponse);
+  EXPECT_FALSE(refusedResponse->success);
+  rebel.Stop();
+}
+
+TEST(RebelDriverInit, RejectsInvalidDioParametersBeforeConnecting)
+{
+  for (const auto & bad : std::vector<std::pair<std::string, std::string>>{
+    {"dio_irc_offset", "abc"}, {"dio_irc_offset", "65"}, {"dio_irc_offset", "-1"},
+    {"dio_irc_offset", "1,2"}, {"dio_allowed_outputs", "abc"}, {"dio_allowed_outputs", "21-"},
+    {"dio_allowed_outputs", "27-21"}, {"dio_allowed_outputs", "21,,22"},
+    {"dio_allowed_outputs", "300"}})
+  {
+    Igus::Rebel rebel("127.0.0.1", 1);
+    auto info = MakeInfo();
+    info.hardware_parameters[bad.first] = bad.second;
+    const auto start = Clock::now();
+    EXPECT_EQ(rebel.on_init(info), CallbackReturn::ERROR) << bad.first << "=" << bad.second;
+    EXPECT_LT(Clock::now() - start, 500ms) << "must fail before connecting";
+  }
+}
+
+TEST_F(RebelDriverTest, DigitalOutputServicesAnswerWhileResetAndEnableIsRunning)
+{
+  FakeCriServer server;
+  StartDriver(server);
+  ASSERT_TRUE(WaitFor([&]() {return server.Commands(1).size() >= 6;}, 2000ms));
+  ASSERT_EQ(rebel->on_activate(rclcpp_lifecycle::State()), CallbackReturn::SUCCESS);
+
+  // The drives report "Motor not enabled" and ignore Enable: reset_and_enable runs its full 3 s.
+  server.SetIgnoreEnable(true);
+  server.SetDisabledMask(0x3f);
+  ASSERT_TRUE(WaitFor([&]() {return rebel->DrivesDisabledMask() == 0x3f;}, 1000ms));
+
+  auto client = std::make_shared<rclcpp::Node>("dio_during_reset_client");
+  rclcpp::executors::SingleThreadedExecutor clientExecutor;
+  clientExecutor.add_node(client);
+  std::thread clientThread([&]() {clientExecutor.spin();});
+  auto resetClient = client->create_client<std_srvs::srv::Trigger>("/igus_rebel/reset_and_enable");
+  auto dioClient =
+    client->create_client<igus_rebel_msgs::srv::SetDigitalOutputs>("/set_digital_outputs");
+  auto oldDioClient =
+    client->create_client<igus_rebel_msgs::srv::SetDigitalOutput>("/set_digital_output");
+  ASSERT_TRUE(resetClient->wait_for_service(3s));
+  ASSERT_TRUE(dioClient->wait_for_service(3s));
+  ASSERT_TRUE(oldDioClient->wait_for_service(3s));
+
+  const auto resetStart = Clock::now();
+  auto resetFuture = resetClient->async_send_request(
+    std::make_shared<std_srvs::srv::Trigger::Request>());
+  // reset_and_enable is in progress once it has re-sent the start-up sequence.
+  ASSERT_TRUE(WaitFor([&]() {return server.Commands(1).size() >= 12;}, 1500ms));
+  ASSERT_NE(resetFuture.wait_for(0ms), std::future_status::ready);
+
+  auto request = std::make_shared<igus_rebel_msgs::srv::SetDigitalOutputs::Request>();
+  request->irc_outputs = {26};
+  request->states = {true};
+  const auto dioStart = Clock::now();
+  auto dioFuture = dioClient->async_send_request(request);
+  ASSERT_EQ(dioFuture.wait_for(1s), std::future_status::ready)
+    << "DIO service blocked behind reset_and_enable";
+  EXPECT_TRUE(dioFuture.get()->success);
+  EXPECT_LT(Clock::now() - dioStart, 700ms);
+  auto oldRequest = std::make_shared<igus_rebel_msgs::srv::SetDigitalOutput::Request>();
+  oldRequest->output.output = 5;
+  oldRequest->output.is_on = true;
+  auto oldFuture = oldDioClient->async_send_request(oldRequest);
+  ASSERT_EQ(oldFuture.wait_for(1s), std::future_status::ready);
+  EXPECT_TRUE(oldFuture.get()->success);
+  EXPECT_NE(resetFuture.wait_for(0ms), std::future_status::ready)
+    << "reset_and_enable must still have been running when the DIO calls returned";
+  EXPECT_TRUE(WaitFor([&]() {
+      const auto commands = server.Commands();
+      return std::count(commands.begin(), commands.end(), std::string("DOUT 25 true")) == 1;
+    }, 500ms));
+
+  // reset_and_enable itself ends (false: the drives never re-enabled) after about 3 s.
+  ASSERT_EQ(resetFuture.wait_for(5s), std::future_status::ready);
+  EXPECT_FALSE(resetFuture.get()->success);
+  EXPECT_GE(Clock::now() - resetStart, 2500ms);
+
+  clientExecutor.cancel();
+  clientThread.join();
+  rebel->Stop();
+}
+
 TEST_F(RebelDriverTest, StopIsBoundedWhileDisconnected)
 {
   FakeCriServer server;
@@ -1903,9 +2220,12 @@ TEST_F(RebelDualArmTest, RenamedNodesDefaultToPrivateDigitalOutputService)
       [&]() {
         const auto names = probe->get_service_names_and_types();
         return names.count("/igus_rebel_left/set_digital_output") == 1 &&
-        names.count("/igus_rebel_right/set_digital_output") == 1;
+        names.count("/igus_rebel_right/set_digital_output") == 1 &&
+        names.count("/igus_rebel_left/set_digital_outputs") == 1 &&
+        names.count("/igus_rebel_right/set_digital_outputs") == 1;
       }, 3000ms));
   EXPECT_EQ(probe->get_service_names_and_types().count("/set_digital_output"), 0u);
+  EXPECT_EQ(probe->get_service_names_and_types().count("/set_digital_outputs"), 0u);
   left.rebel->Stop();
   right.rebel->Stop();
 }
