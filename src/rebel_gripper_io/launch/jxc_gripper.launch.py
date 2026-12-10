@@ -9,6 +9,8 @@ parameter in rebel_dual_table_description/urdf/rebel_dual_table.urdf.xacro)
 Pins (operator confirmed 2026-11-13): DOut21 IN0, 22 IN1, 23 SETUP, 24 DRIVE, 25 RESET, 26 SVON;
 DIn21 SETON, 22 INP, 23 SVRE, 24 *ALARM.
 Pin overrides: params_file:=<yaml> with the usual ROS parameter file for jxc_gripper_node.
+init_on_start:=true|false overrides the parameter (also when set in params_file); empty (default)
+leaves the file / node default (true).
 """
 
 from launch import LaunchDescription
@@ -27,10 +29,16 @@ def _nodes(context):
     parameters = []
     if params_file:
         parameters.append(params_file)
-    parameters.append({
+    overrides = {
         "digital_io_topic": f"/{driver}/digital_io",
         "set_outputs_service": service,
-    })
+    }
+    init_on_start = LaunchConfiguration("init_on_start").perform(context).strip().lower()
+    if init_on_start:
+        if init_on_start not in ("true", "false"):
+            raise RuntimeError(f"init_on_start must be true|false, got '{init_on_start}'")
+        overrides["init_on_start"] = init_on_start == "true"
+    parameters.append(overrides)
     return [Node(
         package="rebel_gripper_io",
         executable="jxc_gripper_node",
@@ -46,5 +54,8 @@ def generate_launch_description():
         DeclareLaunchArgument("arm", default_value="", description="'', 'left' or 'right'"),
         DeclareLaunchArgument("params_file", default_value="",
                               description="optional ROS parameter YAML (pins/timeouts)"),
+        DeclareLaunchArgument("init_on_start", default_value="",
+                              description="true|false: node parameter init_on_start (servo on / "
+                                          "home at start); empty = params_file / node default"),
         OpaqueFunction(function=_nodes),
     ])

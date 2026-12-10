@@ -157,7 +157,26 @@ def launch_setup(context):
         calibration_warning = [*calibration_warning, LogInfo(msg=(
             "mock_move_joint is ignored with hardware_protocol:=rebel (the real driver serves move_joint itself)"))]
 
-    actions = [*calibration_warning, ros2_control_node, robot_state_publisher, jsb, *chain, *mock_servers]
+    # JXC gripper nodes (rebel_gripper_io): /arm_left|right/jxc_gripper_node next to the real drivers.
+    run_gripper = LaunchConfiguration("run_gripper").perform(context).strip().lower()
+    if run_gripper == "auto":
+        run_gripper = "true" if hw == "rebel" else "false"
+    if run_gripper not in ("true", "false"):
+        raise RuntimeError(f"run_gripper must be auto|true|false, got '{run_gripper}'")
+    grippers = []
+    if run_gripper == "true":
+        gripper_launch = os.path.join(
+            get_package_share_directory("rebel_gripper_io"), "launch", "jxc_gripper.launch.py")
+        for side in ("left", "right"):
+            grippers.append(IncludeLaunchDescription(
+                PythonLaunchDescriptionSource(gripper_launch),
+                launch_arguments={
+                    "arm": side,
+                    "init_on_start": LaunchConfiguration("gripper_init_on_start").perform(context),
+                }.items()))
+
+    actions = [*calibration_warning, ros2_control_node, robot_state_publisher, jsb, *chain, *mock_servers,
+               *grippers]
 
     cam = calib["camera_link"]
     x, y, z = (float(v) for v in cam["xyz"])
@@ -223,5 +242,13 @@ def generate_launch_description():
             description="mock_hardware only: serve the robot-side joint move (/igus_rebel_<side>/move_joint, hardware_state, "
                         "robot_joint_states) with igus_rebel's mock server and spawn the two INACTIVE mock forward "
                         "controllers. Ignored (never started) with hardware_protocol:=rebel."),
+        DeclareLaunchArgument(
+            "run_gripper", default_value="auto", choices=["auto", "true", "false"],
+            description="Start the two JXC gripper nodes (rebel_gripper_io, /arm_left|right/jxc_gripper_node): "
+                        "auto = only with hardware_protocol:=rebel. Do not start jxc_gripper.launch.py by hand "
+                        "next to run_gripper:=true (duplicate nodes)."),
+        DeclareLaunchArgument(
+            "gripper_init_on_start", default_value="true", choices=["true", "false"],
+            description="Gripper node parameter init_on_start: servo on / home at start if not already done"),
         OpaqueFunction(function=launch_setup),
     ])

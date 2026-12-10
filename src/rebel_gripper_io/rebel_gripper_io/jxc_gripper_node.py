@@ -21,7 +21,7 @@ from std_srvs.srv import Trigger
 from igus_rebel_msgs.msg import DigitalIOState, JxcGripperState
 from igus_rebel_msgs.srv import JxcMoveStep, SetDigitalOutputs
 
-from rebel_gripper_io.jxc_handshake import JxcConfig, JxcHandshake, SampleTracker
+from rebel_gripper_io.jxc_handshake import JxcConfig, JxcHandshake, JxcInit, SampleTracker
 
 _PIN_PARAMS = ("out_in0", "out_in1", "out_setup", "out_drive", "out_reset", "out_svon",
                "in_seton", "in_inp", "in_svre", "in_alarm", "in_busy")
@@ -29,7 +29,9 @@ _TIME_PARAMS = ("stale_s", "servo_on_timeout_s", "home_timeout_s", "dout_confirm
                 "step_setup_delay_s", "inp_clear_timeout_s", "move_timeout_s",
                 "servo_off_timeout_s", "reset_timeout_s", "unseen_start_min_wait_s")
 _AUTO_PARAMS = ("auto_reset_alarm", "auto_reset_max", "auto_reset_window_s")
+_INIT_PARAMS = ("init_on_start", "init_retry_s", "init_timeout_s")
 _MONITOR_HZ = 20.0
+_INIT_TICK_S = 0.2
 
 
 class RosIo:
@@ -85,20 +87,22 @@ class JxcGripperNode(Node):
     def __init__(self, parameter_overrides=None):
         super().__init__("jxc_gripper_node", parameter_overrides=parameter_overrides)
         defaults = JxcConfig()
-        for name in _PIN_PARAMS + _TIME_PARAMS + _AUTO_PARAMS:
+        for name in _PIN_PARAMS + _TIME_PARAMS + _AUTO_PARAMS + _INIT_PARAMS:
             self.declare_parameter(name, getattr(defaults, name))
         self.declare_parameter("digital_io_topic", "/igus_rebel/digital_io")
         self.declare_parameter("set_outputs_service", "/set_digital_outputs")
         config = JxcConfig(**{n: self.get_parameter(n).value
-                              for n in _PIN_PARAMS + _TIME_PARAMS + _AUTO_PARAMS})
+                              for n in _PIN_PARAMS + _TIME_PARAMS + _AUTO_PARAMS + _INIT_PARAMS})
         for n in _PIN_PARAMS + ("auto_reset_max",):
             setattr(config, n, int(getattr(config, n)))
         config.auto_reset_alarm = bool(config.auto_reset_alarm)
+        config.init_on_start = bool(config.init_on_start)
         group = ReentrantCallbackGroup()
         self._io = RosIo(self, self.get_parameter("digital_io_topic").value,
                          self.get_parameter("set_outputs_service").value, group)
         self._hs = JxcHandshake(self._io, config)
         self._hs.log = self._auto_log
+        self._init = JxcInit(self._hs)
         self._io.on_message = self._publish_state
         self._status_pub = self.create_publisher(String, "~/status", 10)
         self._last_status_key = None
@@ -112,6 +116,11 @@ class JxcGripperNode(Node):
         # service call; the handshake lock/auto flag serialise the actual commands.
         self.create_timer(1.0 / _MONITOR_HZ, self._monitor,
                           callback_group=MutuallyExclusiveCallbackGroup())
+        # Start-up init: own callback group, one attempt per tick, never blocks the services (the
+        # handshake lock makes a concurrent service call "busy" and the attempt is retried).
+        if config.init_on_start:
+            self.create_timer(_INIT_TICK_S, self._init_tick,
+                              callback_group=MutuallyExclusiveCallbackGroup())
         self.create_service(Trigger, "~/servo_on", lambda q, r: self._trigger(self._hs.servo_on, r),
                             callback_group=group)
         self.create_service(Trigger, "~/home", lambda q, r: self._trigger(self._hs.home, r),
@@ -139,7 +148,16 @@ class JxcGripperNode(Node):
         except Exception as error:   # the monitor must never die silently
             self.get_logger().error(f"alarm monitor error: {error!r}")
 
+    def _init_tick(self):
+        try:
+            if self._init.tick():
+                self._publish_state()
+        except Exception as error:
+            self.get_logger().error(f"gripper init error: {error!r}")
+            self._init.cancel(f"internal error {error!r}")
+
     def _trigger(self, command, response):
+        self._init.cancel()   # any operator command ends a pending init for good
         result = command()
         response.success, response.message = result.success, result.message
         self._log(result)
@@ -153,6 +171,7 @@ class JxcGripperNode(Node):
             self.get_logger().warn(result.message)
 
     def _move_step(self, request, response):
+        self._init.cancel()
         result = self._hs.move_step(int(request.step))
         response.success, response.message = result.success, result.message
         response.start_seen = bool(result.start_seen)
@@ -193,7 +212,8 @@ class JxcGripperNode(Node):
                   "svre": pin(cfg.in_svre), "seton": pin(cfg.in_seton), "inp": pin(cfg.in_inp),
                   "auto_reset": "enabled" if auto["enabled"] else "disabled",
                   "auto_reset_reason": auto["reason"], "auto_reset_running": auto["running"],
-                  "auto_reset_count": auto["count"], "last_auto_reset": auto["last"]}
+                  "auto_reset_count": auto["count"], "last_auto_reset": auto["last"],
+                  "init": self._init.state}
         key = json.dumps(status, sort_keys=True)
         now = time.monotonic()
         with self._pub_lock:
@@ -222,6 +242,7 @@ def main(args=None):
         pass
     # The executor keeps spinning in its thread, so the service response is processed while we
     # wait (bounded by the handshake timeouts: 2 attempts x (1 s call + 0.5 s confirm)).
+    node._init.stop()
     try:
         ok, why = node._hs.shutdown_outputs_off()
         if ok:

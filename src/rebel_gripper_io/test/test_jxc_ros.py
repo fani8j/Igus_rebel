@@ -78,6 +78,56 @@ class FakeDriver(Node):
         self.pub.publish(msg)
 
 
+def test_init_on_start_servo_on_and_home(monkeypatch):
+    """Runs first (own rclpy context): init_on_start servo-ons and homes against the fake driver."""
+    rclpy.init()
+    probe = Node("jxc_test_probe_init")
+    time.sleep(1.0)
+    foreign = [n for n in probe.get_node_names()
+               if n != "jxc_test_probe_init" and not n.startswith("_ros2cli_daemon")]
+    probe.destroy_node()
+    if foreign:
+        rclpy.shutdown()
+        pytest.skip(f"foreign nodes on the test domain: {foreign}")
+    driver = FakeDriver()
+    gripper = JxcGripperNode(parameter_overrides=[
+        Parameter("digital_io_topic", value="/test_fake/digital_io"),
+        Parameter("set_outputs_service", value="/test_fake/set_digital_outputs"),
+        Parameter("init_on_start", value=True),
+        Parameter("init_retry_s", value=0.3),
+        Parameter("init_timeout_s", value=20.0),
+    ])
+    client = Node("jxc_test_client_init")
+    statuses = []
+    client.create_subscription(String, "/jxc_gripper_node/status",
+                               lambda m: statuses.append(json.loads(m.data)), 10)
+    executor = MultiThreadedExecutor(num_threads=6)
+    for n in (driver, gripper, client):
+        executor.add_node(n)
+    thread = threading.Thread(target=executor.spin, daemon=True)
+    thread.start()
+    try:
+        assert wait_for(lambda: statuses and statuses[-1]["init"] in ("pending", "done"), 5.0)
+        assert wait_for(lambda: statuses[-1]["init"] == "done", 15.0), statuses[-1]
+        assert wait_for(lambda: driver.sim.svre and driver.sim.seton, 5.0)
+        flat = [p for req in driver.requests for p in req]
+        assert (26, True) in flat and (23, True) in flat
+        # init never resets, selects a step or drives; never servo-offs
+        assert not any(p in (21, 22, 24, 25) and s for p, s in flat)
+        assert (26, False) not in flat
+        assert statuses[-1]["auto_reset"] == "enabled"
+        # an operator command after init is done is simply executed
+        r = call(client, Trigger, "/jxc_gripper_node/servo_off", Trigger.Request())
+        assert r.success or "SVRE" in r.message
+        assert statuses[-1]["init"] == "done"
+    finally:
+        executor.shutdown()
+        thread.join(timeout=3)
+        for n in (driver, gripper, client):
+            n.destroy_node()
+        rclpy.shutdown()
+
+
 @pytest.fixture(scope="module")
 def rig():
     rclpy.init()
@@ -95,6 +145,7 @@ def rig():
         Parameter("move_timeout_s", value=1.0),
         Parameter("home_timeout_s", value=3.0),
         Parameter("auto_reset_alarm", value=False),   # the older tests keep alarms latched
+        Parameter("init_on_start", value=False),      # the older tests assume no start-up actions
     ])
     driver.gripper = gripper
     client = Node("jxc_test_client")

@@ -111,6 +111,10 @@ class JxcConfig:
     auto_reset_alarm: bool = True
     auto_reset_max: int = 3              # more than this many auto resets ...
     auto_reset_window_s: float = 60.0    # ... within this window disables auto reset
+    # Initialise on start (JxcInit): servo on if SVRE is off, home if SETON is off, nothing else.
+    init_on_start: bool = True
+    init_retry_s: float = 5.0            # pause between failed attempts
+    init_timeout_s: float = 120.0        # give up this long after the node start
 
     @property
     def jxc_outputs(self) -> List[int]:
@@ -572,3 +576,132 @@ class JxcHandshake:
             if self._io.clock() >= deadline:
                 raise _Abort(f"timeout {timeout_s:g} s: {timeout_message}")
             self._io.sleep(self.cfg.poll_s)
+
+
+class JxcInit:
+    """Start-up initialisation: servo on if SVRE is off, home if SETON is off, nothing else.
+
+    Pure and tick driven (call tick() from a timer / loop; one attempt per due tick). It only uses
+    the handshake's own servo_on / home (same command lock as the services: a concurrent operator
+    command makes an attempt fail with "busy" and it is retried). It never moves a step, never
+    touches IN0/IN1, RESET (alarms are the auto reset's job) or servo off. The operator taking
+    over (cancel(), called by the node on every operator service call) ends it for good.
+    Already initialised (SVRE and SETON on) -> nothing is sent at all.
+    """
+
+    def __init__(self, hs: "JxcHandshake", enabled: Optional[bool] = None,
+                 retry_s: Optional[float] = None, timeout_s: Optional[float] = None):
+        self._hs = hs
+        c = hs.cfg
+        self._enabled = c.init_on_start if enabled is None else bool(enabled)
+        self._retry = c.init_retry_s if retry_s is None else float(retry_s)
+        self._timeout = c.init_timeout_s if timeout_s is None else float(timeout_s)
+        self._lock = threading.Lock()
+        self._state = "pending" if self._enabled else "disabled"
+        self._start = hs._io.clock()
+        self._next_try = self._start
+        self._last_reason = ""
+        self._warned = ""
+        self._stop_reason = ""   # set by cancel()/stop(): never retry
+
+    @property
+    def state(self) -> str:
+        with self._lock:
+            return self._state
+
+    @property
+    def pending(self) -> bool:
+        return self.state == "pending"
+
+    def cancel(self, reason: str = "operator command"):
+        with self._lock:
+            if self._state != "pending":
+                return
+            self._state = f"cancelled: {reason}"
+            self._stop_reason = reason
+        self._hs.log("info", f"gripper init cancelled ({reason}); the operator took over")
+
+    def stop(self):
+        self.cancel("shutdown")
+
+    def _stopped(self) -> bool:
+        with self._lock:
+            return self._state != "pending"
+
+    def _finish(self, state: str):
+        with self._lock:
+            if self._state == "pending":
+                self._state = state
+
+    def tick(self):
+        """One attempt when due. Returns True once init is no longer pending."""
+        if self._stopped():
+            return True
+        hs = self._hs
+        now = hs._io.clock()
+        if now < self._next_try:
+            return False
+        reason = self._attempt()
+        if reason is None or self._stopped():
+            return self._stopped()
+        if hs.outputs_uncertain:
+            self._fail(reason)
+            return True
+        now = hs._io.clock()
+        if now >= self._start + self._timeout:
+            self._fail(reason)
+            return True
+        if reason != self._warned:
+            self._warned = reason
+            hs.log("warn", f"gripper init attempt failed: {reason}; retrying every "
+                           f"{self._retry:g} s")
+        self._next_try = min(now + self._retry, self._start + self._timeout)
+        return False
+
+    def _fail(self, reason: str):
+        elapsed = self._hs._io.clock() - self._start
+        if self._hs.outputs_uncertain:
+            self._hs.log("error", f"gripper init failed: outputs_uncertain latched ({reason}); "
+                                  "run ~/release_all, then ~/servo_on and ~/home manually")
+        else:
+            self._hs.log("error", f"gripper init gave up after {elapsed:.0f} s: {reason}; "
+                                  "run ~/servo_on and ~/home manually")
+        self._finish(f"failed: {reason}")
+
+    def _attempt(self) -> Optional[str]:
+        """None on success (state done), else the failure reason."""
+        hs, c = self._hs, self._hs.cfg
+        if hs.outputs_uncertain:
+            return f"outputs_uncertain latched ({hs.last_error})"
+        view = hs._view()
+        if not hs._usable(view):
+            return "digital_io is not valid/fresh"
+        if c.in_alarm not in view.din_on:
+            return "JXC alarm active (*ALARM input OFF)"
+        t0 = hs._io.clock()
+        servo_msg = "servo already on"
+        home_msg = "already homed"
+        if c.in_svre not in view.din_on:
+            result = hs.servo_on()
+            if not result.success:
+                return f"servo_on: {result.message}"
+            servo_msg = f"servo switched on ({hs._io.clock() - t0:.1f} s)"
+        if self._stopped():
+            return None
+        t1 = hs._io.clock()
+        view = hs._view()
+        if not hs._usable(view):
+            return "digital_io is not valid/fresh"
+        if c.in_seton not in view.din_on:
+            result = hs.home()
+            if not result.success:
+                return f"home: {result.message}"
+            home_msg = f"homed ({hs._io.clock() - t1:.1f} s)"
+        if hs.outputs_uncertain:
+            return f"outputs_uncertain latched ({hs.last_error})"
+        self._finish("done")
+        if servo_msg == "servo already on" and home_msg == "already homed":
+            hs.log("info", "gripper init done: servo already on, already homed; nothing sent")
+        else:
+            hs.log("info", f"gripper init done: {servo_msg}; {home_msg}")
+        return None

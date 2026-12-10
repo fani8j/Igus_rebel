@@ -8,14 +8,49 @@ from launch.substitutions import (
     PathJoinSubstitution,
     PythonExpression,
 )
-from launch.actions import DeclareLaunchArgument, RegisterEventHandler
+from launch.actions import (DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction,
+                            RegisterEventHandler)
+from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.conditions import IfCondition
 from launch.event_handlers import OnProcessExit
 from ament_index_python.packages import get_package_share_directory
 import os
 
 
+def _gripper_setup(context):
+    """Start the JXC gripper node (/jxc_gripper_node) next to the real driver."""
+    mode = LaunchConfiguration("run_gripper").perform(context).strip().lower()
+    hw = LaunchConfiguration("hardware_protocol").perform(context).strip()
+    if mode == "auto":
+        mode = "true" if hw == "rebel" else "false"
+    if mode != "true":
+        return []
+    gripper_launch = os.path.join(
+        get_package_share_directory("rebel_gripper_io"), "launch", "jxc_gripper.launch.py")
+    return [IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(gripper_launch),
+        launch_arguments={
+            "arm": "",
+            "init_on_start": LaunchConfiguration("gripper_init_on_start").perform(context),
+        }.items())]
+
+
 def generate_launch_description():
+    run_gripper_arg = DeclareLaunchArgument(
+        "run_gripper",
+        default_value="auto",
+        choices=["auto", "true", "false"],
+        description="Start the JXC gripper node (rebel_gripper_io, /jxc_gripper_node) with the "
+                    "driver. auto = only with hardware_protocol:=rebel. Do not start "
+                    "jxc_gripper.launch.py by hand next to run_gripper:=true (duplicate node).",
+    )
+    gripper_init_arg = DeclareLaunchArgument(
+        "gripper_init_on_start",
+        default_value="true",
+        choices=["true", "false"],
+        description="Gripper node parameter init_on_start: servo on / home at start if not "
+                    "already done",
+    )
     hardware_protocol_arg = DeclareLaunchArgument(
         "hardware_protocol",
         default_value="rebel",
@@ -192,10 +227,13 @@ def generate_launch_description():
         move_joint_vel_arg,
         tool_variant_arg,
         mock_move_joint_arg,
+        run_gripper_arg,
+        gripper_init_arg,
         ros2_control_node,
         robot_state_pub_node,
         joint_state_broadcaster_spawner,
         delayed_robot_trajectory_controller_spawner,
         mock_move_joint_server,
         delayed_mock_move_joint_controller_spawner,
+        OpaqueFunction(function=_gripper_setup),
     ])

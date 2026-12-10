@@ -5,7 +5,7 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(__file__))
 
-from rebel_gripper_io.jxc_handshake import JxcConfig, JxcHandshake, SampleTracker  # noqa: E402
+from rebel_gripper_io.jxc_handshake import JxcConfig, JxcHandshake, JxcInit, SampleTracker  # noqa: E402
 from sim_jxc import SimJxc  # noqa: E402
 
 CFG = JxcConfig()
@@ -761,3 +761,141 @@ def test_release_all_and_servo_off_accepted_during_auto_reset_svre_wait():
     assert any("SVRE outcome not observed: a command started" in m for _, m in hs.logs)
     assert not any("SVRE did not return" in m for _, m in hs.logs)
 
+
+
+# ---------------------------------------------------------------- start-up init (JxcInit)
+def make_init(retry=0.2, timeout=2.0, enabled=True, **kw):
+    sim = SimJxc(**kw)
+    hs = JxcHandshake(sim, sim.cfg)
+    logs = []
+    hs.log = lambda level, message: logs.append((level, message))
+    return sim, hs, JxcInit(hs, enabled=enabled, retry_s=retry, timeout_s=timeout), logs
+
+
+def run_init(sim, init, seconds=5.0, step=0.05):
+    end = sim.t + seconds
+    while sim.t < end and init.pending:
+        init.tick()
+        sim.sleep(step)
+    return init.state
+
+
+def sent_pins(sim):
+    return [(p, s) for _, pairs in sim.log for p, s in pairs]
+
+
+def test_init_already_initialised_sends_nothing():
+    sim, hs, init, logs = make_init()
+    ready(sim, hs)
+    sim.sleep(0.3)
+    sim.log.clear()
+    assert run_init(sim, init, 1.0) == "done"
+    assert sim.log == []
+    assert any("nothing sent" in m for _, m in logs)
+
+
+def test_init_servo_off_but_homed_only_servo_on():
+    sim, hs, init, logs = make_init()
+    sim.seton = True
+    sim.sleep(0.1)
+    assert run_init(sim, init) == "done"
+    pins = sent_pins(sim)
+    assert (CFG.out_svon, True) in pins
+    # (the handshake's own cleanup sends DRIVE/SETUP OFF after servo_on; nothing is switched ON)
+    assert not any(p in (CFG.out_setup, CFG.out_drive, CFG.out_reset, CFG.out_in0, CFG.out_in1)
+                   and s for p, s in pins)
+    assert sim.svre
+
+
+def test_init_servo_off_not_homed_servo_on_then_home():
+    sim, hs, init, logs = make_init()
+    assert run_init(sim, init) == "done"
+    pins = sent_pins(sim)
+    assert pins.index((CFG.out_svon, True)) < pins.index((CFG.out_setup, True))
+    assert not any(p in (CFG.out_drive, CFG.out_reset, CFG.out_in0, CFG.out_in1) and s
+                   for p, s in pins)
+    assert (CFG.out_svon, False) not in pins        # never servo off
+    assert sim.svre and sim.seton
+    assert any("gripper init done" in m and "homed" in m for _, m in logs)
+
+
+def test_init_servo_on_timeout_retries_then_gives_up():
+    sim, hs, init, logs = make_init(retry=0.3, timeout=1.2, servo_delay=100.0)
+    hs.cfg.servo_on_timeout_s = 0.2
+    state = run_init(sim, init, 5.0)
+    assert state.startswith("failed: servo_on") and "timeout" in state
+    attempts = [1 for p, s in sent_pins(sim) if p == CFG.out_svon and s]
+    assert len(attempts) >= 2
+    assert any(l == "error" and "gave up after" in m and "~/servo_on and ~/home" in m
+               for l, m in logs)
+    warns = [m for l, m in logs if l == "warn"]
+    assert len(warns) == 1                          # identical reason is not repeated
+    n = len(sim.log)
+    init.tick()
+    sim.sleep(1.0)
+    init.tick()
+    assert len(sim.log) == n                        # stopped for good
+
+
+def test_init_cancelled_by_operator_never_retries():
+    sim, hs, init, logs = make_init(retry=0.1, timeout=5.0, servo_delay=100.0)
+    hs.cfg.servo_on_timeout_s = 0.1
+    init.tick()
+    assert init.state == "pending"
+    init.cancel()
+    assert init.state == "cancelled: operator command"
+    n = len(sim.log)
+    for _ in range(10):
+        sim.sleep(0.2)
+        init.tick()
+    assert len(sim.log) == n
+
+
+def test_init_waits_for_alarm_to_clear():
+    sim, hs, init, logs = make_init(retry=0.1, timeout=5.0)
+    sim.alarm_ok = False
+    sim.sleep(0.1)
+    sim.events.append((sim.t + 0.6, lambda s: setattr(s, "alarm_ok", True)))
+    state = run_init(sim, init, 4.0)
+    assert state == "done"
+    assert any(l == "warn" and "alarm" in m for l, m in logs)
+    pins = sent_pins(sim)
+    assert (CFG.out_reset, True) not in pins        # init never resets
+    assert sim.svre and sim.seton
+
+
+def test_init_alarm_never_clears_gives_up_without_sending():
+    sim, hs, init, logs = make_init(retry=0.1, timeout=0.6)
+    sim.alarm_ok = False
+    sim.sleep(0.1)
+    assert run_init(sim, init, 3.0).startswith("failed: JXC alarm")
+    assert sim.log == []
+
+
+def test_init_outputs_uncertain_fails_immediately():
+    sim, hs, init, logs = make_init(retry=0.1, timeout=50.0)
+    hs._latch("test latch")
+    init.tick()
+    assert init.state.startswith("failed: outputs_uncertain")
+    assert sim.log == []
+    assert any(l == "error" for l, _ in logs)
+
+
+def test_init_disabled_sends_nothing():
+    sim, hs, init, logs = make_init(enabled=False)
+    assert init.state == "disabled"
+    for _ in range(5):
+        init.tick()
+        sim.sleep(0.2)
+    assert init.state == "disabled" and sim.log == []
+
+
+def test_init_busy_service_command_retries_later():
+    sim, hs, init, logs = make_init(retry=0.1, timeout=5.0)
+    hs._lock.acquire()                              # an operator command is running
+    try:
+        init.tick()
+        assert init.state == "pending" and sim.log == []
+    finally:
+        hs._lock.release()
+    assert run_init(sim, init) == "done"

@@ -12,6 +12,47 @@ All pin numbers are iRC panel numbers (base I/O DIn/DOut21-27, arm/tool I/O DIn/
 **The pin table below is operator confirmed (2026-11-13, both arms the same).** Override it with
 `params_file:=` (ROS parameters of `jxc_gripper_node`) if the wiring changes.
 
+## Commands
+
+Step 0 = **close** (pushing/grip), step 1 = **open**. Single arm: node `/jxc_gripper_node`, I/O topic
+`/igus_rebel/digital_io`. Dual arm: nodes `/arm_left/jxc_gripper_node` and `/arm_right/jxc_gripper_node`,
+I/O topics `/igus_rebel_left/digital_io` and `/igus_rebel_right/digital_io`. (Use your own
+`ROS_DOMAIN_ID`; never call these on a domain you did not mean to reach.)
+
+```bash
+# --- single arm (N=/jxc_gripper_node) ---
+ros2 topic echo --once /jxc_gripper_node/status --field data      # JSON incl. "init"
+ros2 service call /jxc_gripper_node/servo_on   std_srvs/srv/Trigger
+ros2 service call /jxc_gripper_node/home       std_srvs/srv/Trigger
+ros2 service call /jxc_gripper_node/move_step  igus_rebel_msgs/srv/JxcMoveStep "{step: 1}"   # open
+ros2 service call /jxc_gripper_node/move_step  igus_rebel_msgs/srv/JxcMoveStep "{step: 0}"   # close / grip
+ros2 service call /jxc_gripper_node/servo_off  std_srvs/srv/Trigger
+ros2 service call /jxc_gripper_node/reset_alarm std_srvs/srv/Trigger
+ros2 service call /jxc_gripper_node/release_all std_srvs/srv/Trigger
+ros2 topic echo /igus_rebel/digital_io                              # raw din_on / dout_on
+
+# --- dual arm: same with N=/arm_left/jxc_gripper_node or /arm_right/jxc_gripper_node ---
+ros2 topic echo --once /arm_left/jxc_gripper_node/status --field data
+ros2 service call /arm_left/jxc_gripper_node/servo_on   std_srvs/srv/Trigger
+ros2 service call /arm_left/jxc_gripper_node/home       std_srvs/srv/Trigger
+ros2 service call /arm_left/jxc_gripper_node/move_step  igus_rebel_msgs/srv/JxcMoveStep "{step: 1}"   # open
+ros2 service call /arm_left/jxc_gripper_node/move_step  igus_rebel_msgs/srv/JxcMoveStep "{step: 0}"   # close / grip
+ros2 service call /arm_left/jxc_gripper_node/servo_off  std_srvs/srv/Trigger
+ros2 service call /arm_left/jxc_gripper_node/reset_alarm std_srvs/srv/Trigger
+ros2 service call /arm_left/jxc_gripper_node/release_all std_srvs/srv/Trigger
+ros2 topic echo /igus_rebel_left/digital_io
+# right arm: replace arm_left with arm_right and igus_rebel_left with igus_rebel_right
+ros2 topic echo --once /arm_right/jxc_gripper_node/status --field data
+ros2 service call /arm_right/jxc_gripper_node/servo_on  std_srvs/srv/Trigger
+ros2 service call /arm_right/jxc_gripper_node/home      std_srvs/srv/Trigger
+ros2 service call /arm_right/jxc_gripper_node/move_step igus_rebel_msgs/srv/JxcMoveStep "{step: 1}"
+ros2 service call /arm_right/jxc_gripper_node/move_step igus_rebel_msgs/srv/JxcMoveStep "{step: 0}"
+ros2 service call /arm_right/jxc_gripper_node/servo_off std_srvs/srv/Trigger
+ros2 service call /arm_right/jxc_gripper_node/reset_alarm std_srvs/srv/Trigger
+ros2 service call /arm_right/jxc_gripper_node/release_all std_srvs/srv/Trigger
+ros2 topic echo /igus_rebel_right/digital_io
+```
+
 ## Pin table (defaults)
 
 | Parameter | iRC | Direction | JXC signal |
@@ -80,7 +121,23 @@ Rules:
   until a successful manual `~/reset_alarm` or a node restart.
 * `~/status` (std_msgs/String JSON, on change and 1 Hz): `valid, alarm, svre, seton, inp,
   auto_reset` ("enabled"/"disabled"), `auto_reset_reason`, `auto_reset_running`,
-  `auto_reset_count`, `last_auto_reset` (epoch s or null).
+  `auto_reset_count`, `last_auto_reset` (epoch s or null), `init` (see above).
+* **Initialise on start** (`init_on_start`, default **true**; `init_retry_s` 5.0; `init_timeout_s`
+  120.0; launch arg `gripper_init_on_start` / `init_on_start`). After the node starts, a timer (own
+  callback group, 0.2 s tick, never blocks the services) makes one attempt per due tick: needs fresh
+  valid `digital_io`, no active alarm (the auto reset may clear it; the attempt is just retried) and
+  no `outputs_uncertain` latch (latched: gives up at once with an ERROR). Then SVRE already ON -> no
+  servo on, else the handshake's `servo_on` (same command lock as the services: a concurrent service
+  call gets "busy" and init retries later); then SETON already ON -> no home, else the handshake's
+  `home`. If both were already done nothing is sent at all (INFO says so). Init **never** does
+  `move_step`, never touches IN0/IN1, never RESET and never servo off. A failed attempt (stale io,
+  alarm, busy, SVRE timeout because the arm's drives are disabled, home timeout) logs a WARN (only
+  when the reason changes) and is retried every `init_retry_s` until `init_timeout_s` after node
+  start, then ERROR "gripper init gave up after N s: ...; run ~/servo_on and ~/home manually".
+  **Any operator service call** (servo_on, home, servo_off, move_step, reset_alarm, release_all)
+  arriving while init is pending cancels it for good (so an operator servo off is never undone).
+  Shutdown stops it. `~/status` field `init`: `disabled` | `pending` | `done` |
+  `cancelled: operator command` | `failed: <reason>`.
 * `~/state`: `valid, svre, seton, inp, alarm_ok, outputs_uncertain, busy, last_error`, 10 Hz and on change.
 * Shutdown (SIGINT/SIGTERM): the node keeps its executor running, aborts a running command and
   sends DRIVE/SETUP/RESET off, confirmed in digital_io, with bounded timeouts; the log says whether it was confirmed.
@@ -110,6 +167,20 @@ ros2 launch rebel_gripper_io jxc_gripper.launch.py arm:=left       # /igus_rebel
 ros2 launch rebel_gripper_io jxc_gripper.launch.py arm:=right
 ```
 
+### Started with the robot driver (`run_gripper`)
+
+* `ros2 launch igus_rebel rebel.launch.py ... run_gripper:=auto|true|false` (single arm): `auto`
+  (default) starts `/jxc_gripper_node` (arm `''`) only with `hardware_protocol:=rebel`.
+* `ros2 launch rebel_dual_table_description dual_table.launch.py ... run_gripper:=auto|true|false`
+  (also included by `dual_cut_bringup`'s `dual_cut_system.launch.py`): `auto` starts
+  `/arm_left/jxc_gripper_node` and `/arm_right/jxc_gripper_node` only with `hardware_protocol:=rebel`.
+* `gripper_init_on_start:=true|false` (default true) is passed on as the node parameter.
+  `jxc_gripper.launch.py` itself takes `init_on_start:=true|false` (empty = params file / node default;
+  a non-empty value overrides the params file).
+* **Warning:** if the driver launch runs with `run_gripper` true (auto + rebel), do **not** also start
+  `jxc_gripper.launch.py` by hand: that creates a duplicate node (two nodes switching the same
+  outputs). Use `run_gripper:=false` on the driver launch when you start the gripper launch yourself.
+
 The dual-arm driver nodes are named `igus_rebel_left` / `igus_rebel_right` (hardware parameter
 `node_name`, `rebel_dual_table_description/urdf/rebel_dual_table.urdf.xacro`); the single arm is
 `igus_rebel`.
@@ -124,6 +195,22 @@ The dual-arm driver nodes are named `igus_rebel_left` / `igus_rebel_right` (hard
   `inp_clear_timeout_s`; INP ON again means the step finished.
 * That the driver's digital_io header stamp is the STATUS receive time on the same system clock.
 * \*ALARM polarity (ON = healthy) and that SETON/INP are both ON after homing.
+
+## Real hardware notes (2026-12-10)
+
+* Grip vs empty close (step 0): with a part, INP returns after ~4.2-4.3 s and the JXC raises an alarm
+  ~30-60 ms after INP (the auto reset clears it in ~0.4 s); empty, INP returns after ~2.3-2.4 s and
+  there is no alarm. The node answers "step 0 reached" in both cases: it does not check the grip.
+* The open alarm "position not reached" was cured by lowering the step 1 open position in the JXC (left,
+  2026-12-10).
+* INP stays ON during the open move, so `start_seen` is false and the 2 s minimum wait
+  (`unseen_start_min_wait_s`) applies.
+* The right `servo_on` fails (SVRE timeout) while that arm's drives are disabled; enable the drives first.
+  The first servo on after enabling took ~2.1 s (timeout is 5 s).
+* Servo off keeps the jaws where they are (mechanical self-lock, operator confirmed); SETON stays ON across
+  servo off/on, so a later `home` is skipped. After a JXC power cycle SETON is OFF.
+* With the dual driver a rare gap of more than 0.3 s in `digital_io` can abort a command ("digital_io went
+  stale/invalid") although the JXC finishes the move; check `~/status`, re-run the command if needed.
 
 ## Tests
 
