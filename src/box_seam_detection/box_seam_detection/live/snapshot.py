@@ -115,6 +115,58 @@ def support_depth_below_top(seam_doc):
     return {}
 
 
+def cut_surface_profile(camera_geometry):
+    """Optional snapshot field ``cut_surface_profile`` (schema cut_surface_profile/v1): height of the
+    lid ABOVE the published top plane (along ``surface_normal``) at ``stations`` (fractions of the
+    line length) along the three cut lines ``center`` (seam_start -> seam_end), ``left`` (back_left ->
+    front_left) and ``right`` (back_right -> front_right); see query_depth.cut_surface_profile. A
+    station without enough depth samples is null. Snapshot points are NOT moved. Returns {} unless
+    the camera geometry carries a well-formed profile (the key is then omitted)."""
+    surface = (camera_geometry or {}).get("surface") if isinstance(camera_geometry, dict) else None
+    profile = surface.get("cut_surface_profile") if isinstance(surface, dict) else None
+    if not isinstance(profile, dict) or profile.get("schema") != "cut_surface_profile/v1":
+        return {}
+    stations = profile.get("stations")
+    if not isinstance(stations, list) or not stations:
+        return {}
+    out = {"schema": "cut_surface_profile/v1", "stations": [float(s) for s in stations]}
+    for line in ("center", "left", "right"):
+        entry = profile.get(line)
+        values = entry.get("height_m") if isinstance(entry, dict) else None
+        if not isinstance(values, list) or len(values) != len(stations):
+            return {}
+        clean = []
+        for value in values:
+            if value is None:
+                clean.append(None)
+            elif isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+                return {}
+            else:
+                clean.append(round(float(value), 6))
+        out[line] = {"from": entry.get("from"), "to": entry.get("to"), "height_m": clean}
+    return {"cut_surface_profile": out}
+
+
+def side_edge_lift(camera_geometry):
+    """Optional snapshot field ``side_edge_lift_m``: ``{"left": m, "right": m}`` = how far the lid just
+    inside the carton's left / right top edge (the side-cut faces) lies ABOVE the published top plane,
+    along ``surface_normal``. Taken from the camera geometry (``surface.side_edge_lift_m``,
+    query_depth.side_edge_lift), i.e. measured against the very plane of the snapshot points; a
+    sagging lid is fitted by one plane. The snapshot points are NOT moved and the value is not
+    clamped. Returns {} unless both values are finite numbers (the key is then omitted)."""
+    surface = (camera_geometry or {}).get("surface") if isinstance(camera_geometry, dict) else None
+    lift = surface.get("side_edge_lift_m") if isinstance(surface, dict) else None
+    if not isinstance(lift, dict):
+        return {}
+    out = {}
+    for side in ("left", "right"):
+        value = lift.get(side)
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+            return {}
+        out[side] = round(float(value), 6)
+    return {"side_edge_lift_m": out}
+
+
 def write_json_atomically(path, value):
     """Write JSON via a same-directory temp file + os.replace; the temp file is
     removed on any failure (serialisation, fsync or rename)."""

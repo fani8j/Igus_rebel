@@ -338,3 +338,30 @@ def test_hidden_support_estimate_table_plane_and_visible_table_untouched():
     planes = [_pl(30000, 0.8), _pl(90000, 1.7)]
     table, _top, _f, diag, _r = D.identify_table_top(planes, np.zeros((0, 3)), dv)
     assert diag["table_rank"] == 1 and "support_groups" not in diag
+
+
+def test_screen_behind_the_box_does_not_dilute_the_top_share():
+    """A tall screen standing right behind the box (operator's white panels, 2026-11-20) is a large plane
+    perpendicular to the top; counted in full it pushes the top share under top_min_object_ratio."""
+    cam = cg.load_camera()
+    n, xyz = _hidden_cloud()
+    e1 = np.cross(n, [1.0, 0.0, 0.0]); e1 /= np.linalg.norm(e1)
+    a, h = np.meshgrid(np.arange(-0.7, 0.7, 0.003), np.arange(0.02, 0.9, 0.003))
+    top_c = xyz[np.abs(xyz @ n + 1.1) < 0.01].mean(axis=0)
+    c0 = top_c + 0.2 * e1               # 4 cm beside the top's edge, rising above it (toward the camera)
+    screen = c0 + a.reshape(-1, 1) * np.array([1.0, 0.0, 0.0]) + h.reshape(-1, 1) * n
+    cloud = np.concatenate([xyz, screen])
+    cfg = _dual_cfg()
+    off = dict(cfg["depth_top"], top_object_local_margin_m=None)
+    est = D.estimate_top(cloud, cam, (1080, 1920), off)
+    assert not est["ok"] and est["reason"].startswith("depth_top_weak_object_support")
+    assert V2_DEFAULTS["depth_top"]["top_object_local_margin_m"] is None
+    on = dict(cfg["depth_top"], top_object_local_margin_m=0.05)
+    est = D.estimate_top(cloud, cam, (1080, 1920), on)
+    assert est["ok"], est["reason"]
+    assert est["depth"]["top_object_ratio"] > 0.9 > 0.25 > est["depth"]["top_object_ratio_all_planes"]
+    # the carton's own wall (hanging BELOW the top, at its edge) still counts
+    wa, wh = np.meshgrid(np.arange(-0.2, 0.2, 0.002), np.arange(0.02, 0.3, 0.002))
+    wall = top_c + 0.16 * e1 + wa.reshape(-1, 1) * np.array([1.0, 0.0, 0.0]) - wh.reshape(-1, 1) * n
+    est = D.estimate_top(np.concatenate([cloud, wall]), cam, (1080, 1920), on)
+    assert est["ok"] and 0.25 < est["depth"]["top_object_ratio"] < 0.6

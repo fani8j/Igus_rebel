@@ -520,3 +520,102 @@ def test_r5_disabled_and_normal_depth_check_untouched(monkeypatch, tmp_path):
     rec2, _ = _run(tmp_path, s["top_px"])
     assert rec2["checks"]["needs_review"] is False
     assert "independent_top_check" not in rec2["checks"]
+
+
+def _raised_rim_scene(rim_m=0.012, lift_m=0.015):
+    """make_scene(0) with the top's +x rim (last ``rim_m``) curling up to ``lift_m``."""
+    s = make_scene(0.0)
+    e = np.radians(44.0)
+    dvec = np.array([0.0, np.cos(e), -np.sin(e)])
+    cx_ = np.array([1.0, 0.0, 0.0])
+    Rm = np.stack([cx_, np.cross(dvec, cx_), dvec])
+    p0 = np.array([0.0, 0.0, 0.04]) - 0.5 * dvec
+    world = s["xyz"] @ Rm + p0
+    rim = (np.abs(world[:, 2] - s["box_h"]) < 1e-6) & (world[:, 0] > 0.055 - rim_m)
+    # curled edge: rises linearly from 0 to ``lift_m`` across the rim (a step would leave a gap)
+    world[rim, 2] += lift_m * (world[rim, 0] - (0.055 - rim_m)) / rim_m
+    return {**s, "xyz": (world - p0) @ Rm.T}
+
+
+def test_fit_plane_rectangle_band_above_keeps_a_raised_rim():
+    s = _raised_rim_scene()
+    rcfg = default_config()["reliability"]
+    assert rcfg["r3_band_above_mm"] is None
+    q0, i0 = _p.fit_plane_rectangle(s["cand"], MANIFEST_CAM, _ctx(s), W, H, rcfg)
+    assert q0 is not None, i0
+    assert "band_mm" not in i0
+    assert i0["rect_mm"][0] < 104.0           # +-3 mm band: most of the curled rim is cut off
+    q1, i1 = _p.fit_plane_rectangle(s["cand"], MANIFEST_CAM, _ctx(s), W, H,
+                                    dict(rcfg, r3_band_above_mm=30.0))
+    assert q1 is not None, i1
+    assert i1["band_mm"] == [-3.0, 30.0]
+    assert abs(i1["rect_mm"][0] - 110.0) < 4.0
+    assert _max_err(q1, s["top_px"]) < _max_err(q0, s["top_px"])
+
+
+def test_fit_plane_rectangle_band_above_ignores_points_below_the_top():
+    # flat box: the band above changes nothing (walls / table below the top stay out)
+    s = make_scene(25.0)
+    rcfg = default_config()["reliability"]
+    q0, i0 = _p.fit_plane_rectangle(s["cand"], MANIFEST_CAM, _ctx(s), W, H, rcfg)
+    q1, i1 = _p.fit_plane_rectangle(s["cand"], MANIFEST_CAM, _ctx(s), W, H,
+                                    dict(rcfg, r3_band_above_mm=30.0))
+    assert i0["rect_mm"] == i1["rect_mm"]
+    assert np.allclose(q0, q1)
+
+
+def _tilted_flap_scene(tilt_deg):
+    """make_scene(0) with the top's front half (toward the camera) tilted up by ``tilt_deg``: the highest
+    RANSAC patch is then that flap, tilted against the floor."""
+    s = make_scene(0.0)
+    e = np.radians(44.0)
+    dvec = np.array([0.0, np.cos(e), -np.sin(e)])
+    cx_ = np.array([1.0, 0.0, 0.0])
+    Rm = np.stack([cx_, np.cross(dvec, cx_), dvec])
+    p0 = np.array([0.0, 0.0, 0.04]) - 0.5 * dvec
+    world = s["xyz"] @ Rm + p0
+    front = (np.abs(world[:, 2] - s["box_h"]) < 1e-6) & (world[:, 1] < 0)
+    world[front, 2] += -world[front, 1] * np.tan(np.radians(tilt_deg))
+    return {**s, "xyz": (world - p0) @ Rm.T}
+
+
+def test_fit_plane_rectangle_level_plane_ignores_a_tilted_flap():
+    rcfg = dict(default_config()["reliability"], r3_band_mm=15.0, r3_band_above_mm=30.0)
+    assert default_config()["reliability"]["r3_level_plane"] is None
+    s = _tilted_flap_scene(9.0)
+    q0, i0 = _p.fit_plane_rectangle(s["cand"], MANIFEST_CAM, _ctx(s), W, H, rcfg)
+    q1, i1 = _p.fit_plane_rectangle(s["cand"], MANIFEST_CAM, _ctx(s), W, H, dict(rcfg, r3_level_plane=True))
+    assert "level_plane" not in i0 and i1["level_plane"]["patch_tilt_deg"] > 3.0
+    assert _max_err(q0, s["top_px"]) > 8.0           # rectangle built in the tilted flap
+    assert _max_err(q1, s["top_px"]) < 2.0
+    # flat box: the level plane changes nothing measurable
+    f = make_scene(0.0)
+    qa, _ = _p.fit_plane_rectangle(f["cand"], MANIFEST_CAM, _ctx(f), W, H, rcfg)
+    qb, _ = _p.fit_plane_rectangle(f["cand"], MANIFEST_CAM, _ctx(f), W, H, dict(rcfg, r3_level_plane=True))
+    assert _max_err(qb, f["top_px"]) <= _max_err(qa, f["top_px"]) + 0.5
+
+
+def test_fit_plane_rectangle_band_retry_only_after_a_failed_fit(monkeypatch):
+    calls = []
+    real = _p._fit_plane_rectangle_once
+
+    def fake(quad, manifest, ctx, w, h, rcfg):
+        calls.append(rcfg.get("r3_band_mm"))
+        if len(calls) == 1 and rcfg.get("_fail_first"):
+            return None, {"reason": "rect_far_from_k4(iou 0.07)"}
+        return real(quad, manifest, ctx, w, h, rcfg)
+
+    monkeypatch.setattr(_p, "_fit_plane_rectangle_once", fake)
+    s = make_scene(0.0)
+    rcfg = dict(default_config()["reliability"], r3_band_retry_mm=15.0)
+    assert default_config()["reliability"]["r3_band_retry_mm"] is None
+    q, info = _p.fit_plane_rectangle(s["cand"], MANIFEST_CAM, _ctx(s), W, H, rcfg)
+    assert q is not None and calls == [3.0] and "band_retry" not in info      # first fit fine: no retry
+    calls.clear()
+    q, info = _p.fit_plane_rectangle(s["cand"], MANIFEST_CAM, _ctx(s), W, H, dict(rcfg, _fail_first=True))
+    assert q is not None and calls == [3.0, 15.0]
+    assert info["band_retry"] == {"first_reason": "rect_far_from_k4(iou 0.07)", "band_below_mm": 15.0}
+    calls.clear()
+    q, info = _p.fit_plane_rectangle(s["cand"], MANIFEST_CAM, _ctx(s), W, H,
+                                     dict(rcfg, _fail_first=True, r3_band_retry_mm=None))
+    assert q is None and calls == [3.0]                                         # option off: no retry

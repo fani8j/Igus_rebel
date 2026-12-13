@@ -9,6 +9,7 @@ the node module imports (and tests can inject a fake) without them. See DESIGN.m
 from __future__ import annotations
 
 import os
+import sys
 
 # Must run before anything imports numpy (sensor_msgs does): same BLAS pin as the CLI detector.
 if "OPENBLAS_NUM_THREADS" not in os.environ:
@@ -37,13 +38,13 @@ from visualization_msgs.msg import MarkerArray
 
 from compal_box_msgs.action import DetectBox
 
-from ..live import capture_staging
+from ..live import capture_staging, diagnosis as diagnosis_mod
 from . import markers as markers_mod
 from .capture import CaptureAborted, SceneCapture, parse_raw_depth_intrinsics
 
 DEFAULT_SNAPSHOT = "/home/farhan/Igus_rebel/outputs/seam_3d_base_link.json"
 DEFAULT_OUTPUT_ROOT = "/home/farhan/Igus_rebel/outputs/rgbd_captures"
-DEFAULT_SAM3_PYTHON = "/home/farhan/miniconda3/envs/book_grasping/bin/python"
+DEFAULT_SAM3_PYTHON = "/home/farhan/igus_rebel_ros2/.venv_sam3/bin/python"
 DEFAULT_CALIB = "~/.ros2/easy_handeye2/calibrations/rebel_handeye_h_v2.calib"
 
 ARCHIVE_SHUTDOWN_TIMEOUT_S = 30.0   # destroy_node waits at most this long for pending capture archiving
@@ -74,6 +75,7 @@ def _result_summary(res: Any) -> dict:
     return {
         "success": bool(res.success), "status": str(res.status), "reason": str(res.reason or ""),
         "reasons": [str(r) for r in (res.reasons or [])],
+        "diagnosis": getattr(res, "diagnosis", None),
         "cut_permission": _cut_permission_text(cp),
         "snapshot_id": str(snap.get("snapshot_id", "")) if isinstance(snap, dict) else "",
         "snapshot_path": str(res.snapshot_path or ""),
@@ -92,6 +94,14 @@ class DetectNode(Node):
         "driver_extrinsic": "recorded", "target_frame": "base_link", "side_seed": True,
         "output_root": DEFAULT_OUTPUT_ROOT, "snapshot_path": DEFAULT_SNAPSHOT,
         "scene_config": "dual_arm_v1",  # path or shipped name; "" = old single-arm table_cell_v1
+        # multi-frame consensus (live.consensus): 1 = single frame (max_attempts / retry_policy); 3..5 = capture that
+        # many frames, run the pipeline on each in parallel, publish only when >= consensus_min_agree agree
+        "consensus_frames": 1, "consensus_min_agree": 2, "consensus_max_bursts": 2,
+        "consensus_corner_tol_mm": 6.0, "consensus_seam_tol_mm": 4.0,
+        "consensus_parallel_downstream": True,   # each frame's downstream part in its own worker thread
+        # persistent detector servers (only with the SAM3 daemon in use): started in the background at node start
+        # (after the daemon warm-up), stopped in destroy_node; false = servers per detection (old flow)
+        "keep_detector_servers": True,
         "pipeline_root": "",    # "" = <output_root>/pipeline/... (today); a fast local dir saves ~0.3 s per
                                 # request when output_root is the NTFS-3G USB drive (replay 2026-10-24)
     }
@@ -125,6 +135,9 @@ class DetectNode(Node):
         p("warm_daemon", True)
         p("overlay_glob", "autolabel_v2_overlays/*_autolabel_v2.png")
         p("status_period_s", 2.0)
+        # ping the SAM3 daemon this often so it does not unload the model after its 20 idle minutes while this node
+        # runs (the next detection would wait 6-12 s); <= 0 = off. It never starts or stops the daemon.
+        p("sam3_keepalive_s", 300.0)
 
         gp = lambda n: self.get_parameter(n).value  # noqa: E731
         self._gp = gp
@@ -164,6 +177,7 @@ class DetectNode(Node):
         self._last_result: dict | None = None
         self._daemon: dict = {"ready": False, "state": "not_started", "error": ""}
         self._goal_handle = None
+        self._same_cause = diagnosis_mod.SameCauseCounter()     # failed requests in a row with the same cause
 
         self.sub_group = MutuallyExclusiveCallbackGroup()
         self.action_group = ReentrantCallbackGroup()
@@ -194,6 +208,12 @@ class DetectNode(Node):
             threading.Thread(target=self._warm_daemon, name="sam3-warmup", daemon=True).start()
         else:
             self._daemon = {"ready": False, "state": "disabled", "error": ""}
+            if str(gp("sam3_daemon")) != "off":      # no warm-up asked: the pool still starts in the background
+                threading.Thread(target=self._warm_detector_servers, name="detector-pool-warmup",
+                                 daemon=True).start()
+        if str(gp("sam3_daemon")) != "off" and float(gp("sam3_keepalive_s")) > 0:
+            threading.Thread(target=self._sam3_keepalive, args=(float(gp("sam3_keepalive_s")),),
+                             name="sam3-keepalive", daemon=True).start()
         self.get_logger().info(
             f"box_seam_detector ready: action ~/detect_box, capture_source={self.capture_source}, snapshot={self.snapshot_path or '(none: not published)'}")
 
@@ -220,8 +240,55 @@ class DetectNode(Node):
             self.get_logger().info(f"SAM3 daemon ready (spawned={info.get('spawned')})")
             self._set_daemon(ready=True, state="ready")
         except Exception as exc:  # noqa: BLE001
+            # no persistent servers without the daemon: a server would load SAM3 into the GPU itself and keep it
             self.get_logger().warn(f"SAM3 daemon warm-up failed: {exc}")
             self._set_daemon(state="failed", error=str(exc))
+            return
+        self._warm_detector_servers()
+
+    def _sam3_keepalive(self, period_s: float):
+        """Background thread (never blocks the capture callbacks): keep the idle daemon's model loaded."""
+        alive = None
+        while not self._shutdown.wait(period_s):
+            with self._lock:
+                busy = self._busy
+            if busy:
+                continue            # the detection itself restarts the idle timer
+            try:
+                mod = importlib.import_module("box_seam_detection.core.sam3_daemon")
+                now_alive = bool(mod.ping())
+            except Exception as exc:  # noqa: BLE001 - optional speed-up only
+                self.get_logger().warn(f"SAM3 keep-alive stopped: {exc}")
+                return
+            if alive and not now_alive:
+                self.get_logger().warn("SAM3 daemon is gone: the next detection loads the model again (6-12 s)")
+            alive = now_alive
+
+    def _warm_detector_servers(self):
+        """Start the persistent detector servers (keep_detector_servers) in the background; never raises."""
+        if not bool(self._gp("keep_detector_servers")) or self._shutdown.is_set():
+            return
+        try:
+            warm = getattr(self._orch(), "warm_persistent_pool", None)
+            if warm is None:
+                return
+            if warm(self.build_config()):
+                self.get_logger().info("detector servers started (keep_detector_servers)")
+        except Exception as exc:  # noqa: BLE001 - a run then starts them itself
+            self.get_logger().warn(f"detector server warm-up failed: {exc}")
+
+    def _stop_detector_servers(self):
+        """destroy_node: stop the persistent servers (a run still holding them is aborted: process groups killed)."""
+        orch = self._orch_override
+        if orch is None:
+            orch = sys.modules.get("box_seam_detection.live.orchestrator")   # never imported = nothing started
+        stop = getattr(orch, "stop_persistent_pool", None) if orch is not None else None
+        if stop is None:
+            return
+        try:
+            stop()
+        except Exception as exc:  # noqa: BLE001
+            self.get_logger().warn(f"stopping the detector servers failed: {exc}")
 
     def _set_daemon(self, ready=False, state="", error=""):
         with self._lock:
@@ -332,6 +399,7 @@ class DetectNode(Node):
 
     def destroy_node(self):
         self._shutdown.set()
+        self._stop_detector_servers()
         if self._staging is not None:
             self._staging.close(ARCHIVE_SHUTDOWN_TIMEOUT_S)   # bounded wait for pending capture archiving
         return super().destroy_node()
@@ -377,6 +445,24 @@ class DetectNode(Node):
                 self._run_capture_ids.append(str(files.capture_id))
                 self._set_progress("capture", attempt, f"captured {files.capture_id}")
                 return files
+
+            def burst(n: int, first_attempt: int = 1):
+                """Burst protocol (consensus): n CaptureFiles of n distinct consecutive fresh frames in one go
+                (SceneCapture.capture_burst: grab first, write in parallel). Progress carries the first attempt
+                number; every capture id is recorded for archiving, also when the burst fails midway nothing
+                staged is left behind (capture_burst removes it). ``next_capture.last_burst_timing`` afterwards =
+                SceneCapture.last_timing (per-frame grab / write seconds)."""
+                if self._cancel:
+                    raise DetectionCancelled("cancelled before capture")
+                self._set_progress("capture", first_attempt, f"waiting for {n} fresh frames (burst)")
+                files = self.capture.capture_burst(n, after_ns=self.capture.now_ns(), timeout_s=timeout,
+                                                   abort=self._aborting)
+                self._run_capture_ids.extend(str(f.capture_id) for f in files)
+                next_capture.last_burst_timing = dict(self.capture.last_timing)
+                self._set_progress("capture", first_attempt,
+                                   "captured " + ", ".join(str(f.capture_id) for f in files))
+                return files
+            next_capture.burst = burst
             return next_capture
         # recorder source: the live builder provides box_seam_detection.live.recorder.capture_once(
         #   output_root: Path, attempt: int, timeout_s: float) -> CaptureFiles  (today's rgbd_recorder path).
@@ -448,6 +534,13 @@ class DetectNode(Node):
                            "reasons": ["cancelled"] if cancelled_exc else ["node_exception"],
                            "cut_permission": "n/a", "snapshot_id": "", "snapshot_path": "", "capture_id": "",
                            "seam_status": "", "attempts": 0, "elapsed_s": 0.0, "finished_at_ns": time.time_ns()}
+            # a cancel / node error says nothing about the box: the count is left as it is
+            if summary["success"] or summary["status"] in ("rejected", "blocked"):
+                cause = (summary.get("diagnosis") or {}).get("cause")
+                repeats = self._same_cause.update(summary["success"], cause)
+                summary["same_cause_count"] = repeats
+                if repeats >= 2:
+                    summary["reason"] = f"Same problem {repeats} times in a row. {summary['reason']}"
             result.success = bool(summary["success"])
             result.status = summary["status"]
             result.reason = summary["reason"]

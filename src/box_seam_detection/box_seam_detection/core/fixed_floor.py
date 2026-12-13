@@ -11,6 +11,7 @@ Scene option ``live.fixed_floor`` (absent / null = the feature is off, behaviour
       min_inliers: 200000              # optional (default 20000): floor points required within tolerance_m
       min_inlier_frac: 0.5             # optional (default 0.5): share of the +-search_m band within tolerance_m
       max_median_offset_m: 0.01        # optional (default tolerance_m / 2): |median signed distance| in the band
+      allow_hidden: false              # optional (default false): see "Hidden floor" below
 
 Why: the far floor (1.5-4.4 m from the camera, ~7 mm MAD depth noise) is a THICK noisy slab, not a thin plane.
 A seeded sequential RANSAC with a 7 mm band cuts it into 2-6 facets tilted 0-5 deg whose choice (and the offset
@@ -28,6 +29,14 @@ Safety (fail closed): the plane is never trusted blindly. Each cloud is checked 
 fails this; the depth estimate then reports ``depth_fixed_floor_mismatch(...)`` (needs_review with that reason)
 and the support plane is unavailable (no ``support_clearance_mm``, so the cut-without-height waiver does not
 apply). Only valid for ``depth_top.support: hidden_stand``.
+
+Hidden floor (``allow_hidden: true``, operator 2026-11-25: enclosure panels can cover nearly all the floor the
+camera sees): fewer than ``min_inliers`` floor points no longer fails; the stored plane is used and the result
+carries ``hidden: true`` (recorded as ``fixed_floor_hidden``). What IS visible must still agree: with at least
+``HIDDEN_MIN_BAND`` points in the band, the inlier-share and median-offset checks still apply (a camera that
+moved fails as before). With fewer band points nothing can be checked and a moved camera is not detected.
+The hidden-stand top check then cannot use the floor footprint (there is no floor to outline); the parallel and
+height-range tests against the stored plane still apply.
 """
 from __future__ import annotations
 
@@ -41,8 +50,9 @@ DEFAULT_TOLERANCE_M = 0.02
 DEFAULT_SEARCH_M = 0.07
 DEFAULT_MIN_INLIERS = 20000
 DEFAULT_MIN_FRAC = 0.5
+HIDDEN_MIN_BAND = 50          # allow_hidden: band points needed before the visible floor is checked at all
 _KEYS = {"frame", "normal", "offset_m", "tolerance_m", "search_m", "min_inliers", "min_inlier_frac",
-         "max_median_offset_m"}
+         "max_median_offset_m", "allow_hidden"}
 
 
 class FixedFloorError(ValueError):
@@ -95,9 +105,15 @@ def validate_fixed_floor(value) -> dict | None:
     med = value.get("max_median_offset_m", float(tol) / 2.0)
     if not _num(med) or not (0.0 < float(med) <= float(tol)):
         raise FixedFloorError(f"{what}.max_median_offset_m must be in (0, tolerance_m], got {med!r}")
-    return {"frame": FRAME, "normal": [float(v) for v in n], "offset_m": float(value["offset_m"]),
-            "tolerance_m": float(tol), "search_m": float(search), "min_inliers": int(min_in),
-            "min_inlier_frac": float(frac), "max_median_offset_m": float(med)}
+    allow_hidden = value.get("allow_hidden", False)
+    if not isinstance(allow_hidden, bool):
+        raise FixedFloorError(f"{what}.allow_hidden must be true or false, got {allow_hidden!r}")
+    out = {"frame": FRAME, "normal": [float(v) for v in n], "offset_m": float(value["offset_m"]),
+           "tolerance_m": float(tol), "search_m": float(search), "min_inliers": int(min_in),
+           "min_inlier_frac": float(frac), "max_median_offset_m": float(med)}
+    if allow_hidden:
+        out["allow_hidden"] = True
+    return out
 
 
 def to_camera(ff: dict, c2b) -> dict:
@@ -116,6 +132,8 @@ def to_camera(ff: dict, c2b) -> dict:
         raise FixedFloorError(f"the camera origin is not above the fixed floor ({d * 1000.0:.0f} mm)")
     out = {k: ff[k] for k in ("tolerance_m", "search_m", "min_inliers", "min_inlier_frac",
                               "max_median_offset_m")}
+    if ff.get("allow_hidden"):
+        out["allow_hidden"] = True
     out.update({"n": [float(v) for v in n_cam], "d": d, "camera_height_m": round(d, 4)})
     return out
 
@@ -140,20 +158,28 @@ def evaluate(points, ff_cam: dict) -> tuple[dict, dict]:
             "median_offset_mm": None if not math.isfinite(med) else round(med * 1000.0, 1),
             "tolerance_mm": round(tol * 1000.0, 1), "search_mm": round(search * 1000.0, 1)}
     problems = []
-    if n_in < int(ff_cam["min_inliers"]):
+    hidden = bool(ff_cam.get("allow_hidden")) and n_in < int(ff_cam["min_inliers"])
+    check_visible = not hidden or n_band >= HIDDEN_MIN_BAND
+    if n_in < int(ff_cam["min_inliers"]) and not hidden:
         problems.append(f"inliers {n_in} < {int(ff_cam['min_inliers'])}")
-    if frac < float(ff_cam["min_inlier_frac"]):
+    if check_visible and frac < float(ff_cam["min_inlier_frac"]):
         problems.append(f"inlier_frac {frac:.2f} < {float(ff_cam['min_inlier_frac']):g}")
-    if not math.isfinite(med) or abs(med) > float(ff_cam["max_median_offset_m"]):
+    if check_visible and (not math.isfinite(med) or abs(med) > float(ff_cam["max_median_offset_m"])):
         problems.append(f"median_offset {diag['median_offset_mm']} mm beyond "
                         f"{float(ff_cam['max_median_offset_m']) * 1000.0:.1f}")
     if problems:
         diag["mismatch"] = "; ".join(problems)
         return None, diag
+    if hidden:
+        diag["hidden"] = True
+        diag["visible_floor_checked"] = check_visible
     sel = s[inl]
     table = {"n": n.copy(), "d": d, "n_inliers": n_in,
-             "rms": float(np.sqrt(np.mean(sel ** 2))), "centroid": pts[inl].mean(axis=0),
+             "rms": float(np.sqrt(np.mean(sel ** 2))) if n_in else 0.0,
+             "centroid": pts[inl].mean(axis=0) if n_in else -d * n,
              "mask": inl, "fixed": True}
+    if hidden:
+        table["hidden"] = True
     return table, diag
 
 

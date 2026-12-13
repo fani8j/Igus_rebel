@@ -38,6 +38,7 @@ from __future__ import annotations
 
 import collections
 import dataclasses
+import concurrent.futures as futures_mod
 import threading
 import time
 from datetime import datetime, timezone
@@ -159,6 +160,7 @@ class SceneCapture:
         self._raw_blocker = ""                                  # why the newest fresh raw set was not usable
         self._last_intrinsics_source = ""                       # of the last node capture written
         self._logged: set[str] = set()
+        self.last_timing: dict = {}
 
         self._color_sub = message_filters.Subscriber(
             node, Image, color_topic, qos_profile=qos_profile_sensor_data, callback_group=callback_group)
@@ -491,7 +493,15 @@ class SceneCapture:
         }
         return registered, scale, k, header, block
 
+    def _next_seq(self) -> int:
+        with self._cond:
+            self._seq += 1
+            return self._seq
+
     def write_capture(self, fs: FrameSet, info) -> Any:
+        return self._write_capture(fs, info, self._next_seq())
+
+    def _write_capture(self, fs: FrameSet, info, seq: int) -> Any:
         depth_header = None
         topics = self.topics
         if fs.source == "node":
@@ -513,11 +523,11 @@ class SceneCapture:
         if points.shape[0] == 0:
             raise cloud.CaptureError("registered depth image has no valid pixel" if fs.source == "node"
                                      else "aligned depth image has no valid pixel")
-        self._seq += 1
-        cid = f"{self.prefix}_{self._seq:06d}_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S_%f')}"
+        cid = f"{self.prefix}_{seq:06d}_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S_%f')}"
         try:
             image_path = cloud.write_png(str(self.dirs["rgb"] / f"{cid}.png"), rgb)
             pcd_path = cloud.write_pcd(str(self.dirs["pointcloud"] / f"{cid}.pcd"), points)
+            self._hand_over_pcd(pcd_path, points)
             ext = self.driver_extrinsic(fs.color.header.frame_id, fs.color_stamp_ns)
             manifest = cloud.build_manifest(cid, image_path, pcd_path, fs.color, fs.depth, info, k,
                                             int(points.shape[0]), topics, ext, k_scaled_from=scaled_from,
@@ -535,10 +545,82 @@ class SceneCapture:
         return self.files_cls(capture_id=cid, image_path=Path(image_path), pcd_path=Path(pcd_path),
                               manifest_path=Path(mpath), stamp_ns=fs.color_stamp_ns)
 
+    @staticmethod
+    def _hand_over_pcd(pcd_path: str, points: np.ndarray) -> None:
+        """Give the records just written to ``pcd_path`` to query_depth.load_pcd (same process) so
+        it need not parse the file back; it falls back to the parse on any mismatch. Best effort."""
+        try:
+            from ..core.autolabel.pcd import prime_raw_pcd_cache
+            data = np.ascontiguousarray(points, dtype=np.float32)   # exactly what write_pcd wrote
+            if data.ndim == 2 and data.shape[1] == 4:
+                n = int(data.shape[0])
+                hdr = ("# .PCD v0.7 - Point Cloud Data file format\nVERSION 0.7\nFIELDS x y z rgb\nSIZE 4 4 4 4\n"
+                       f"TYPE F F F F\nCOUNT 1 1 1 1\nWIDTH {n}\nHEIGHT 1\nVIEWPOINT 0 0 0 1 0 0 0\nPOINTS {n}\nDATA binary\n")
+                prime_raw_pcd_cache(pcd_path, data, ["x", "y", "z", "rgb"], len(hdr))
+        except Exception:  # noqa: BLE001 - an optimisation only
+            pass
+
     def capture(self, after_ns: int | None = None, timeout_s: float = 10.0,
                 abort: Callable[[], bool] | None = None) -> Any:
         """grab a fresh set (after_ns defaults to now) and write rgb/pcd/manifest; returns files_cls(...)."""
         if after_ns is None:
             after_ns = self.now_ns()
+        t0 = time.monotonic()
         fs, info = self.grab(after_ns, timeout_s, abort)
-        return self.write_capture(fs, info)
+        t1 = time.monotonic()
+        files = self.write_capture(fs, info)
+        self.last_timing = {"grab_s": [round(t1 - t0, 4)], "write_s": [round(time.monotonic() - t1, 4)]}
+        return files
+
+    def capture_burst(self, n: int, after_ns: int | None = None, timeout_s: float = 10.0,
+                      abort: Callable[[], bool] | None = None) -> list:
+        """n captures of n DISTINCT consecutive fresh frame sets, written in parallel threads.
+
+        Phase 1 (cheap, serial): ``grab`` n times; each set is newer than ``after_ns + margin`` AND than the
+        previous one (grab drops a used set and everything older), with the same driver/node-set selection,
+        registration prerequisites (depth info, extrinsic) and timeout / abort exceptions as ``capture`` (the
+        timeout applies per frame). Phase 2: the expensive per-frame work (node registration, back-projection,
+        PNG / PCD / manifest) of the n sets in parallel threads (numpy / cv2 release the GIL); the files of a set
+        are identical to what ``capture`` writes for it. Fail closed: any failure raises (the first one, after
+        all threads ended) and, in staged mode, removes the files of the frames that did succeed (they would
+        never be handed out). ``self.last_timing`` = per-frame grab / write seconds of the last call."""
+        n = int(n)
+        if n < 1:
+            raise ValueError("capture_burst needs n >= 1")
+        if after_ns is None:
+            after_ns = self.now_ns()
+        t0 = time.monotonic()
+        grabbed, grab_s, last = [], [], t0
+        for _ in range(n):
+            grabbed.append(self.grab(after_ns, timeout_s, abort))
+            now = time.monotonic()
+            grab_s.append(round(now - last, 4))
+            last = now
+        if abort is not None and abort():
+            raise CaptureAborted("capture wait aborted (cancel / shutdown)")
+        seqs = [self._next_seq() for _ in grabbed]      # ids in grab order
+
+        def work(item):
+            (fs, info), seq = item
+            t = time.monotonic()
+            files = self._write_capture(fs, info, seq)
+            return files, round(time.monotonic() - t, 4)
+
+        results, errors = [None] * n, []
+        with futures_mod.ThreadPoolExecutor(max_workers=n, thread_name_prefix="capture-write") as pool:
+            futs = [pool.submit(work, item) for item in zip(grabbed, seqs)]
+            for i, fut in enumerate(futs):
+                try:
+                    results[i] = fut.result()
+                except BaseException as exc:  # noqa: BLE001 - re-raised below, after every thread ended
+                    errors.append(exc)
+        if errors:
+            if self.staged:
+                for r in results:
+                    if r is not None:
+                        for path in (r[0].image_path, r[0].pcd_path, r[0].manifest_path):
+                            Path(path).unlink(missing_ok=True)
+            raise errors[0]
+        self.last_timing = {"grab_s": grab_s, "write_s": [r[1] for r in results],
+                            "total_s": round(time.monotonic() - t0, 4)}
+        return [r[0] for r in results]

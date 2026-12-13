@@ -4,7 +4,7 @@
 """Live SAM3 inference for the v2 pipeline (parent side).
 
 Runs genuine SAM3 inference in the SAM3-capable interpreter
-(``/home/farhan/miniconda3/envs/book_grasping/bin/python``, transformers
+(``/home/farhan/igus_rebel_ros2/.venv_sam3/bin/python``, transformers
 with ``Sam3Model``/``Sam3Processor``) with prompt
 ``"cardboard box top face"`` (fallback ``"cardboard box"`` only when the
 primary yields zero detections), bf16 autocast on CUDA, threshold 0.5.
@@ -27,7 +27,7 @@ import sys
 
 BOOK_GRASPING_PYTHON = os.environ.get(
     "BOX_SEAM_SAM3_PYTHON",
-    "/home/farhan/miniconda3/envs/book_grasping/bin/python")
+    "/home/farhan/igus_rebel_ros2/.venv_sam3/bin/python")
 PRIMARY_PROMPT = "cardboard box top face"
 FALLBACK_PROMPT = "cardboard box"
 LIVE_THRESHOLD = 0.5

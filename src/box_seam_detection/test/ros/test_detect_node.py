@@ -463,3 +463,159 @@ def test_staging_off_param_writes_directly_to_output_root(tmp_path, spinner):
     h.orch.behaviour = behaviour
     assert h.run()[1].result.success
     assert h.node._staging is None and h.orch.calls[0].capture_staging_dir is None
+
+
+def _node_with_pool_hooks(tmp_path, **params):
+    orch = make_fake_orchestrator()
+    orch.warmed, orch.stopped = [], []
+    orch.warm_persistent_pool = lambda cfg: orch.warmed.append(cfg) or True
+    orch.stop_persistent_pool = lambda: orch.stopped.append(True)
+    node = DetectNode(orchestrator=orch, parameter_overrides=[rclpy.parameter.Parameter(k, value=v) for k, v in {
+        "snapshot_path": str(tmp_path / "seam.json"), "output_root": str(tmp_path / "out"), "use_tf": False,
+        "warm_daemon": False, "capture_source": "recorder", **params}.items()])
+    return orch, node
+
+
+def _wait_for(predicate, timeout=5.0):
+    t0 = time.monotonic()
+    while not predicate() and time.monotonic() - t0 < timeout:
+        time.sleep(0.02)
+    return predicate()
+
+
+def test_keep_detector_servers_default_true_pool_warmed_in_background_and_stopped(tmp_path):
+    orch, node = _node_with_pool_hooks(tmp_path)
+    try:
+        assert node.get_parameter("keep_detector_servers").value is True
+        assert _wait_for(lambda: orch.warmed)             # background thread, not blocking the constructor
+    finally:
+        node.destroy_node()
+    assert orch.stopped == [True]
+
+
+def test_keep_detector_servers_false_or_daemon_off_never_warms_the_pool(tmp_path):
+    for params in ({"keep_detector_servers": False}, {"sam3_daemon": "off"}):
+        orch, node = _node_with_pool_hooks(tmp_path, **params)
+        try:
+            time.sleep(0.2)
+            assert orch.warmed == []
+        finally:
+            node.destroy_node()
+
+
+def test_pool_warmed_only_after_a_successful_daemon_warmup(tmp_path, monkeypatch):
+    import importlib
+    import types as _types
+    order = []
+    hooked = threading.Event()      # the warm-up thread starts in the constructor: wait until the hook below is set
+    fake_daemon = _types.SimpleNamespace(
+        ensure_daemon=lambda py: hooked.wait(5.0) and order.append("daemon") or {"spawned": False})
+    real_import = importlib.import_module
+    monkeypatch.setattr(importlib, "import_module", lambda name, *a, **k: fake_daemon
+                        if name == "box_seam_detection.core.sam3_daemon" else real_import(name, *a, **k))
+    orch, node = _node_with_pool_hooks(tmp_path, warm_daemon=True)
+    orch.warm_persistent_pool = lambda cfg: order.append("pool") or True
+    hooked.set()
+    try:
+        assert _wait_for(lambda: order == ["daemon", "pool"])
+    finally:
+        node.destroy_node()
+
+
+def test_pool_not_started_when_the_daemon_warmup_fails(tmp_path, monkeypatch):
+    import importlib
+    import types as _types
+
+    def boom(py):
+        raise RuntimeError("no daemon")
+    fake_daemon = _types.SimpleNamespace(ensure_daemon=boom)
+    real_import = importlib.import_module
+    monkeypatch.setattr(importlib, "import_module", lambda name, *a, **k: fake_daemon
+                        if name == "box_seam_detection.core.sam3_daemon" else real_import(name, *a, **k))
+    orch, node = _node_with_pool_hooks(tmp_path, warm_daemon=True)
+    try:
+        assert _wait_for(lambda: node._daemon["state"] == "failed")
+        time.sleep(0.2)
+        assert orch.warmed == []
+    finally:
+        node.destroy_node()
+
+
+def test_node_next_capture_exposes_the_burst_protocol(tmp_path, spinner):
+    h = Harness(tmp_path, spinner)
+    seen = {}
+
+    def behaviour(next_capture, cfg, progress):
+        seen["has_burst"] = callable(getattr(next_capture, "burst", None))
+        files = next_capture.burst(3, 5)
+        seen["files"] = files
+        seen["timing"] = dict(next_capture.last_burst_timing)
+        return h.orch.DetectResult(capture_id=files[-1].capture_id,
+                                   attempts=[{"attempt": 5 + i, "capture_id": f.capture_id}
+                                             for i, f in enumerate(files)])
+    h.orch.behaviour = behaviour
+    _, res, fb = h.run()
+    assert res.result.success and seen["has_burst"]
+    files = seen["files"]
+    assert len(files) == 3 and len({f.stamp_ns for f in files}) == 3
+    assert all(f.image_path.exists() and f.manifest_path.exists() for f in files)
+    assert len(seen["timing"]["write_s"]) == 3
+    assert h.node._run_capture_ids == [f.capture_id for f in files]
+    msgs = [(m.stage, m.attempt, m.message) for m in fb if m.stage == "capture"]
+    assert any(a == 5 and "burst" in msg for _, a, msg in msgs)
+    assert any(a == 5 and msg.startswith("captured ") for _, a, msg in msgs)
+
+
+def test_node_burst_timeout_surfaces_as_error(tmp_path, spinner):
+    h = Harness(tmp_path, spinner, camera=False, capture_timeout_s=0.5)
+    h.orch.behaviour = lambda next_capture, cfg, progress: next_capture.burst(2, 1)
+    _, res, _ = h.run()
+    assert res.result.status == "error" and "no fresh synced" in res.result.reason
+
+
+# ---- operator diagnosis + SAM3 keep-alive (2026-12-12) ---------------------------------------------------------
+
+def test_same_cause_is_counted_and_told(harness):
+    def reject(cause):
+        def run(next_capture, cfg, progress):
+            res = harness.orch.DetectResult(success=False, status="rejected", reason="Lid open. [x]",
+                                            reasons=["x", f"diagnosis:{cause}"], snapshot=None, snapshot_path=None)
+            res.diagnosis = {"cause": cause, "message": "Lid open."}
+            return res
+        return run
+    harness.orch.behaviour = reject("lid_open")
+    assert harness.run()[1].result.reason == "Lid open. [x]"
+    second = harness.run()[1].result
+    assert second.reason == "Same problem 2 times in a row. Lid open. [x]" and "diagnosis:lid_open" in second.reasons
+    harness.orch.behaviour = reject("box_at_border")
+    assert harness.run()[1].result.reason == "Lid open. [x]"
+
+
+def test_sam3_keepalive_pings_only_when_idle_and_can_be_off(tmp_path, monkeypatch):
+    from box_seam_detection.core import sam3_daemon
+    pings = []
+    monkeypatch.setattr(sam3_daemon, "ping", lambda *a, **k: pings.append(1) or True)
+    monkeypatch.setattr(sam3_daemon, "ensure_daemon", lambda *a, **k: pytest.fail("keep-alive must not start a daemon"))
+
+    def node(**params):
+        return DetectNode(orchestrator=make_fake_orchestrator(), parameter_overrides=[
+            rclpy.parameter.Parameter(k, value=v) for k, v in {
+                "snapshot_path": "", "output_root": str(tmp_path / "out"), "use_tf": False, "warm_daemon": False,
+                "capture_staging_dir": "off", **params}.items()])
+    n = node(sam3_keepalive_s=0.05)
+    try:
+        assert _wait_for(lambda: len(pings) >= 2)
+        n._busy = True
+        time.sleep(0.15)
+        count = len(pings)
+        time.sleep(0.3)
+        assert len(pings) == count
+    finally:
+        n._busy = False
+        n.destroy_node()
+    pings.clear()
+    for params in ({"sam3_keepalive_s": 0.0}, {"sam3_keepalive_s": 0.05, "sam3_daemon": "off"}):
+        n = node(**params)
+        time.sleep(0.25)
+        n.destroy_node()
+    assert not pings

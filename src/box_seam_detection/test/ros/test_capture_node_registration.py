@@ -397,3 +397,31 @@ def test_fallback_mismatch_tolerances(tmp_path, fb, warns):
     cap._on_depth_info(CameraInfo(width=W, height=H, k=K))        # another size never compares
     assert len(got) == int(warns)
     node.destroy_node()
+
+
+def test_burst_of_node_sets_equals_the_single_path_for_the_same_sets(tmp_path, spinner):
+    cam = SyntheticCamera(depth_size=(W * 2, H * 2), raw_size=(RW, RH))
+    node, cap = _cap(tmp_path, "nr_burst")
+    spinner(cam, node)
+    files = cap.capture_burst(3, after_ns=cap.now_ns(), timeout_s=5.0)
+    assert len({f.stamp_ns for f in files}) == 3 and cap.diagnostics()["counts"]["captures_node"] == 3
+    expected = _expected_registration()
+    n = int((expected > 0).sum())
+    for f in files:
+        man = json.loads(f.manifest_path.read_text())
+        assert man["pointcloud"]["point_count"] == n and man["depth_registration"]["source"] == "node"
+    # same frame set through the single path: identical bytes (png / pcd), identical manifest but ids / paths / time
+    sets = [cap.grab(cap.now_ns(), timeout_s=5.0) for _ in range(2)]
+    assert all(fs.source == "node" for fs, _ in sets)
+    singles = [cap.write_capture(fs, info) for fs, info in sets]
+    it = iter(sets)
+    cap.grab = lambda after_ns, timeout_s, abort=None: next(it)
+    bursts = cap.capture_burst(2, after_ns=0, timeout_s=1.0)
+    for single, again in zip(singles, bursts):
+        assert single.image_path.read_bytes() == again.image_path.read_bytes()
+        assert single.pcd_path.read_bytes() == again.pcd_path.read_bytes()
+        a, b = (json.loads(f.manifest_path.read_text()) for f in (single, again))
+        for m in (a, b):
+            m.pop("capture_id"), m["image"].pop("path"), m["pointcloud"].pop("path"), m.pop("created_at_ns")
+            m["depth_registration"]["stats"].pop("seconds")
+        assert a == b

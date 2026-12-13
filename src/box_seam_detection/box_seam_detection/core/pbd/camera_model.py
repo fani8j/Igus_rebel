@@ -210,6 +210,17 @@ class CameraModel:
         self.k = mat
 
         model = "plumb_bob" if distortion_model is None else str(distortion_model)
+        if model == "rational_polynomial":
+            # Orbbec driver 2.10.7 (apt upgrade 2026-11-18) labels the SAME coefficients
+            # "rational_polynomial" (k1 k2 p1 p2 k3 k4 k5 k6). With k4 = k5 = k6 = 0 the
+            # denominator is 1 and the model IS plumb_bob; anything else stays unsupported.
+            flat = [] if d is None else _flatten_nested(list(d))
+            if any(_as_float(v, f"d[{i}]") != 0.0 for i, v in enumerate(flat) if i >= 5):
+                raise ValueError(
+                    "distortion_model 'rational_polynomial' with non-zero k4..k6 (or higher "
+                    "terms) is not supported"
+                )
+            model = "plumb_bob"
         if model not in _SUPPORTED_DISTORTION_MODELS:
             raise ValueError(
                 f"unsupported distortion_model {distortion_model!r}; "

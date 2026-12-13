@@ -8,7 +8,7 @@ there, and only afterwards the files are archived to the slow archive drive:
   ``<output_root>/{rgb,pointcloud,captures}/<capture_id>.*`` (same names as before, so ``find_matching_pcd`` /
   ``--from-image`` keep working);
 * every other capture (rejected attempt, retry, error, cancelled, blocked, run that raised, crash leftover)
-  -> the bounded ring ``<output_root>/failed_recent/{rgb,pointcloud,captures}`` (3 most recent by archive time;
+  -> the bounded ring ``<output_root>/failed_recent/{rgb,pointcloud,captures}`` (FAILED_RING_KEEP most recent by archive time;
   the ring only ever deletes files its own journal ``.ring.json`` lists).
 
 Archived manifests get their image / pointcloud paths rewritten to the archive location and are re-validated with
@@ -42,7 +42,9 @@ STAGING_ENV = "BOX_SEAM_CAPTURE_STAGING"
 STAGING_OFF = "off"
 MIN_FREE_BYTES = 512 * 1024 * 1024
 FAILED_RING_DIR = "failed_recent"
-FAILED_RING_KEEP = 3
+# operator 2026-12-11: 3 (one burst) was too few to replay a failing session; 30 = 10 consensus bursts
+# (~30 MB each, ~1 GB on the archive drive)
+FAILED_RING_KEEP = 30
 RING_JOURNAL = ".ring.json"
 RING_LOCK = ".ring.lock"
 CAPTURE_SUBDIRS = ("rgb", "pointcloud", "captures")
@@ -177,11 +179,12 @@ class ArchiveError(RuntimeError):
 
 # ----------------------------------------------------------------------------- failed ring
 class _FailedRing:
-    """``<archive_root>/failed_recent``: the 3 most recent failed captures; only journal-listed files are deleted."""
+    """``<archive_root>/failed_recent``: the FAILED_RING_KEEP most recent failed captures; only journal-listed
+    files are deleted."""
 
-    def __init__(self, archive_root, keep=FAILED_RING_KEEP):
+    def __init__(self, archive_root, keep=None):
         self.root = Path(archive_root) / FAILED_RING_DIR
-        self.keep = int(keep)
+        self.keep = int(FAILED_RING_KEEP if keep is None else keep)
         self._journal = self.root / RING_JOURNAL
         self._lock_fd = None
 

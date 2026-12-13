@@ -100,7 +100,7 @@ def _scene_file(tmp_path, body):
 def test_shipped_scenes():
     dual = sc.load_scene("dual_arm_v1")
     assert dual.work_area["polygon_xy_m"] == BRIEF_POLYGON
-    assert dual.work_area["top_z_range_m"] == [-0.20, 0.06]
+    assert dual.work_area["top_z_range_m"] == [-0.20, 0.09]
     assert dual.work_area["outside_keep_every"] >= 1 and dual.work_area["frame"] == "base_link"
     assert dual.work_area["floor_keep_below_z_m"] == -0.75         # dense floor: see DESIGN.md "Work area"
     assert sc.load_scene("table_cell_v1").work_area is None

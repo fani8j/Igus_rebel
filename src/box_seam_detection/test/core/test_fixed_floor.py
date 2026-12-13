@@ -351,3 +351,19 @@ def test_refit_is_off_by_default_and_on_in_the_dual_arm_scene():
     assert est["ok"] and est["depth"]["top_refit_steps"] >= 1
     off = dict(cfg["depth_top"], top_refit_iters=0)
     assert "top_refit_steps" not in D.estimate_top(_cloud(), cam, (1080, 1920), off)["depth"]
+
+
+def test_allow_hidden_uses_the_stored_plane_but_a_visible_moved_floor_still_fails():
+    assert "allow_hidden" not in ff.validate_fixed_floor(GOOD)                  # default off
+    with pytest.raises(ff.FixedFloorError, match="allow_hidden"):
+        ff.validate_fixed_floor({**GOOD, "allow_hidden": "yes"})
+    cam = ff.to_camera(ff.validate_fixed_floor({**GOOD, "allow_hidden": True}), _c2b())
+    table, diag = ff.evaluate(_cloud(with_floor=False), cam)                     # floor covered
+    assert table is not None and table["hidden"] is True and diag["hidden"] is True
+    assert table["n"].tolist() == cam["n"] and table["d"] == cam["d"]
+    table, diag = ff.evaluate(np.zeros((0, 3)), cam)
+    assert table is not None and diag["visible_floor_checked"] is False
+    pts = _cloud(floor_shift=0.015)                                              # visible floor 15 mm off
+    sparse = pts[np.abs(pts @ np.asarray(cam["n"]) + cam["d"]) < cam["search_m"]][:400]
+    table, diag = ff.evaluate(sparse, cam)
+    assert table is None and "median_offset" in diag["mismatch"]

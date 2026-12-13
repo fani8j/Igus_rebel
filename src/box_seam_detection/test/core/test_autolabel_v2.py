@@ -944,3 +944,49 @@ def test_dual_arm_scene_publishes_confirmed_seam_on_observed_gap():
     _, cfg = scene_config(str(scene_path))
     assert cfg["seam_estimator"]["publish_confirmed"] == "observed"
     assert default_config()["seam_estimator"]["publish_confirmed"] == "prior"
+
+
+def test_confirm_mutual_option_keeps_a_midline_confirmed_seam():
+    """confirm_mutual_max_offset_mm only acts when neither line agrees with the midline:
+    a seam already confirmed by the gap is published exactly as without the option."""
+    from box_seam_detection.core.pipeline import compute_seam_stage
+    assert default_config()["seam_estimator"]["confirm_mutual_max_offset_mm"] is None
+    out = []
+    for mutual in (None, 10.0):
+        cfg = default_config()
+        cfg["seam_estimator"] = dict(cfg["seam_estimator"], publish_confirmed="observed",
+                                     confirm_mutual_max_offset_mm=mutual)
+        bgr, quad = _tape_face(None)
+        xyz = {n: [float(i) * 0.112, 0.0, 0.5] for i, n in enumerate(
+            ("back_left", "back_right", "front_right", "front_left"))}
+        seam, _ = compute_seam_stage(bgr, quad, cfg, corners_xyz=xyz, profile="generic")
+        out.append(seam)
+    assert out[0]["status"] == out[1]["status"] == "ok"
+    assert out[0]["source"] == out[1]["source"] == "observed_gap_confirmed"
+    assert out[0]["endpoints_px"] == out[1]["endpoints_px"]
+
+
+def test_strong_darkline_option_is_off_by_default_and_keeps_a_confirmed_seam():
+    """confirm_strong_darkline_min_contrast only acts after every other confirmation failed:
+    a seam already confirmed by the gap is published exactly as without the option."""
+    from pathlib import Path
+
+    from box_seam_detection.core.pipeline import compute_seam_stage
+    from box_seam_detection.core.scene import scene_config
+    assert default_config()["seam_estimator"]["confirm_strong_darkline_min_contrast"] is None
+    scene_path = Path(__file__).resolve().parents[2] / "config" / "scenes" / "dual_arm_v1.yaml"
+    assert scene_config(str(scene_path))[1]["seam_estimator"]["confirm_strong_darkline_min_contrast"] == 40.0
+    out = []
+    for strong in (None, 40.0):
+        cfg = default_config()
+        cfg["seam_estimator"] = dict(cfg["seam_estimator"], publish_confirmed="observed",
+                                     confirm_mutual_max_offset_mm=10.0,
+                                     confirm_strong_darkline_min_contrast=strong)
+        bgr, quad = _tape_face(None)
+        xyz = {n: [float(i) * 0.112, 0.0, 0.5] for i, n in enumerate(
+            ("back_left", "back_right", "front_right", "front_left"))}
+        seam, _ = compute_seam_stage(bgr, quad, cfg, corners_xyz=xyz, profile="generic")
+        out.append(seam)
+    assert out[0]["status"] == out[1]["status"] == "ok"
+    assert out[0]["source"] == out[1]["source"] == "observed_gap_confirmed"
+    assert out[0]["endpoints_px"] == out[1]["endpoints_px"]

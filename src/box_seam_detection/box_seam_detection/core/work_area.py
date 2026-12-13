@@ -48,7 +48,8 @@ MAX_MARGIN_M = 0.50
 #: a SAM3 candidate quad must have at least this fraction of its area inside the work-area prism
 CANDIDATE_MIN_INSIDE_FRAC = 0.80
 CANDIDATE_DROP_REASON = "sam3_candidate_outside_work_area"
-_KEYS = {"frame", "polygon_xy_m", "top_z_range_m", "outside_keep_every", "margin_m", "floor_keep_below_z_m"}
+_KEYS = {"frame", "polygon_xy_m", "top_z_range_m", "outside_keep_every", "margin_m", "floor_keep_below_z_m",
+         "hard_reject"}
 _CHUNK = 1 << 18
 _EDGE_SAMPLES = 16          # densification of the prism edges before projection
 
@@ -145,9 +146,15 @@ def validate_work_area(value) -> dict | None:
     below = value.get("floor_keep_below_z_m")
     if below is not None and not _finite_number(below):
         raise WorkAreaError(f"{what}.floor_keep_below_z_m must be a finite number or null, got {below!r}")
-    return {"frame": FRAME, "polygon_xy_m": poly, "top_z_range_m": [float(z[0]), float(z[1])],
-            "outside_keep_every": int(keep), "margin_m": float(margin),
-            "floor_keep_below_z_m": None if below is None else float(below)}
+    hard = value.get("hard_reject", True)
+    if not isinstance(hard, bool):
+        raise WorkAreaError(f"{what}.hard_reject must be true or false, got {hard!r}")
+    out = {"frame": FRAME, "polygon_xy_m": poly, "top_z_range_m": [float(z[0]), float(z[1])],
+           "outside_keep_every": int(keep), "margin_m": float(margin),
+           "floor_keep_below_z_m": None if below is None else float(below)}
+    if not hard:      # key only when off: the default mapping (and its record) stays as it was
+        out["hard_reject"] = False
+    return out
 
 
 def polygon_hash(wa: dict) -> str:
@@ -307,6 +314,8 @@ def crop_capture(cloud_xyz: np.ndarray, c2b, wa: dict, manifest: dict, work_dir,
     # (identical to a parse of the file, see prime_pcd_cache) instead of a re-parse
     from .autolabel.pcd import prime_pcd_cache  # noqa: PLC0415
     prime_pcd_cache(pcd_path, cropped)
+    # (no raw handover for query_depth here: this runs in the detector process, while the live
+    # query_depth runs in the node and reads the original capture cloud, which capture hands over)
     doc = cropped_manifest(manifest, pcd_path, stats["points_kept"], stats)
     fd, tmp = tempfile.mkstemp(dir=man_path.parent, prefix=f".{man_path.name}.", suffix=".tmp")
     try:

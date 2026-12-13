@@ -134,8 +134,16 @@ def _sample_edge(
     spacing: float,
     min_gradient: float,
     max_offset: float,
+    outer_sign: float = 0.0,
+    outer_rel: float = 0.5,
 ) -> list[EdgeSample]:
-    """Sample normal profiles along one coarse edge segment."""
+    """Sample normal profiles along one coarse edge segment.
+
+    ``outer_sign`` (+1 / -1, 0 = off): direction along the profile normal that points OUT of
+    the quad. When set, the OUTERMOST local gradient peak that reaches ``outer_rel`` of the
+    strongest peak (and ``min_gradient``) is taken instead of the strongest one: a curled-up
+    lid edge shows a crease inside the real cardboard edge, and the crease is often sharper.
+    """
     delta = p1 - p0
     length = float(np.linalg.norm(delta))
     direction = delta / length
@@ -175,6 +183,14 @@ def _sample_edge(
         # Peak search stays strictly interior so the quadratic fit has neighbors.
         peak_idx = int(np.argmax(mag[1:-1])) + 1
         peak = float(mag[peak_idx])
+        if outer_sign and peak >= min_gradient:
+            inner = mag[1:-1]
+            is_peak = (inner >= mag[:-2]) & (inner >= mag[2:]) \
+                & (inner >= max(min_gradient, outer_rel * peak))
+            candidates = np.flatnonzero(is_peak) + 1
+            if candidates.size:
+                peak_idx = int(candidates[-1] if outer_sign > 0 else candidates[0])
+                peak = float(mag[peak_idx])
         if peak < min_gradient:
             samples.append(
                 EdgeSample(
@@ -294,6 +310,9 @@ def refine_quad_edges(
     min_gradient: float = 4,
     max_offset_px: float = 15,
     min_samples: int = 8,
+    outer_rel: float | None = None,
+    nadir_px=None,
+    outer_only=None,
 ) -> RefinedQuad:
     """Refine four box-top edges from the original RGB frame.
 
@@ -305,6 +324,14 @@ def refine_quad_edges(
         min_gradient: minimum gradient magnitude to accept a profile peak.
         max_offset_px: maximum accepted subpixel offset from the coarse edge.
         min_samples: minimum TLS inliers required per edge.
+        outer_rel: None = off (strongest gradient on every edge). Else, on the edges whose
+            side wall is hidden from the camera, the outermost gradient peak reaching this
+            fraction of the strongest one is used (see ``_sample_edge``).
+        nadir_px: image point of the straight-down direction (vanishing point of the box's
+            vertical edges). A wall is visible when this point lies outside its top edge;
+            required for ``outer_rel`` (None = off).
+        outer_only: optional collection of edge names; the outer preference is then limited
+            to these edges.
 
     Returns:
         RefinedQuad with corners from adjacent line intersections. When the
@@ -336,10 +363,24 @@ def refine_quad_edges(
     valid_map: dict[str, int] = {}
     total_map: dict[str, int] = {}
 
+    outer_map: dict[str, bool] = {}
+    centre = coarse.mean(axis=0)
     for name, (i0, i1) in zip(EDGE_NAMES, _EDGE_PAIRS):
+        outer_sign = 0.0
+        if outer_rel is not None and nadir_px is not None \
+                and (outer_only is None or name in outer_only):
+            direction = coarse[i1] - coarse[i0]
+            normal = np.array([-direction[1], direction[0]], dtype=np.float64)
+            out = -1.0 if float(normal @ (centre - coarse[i0])) > 0.0 else 1.0
+            nadir_side = float(normal @ (np.asarray(nadir_px, dtype=np.float64) - coarse[i0]))
+            if nadir_side * out < 0.0:      # nadir on the inner side: this wall is hidden
+                outer_sign = out
+        outer_map[name] = bool(outer_sign)
         samples = _sample_edge(
             gray, w, h, coarse[i0], coarse[i1],
             half, spacing, min_gradient, max_offset,
+            outer_sign=outer_sign,
+            outer_rel=float(outer_rel) if outer_rel is not None else 0.5,
         )
         n_total = len(samples)
         valid_pts = np.array(
@@ -446,5 +487,6 @@ def refine_quad_edges(
             "n_total": total_map,
             "corner_shift_px": [float(v) for v in shifts],
             "mean_corner_shift_px": float(np.nanmean(shifts)),
+            **({"outer_edges": outer_map} if outer_rel is not None else {}),
         },
     )

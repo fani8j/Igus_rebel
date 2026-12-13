@@ -43,19 +43,37 @@ box_seam_detector:
     pipeline_root: ""               # "" = pipeline/<id>/<run>/ records under output_root (today). output_root is the
                                     # NTFS-3G USB drive: a local SSD dir here saves ~0.3 s per request (~2.4 MB each)
     # RAM-first capture staging: captures are written here first and archived to output_root after the result is
-    # known (accepted capture -> rgb/pointcloud/captures, every other one -> output_root/failed_recent, last 3).
+    # known (accepted capture -> rgb/pointcloud/captures, every other one -> output_root/failed_recent, last 30).
     # "off" = write straight into output_root; env BOX_SEAM_CAPTURE_STAGING is the fallback of this default;
     # falls back to direct writes (with a warning) if unusable or < 512 MB free.
     capture_staging_dir: /dev/shm/box_seam_detection/staging
     # ---- DetectConfig (live.orchestrator) -------------------------------------------------------------------
     max_attempts: 4                 # goal.max_attempts > 0 overrides
     retry_policy: smart
+    # Multi-frame consensus (live.consensus): capture N frames of the static scene, run the full pipeline on each in
+    # parallel, publish only when >= consensus_min_agree frames agree (the medoid frame's own snapshot, never
+    # averaged). 1 = off (single frame, max_attempts / retry_policy above); allowed 1 or 3..5. When on, max_attempts
+    # / retry_policy are not used: a random one-frame failure is absorbed, a scene veto (wrong face, work area, raised
+    # flap, ...) fails the run, at most consensus_max_bursts bursts of N frames are taken.
+    consensus_frames: 3
+    consensus_min_agree: 2
+    consensus_max_bursts: 2
+    consensus_corner_tol_mm: 6.0    # two frames agree when every top corner is within this 3-D distance ...
+    consensus_seam_tol_mm: 4.0      # ... and both seam ends within this one
+    # Consensus: run each frame's downstream part (query_depth .. side seed) in that frame's worker thread right
+    # after its detector finished (true), or serially in the run thread after all detectors (false = old flow).
+    consensus_parallel_downstream: true
     allow_needs_review: false       # goal flag is OR-ed with this
     allow_cut_blocked: false        # override: write the snapshot although cut_permission is blocked (recorded)
     dry_run: false                  # detect and report, never write/remove the snapshot file
     rect_tol_mm: -1.0               # < 0 = detector default
-    sam3_python: /home/farhan/miniconda3/envs/book_grasping/bin/python   # env BOX_SEAM_SAM3_PYTHON overrides the default
+    sam3_python: /home/farhan/igus_rebel_ros2/.venv_sam3/bin/python   # env BOX_SEAM_SAM3_PYTHON overrides the default
     sam3_daemon: auto               # auto | off | ... (shared machine-wide singleton, never stopped by the node)
+    # Keep the detector server processes alive between detections (pool size = consensus_frames; started in the
+    # background after the SAM3 daemon warm-up, stopped when the node stops). Only used while the SAM3 daemon is in
+    # use (sam3_daemon != off): the daemon owns the GPU model, an idle server process holds none (~50 MB RAM).
+    # false = start / stop the servers per detection (old flow). Saves the 1-3 s server start + first-request cost.
+    keep_detector_servers: true
     downstream_inprocess: true
     calib_file: ~/.ros2/easy_handeye2/calibrations/rebel_handeye_h_v2.calib
     scene_config: dual_arm_v1       # dual-arm cell (its calib file is the default); "" = old single-arm table_cell_v1
@@ -67,5 +85,8 @@ box_seam_detector:
     snapshot_path: /home/farhan/Igus_rebel/outputs/seam_3d_base_link.json    # box_h_cut_snapshot/v1 for the executor
     # ---- node ------------------------------------------------------------------------------------------------
     warm_daemon: true               # ensure the SAM3 daemon at start (readiness in ~/status)
+    sam3_keepalive_s: 300.0         # ping the SAM3 daemon this often while the node runs, so it keeps the model loaded
+                                    # (it exits after 1200 s idle and the next detection waits 6-12 s); <= 0 = off.
+                                    # The GPU memory of the model stays in use until 20 min after the node stops.
     overlay_glob: "autolabel_v2_overlays/*_autolabel_v2.png"   # fallback when the result has no overlay_path; newest match under the pipeline dir
     status_period_s: 2.0            # ~/status refresh (also published on every state change)

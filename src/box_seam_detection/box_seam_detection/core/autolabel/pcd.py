@@ -26,6 +26,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import os
+
 import numpy as np
 
 
@@ -78,6 +80,8 @@ def _parse_header_lists(header: dict) -> tuple[list[str], list[str], list[str], 
 
 _CACHE_MAX = 2
 _PCD_CACHE: dict = {}
+#: keys of ``_PCD_CACHE`` entries seeded by :func:`prime_pcd_cache` (not by a parse here)
+_PRIMED_KEYS: set = set()
 
 
 def _cache_disabled() -> bool:
@@ -109,12 +113,92 @@ def file_identity(path: str | Path) -> tuple:
 
 def clear_pcd_cache() -> None:
     _PCD_CACHE.clear()
+    _PRIMED_KEYS.clear()
+
+
+def _trim_pcd_cache() -> None:
+    while len(_PCD_CACHE) > _CACHE_MAX:
+        _PRIMED_KEYS.discard(next(iter(_PCD_CACHE)))
+        _PCD_CACHE.pop(next(iter(_PCD_CACHE)))
+
+
+def take_primed_xyz(path: str | Path) -> np.ndarray | None:
+    """The float32 (N, 3) cloud :func:`prime_pcd_cache` seeded for ``path``, or None.
+
+    Only entries seeded from a cloud this process wrote (all rows finite, N > 0,
+    x y z binary file) are served, and only while the file is unchanged (same
+    stat + sampled content identity); the caller then gets exactly what a parse
+    of that file returns (read-only array: copy before mutating). None means
+    "parse the file"."""
+    if not _PRIMED_KEYS or _cache_disabled():
+        return None
+    try:
+        key = (file_identity(path), None)
+    except OSError:
+        return None
+    if key not in _PRIMED_KEYS:
+        return None
+    hit = _PCD_CACHE.get(key)
+    if hit is None:
+        return None
+    return hit[0]
 
 
 def _copy_result(xyz: np.ndarray, info: dict) -> tuple[np.ndarray, dict]:
     out = dict(info)
     out["fields"] = list(info["fields"])
     return xyz.copy(), out
+
+
+#: path identity -> (raw records, header size): the structured records a binary PCD of
+#: float32 fields parses to (see :func:`prime_raw_pcd_cache`); consumed by query_depth.load_pcd
+_RAW_CACHE: dict = {}
+_RAW_CACHE_MAX = 3
+
+
+def prime_raw_pcd_cache(path: str | Path, data: np.ndarray, fields: list[str],
+                        header_size: int) -> bool:
+    """Hand the parsed records of a binary all-float32 PCD this process just wrote to
+    :func:`take_raw_pcd`. ``data`` is the (N, len(fields)) float32 array the file holds
+    (bit for bit, NaNs included); ownership passes to the cache (the caller must not
+    modify it afterwards, it is not copied). ``header_size`` is the byte offset of the data."""
+    if _cache_disabled() or os.environ.get("QUERY_DEPTH_PCD_HANDOVER", "") == "0":
+        return False
+    try:
+        if (data.dtype != np.dtype("<f4") or data.ndim != 2 or data.shape[1] != len(fields)
+                or data.shape[0] == 0 or not data.flags["C_CONTIGUOUS"]):
+            return False
+        dtype = np.dtype([(n, "<f4") for n in fields])
+        rec = data.view(dtype).reshape(-1)
+        rec.setflags(write=False)
+        ident = file_identity(path)
+        if ident[3] != int(header_size) + rec.size * dtype.itemsize:
+            return False
+    except (OSError, TypeError, ValueError):
+        return False
+    _RAW_CACHE[ident] = (rec, int(header_size))
+    while len(_RAW_CACHE) > _RAW_CACHE_MAX:
+        _RAW_CACHE.pop(next(iter(_RAW_CACHE)))
+    return True
+
+
+def take_raw_pcd(path: str | Path, dtype: np.dtype, n_points: int, header_size: int):
+    """The records handed over for ``path`` when the file is unchanged (same stat + sampled
+    content identity) and the header describes exactly them (dtype, point count, data
+    offset); otherwise None and the caller parses the file. Read-only array, like the
+    ``np.frombuffer`` of a file read."""
+    if not _RAW_CACHE or _cache_disabled():
+        return None
+    try:
+        hit = _RAW_CACHE.get(file_identity(path))
+    except OSError:
+        return None
+    if hit is None:
+        return None
+    rec, hsize = hit
+    if rec.dtype != dtype or rec.shape[0] != int(n_points) or hsize != int(header_size):
+        return None
+    return rec
 
 
 def read_pcd_xyz(path: str | Path, max_points: int | None = None) -> tuple[np.ndarray, dict]:
@@ -135,8 +219,8 @@ def read_pcd_xyz(path: str | Path, max_points: int | None = None) -> tuple[np.nd
         xyz.setflags(write=False)
         hit = (xyz, info)
         _PCD_CACHE[key] = hit
-        while len(_PCD_CACHE) > _CACHE_MAX:
-            _PCD_CACHE.pop(next(iter(_PCD_CACHE)))
+        _PRIMED_KEYS.discard(key)
+        _trim_pcd_cache()
     return _copy_result(*hit)
 
 
@@ -165,8 +249,8 @@ def prime_pcd_cache(path: str | Path, xyz: np.ndarray) -> bool:
             "fields": ["x", "y", "z"], "data": "binary"}
     arr.setflags(write=False)
     _PCD_CACHE[key] = (arr, info)
-    while len(_PCD_CACHE) > _CACHE_MAX:
-        _PCD_CACHE.pop(next(iter(_PCD_CACHE)))
+    _PRIMED_KEYS.add(key)
+    _trim_pcd_cache()
     return True
 
 

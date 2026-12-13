@@ -111,6 +111,19 @@ def test_idle_exit_removes_socket_and_pidfile(ddir, monkeypatch):
     assert not D.sock_path(ddir).exists() and not D.pid_path(ddir).exists()
 
 
+def test_ping_keeps_the_idle_daemon_alive_and_never_starts_one(ddir, monkeypatch):
+    monkeypatch.setenv(D.ENV_IDLE, "2")
+    assert D.ping(ddir) is False and not D.sock_path(ddir).exists()
+    _worker().start()
+    pid = _pid(ddir)
+    for _ in range(8):                      # 4 s, twice the idle limit
+        time.sleep(0.5)
+        assert D.ping(ddir) is True
+    assert _pid(ddir) == pid
+    assert D._wait_gone(pid, 10)            # without pings it still idles out
+    assert D.ping(ddir) is False
+
+
 def test_handshake_mismatch_respawn(ddir, monkeypatch):
     # Start an "old code" daemon directly (not through the client).
     env = dict(os.environ)

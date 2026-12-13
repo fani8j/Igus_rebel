@@ -473,6 +473,27 @@ def _best_hypothesis_pruned(pts, hyps, thresh_m):
 # Core fitter
 
 
+#: last 4 complete ``fit_plane_ransac_irls`` results: ``(pts copy, key, estimate)``. The
+#: outer-edge and visible-edge quads of the guided fit often erode to the same point set
+_FIT_MEMO: list = []
+_FIT_MEMO_SIZE = 4
+
+
+def _copy_estimate(est: "PlaneEstimate") -> "PlaneEstimate":
+    return PlaneEstimate(
+        frame_id=est.frame_id,
+        normal=np.array(est.normal, copy=True),
+        d=est.d,
+        inlier_mask=np.array(est.inlier_mask, copy=True),
+        rms_mm=est.rms_mm,
+        median_mm=est.median_mm,
+        p90_mm=est.p90_mm,
+        p95_mm=est.p95_mm,
+        inlier_ratio=est.inlier_ratio,
+        confidence=est.confidence,
+    )
+
+
 def fit_plane_ransac_irls(
     points_xyz: np.ndarray,
     frame_id: str,
@@ -565,6 +586,23 @@ def fit_plane_ransac_irls(
         if not np.all(np.isfinite(orient_ref)):
             raise ValueError("orient_toward must be finite")
 
+    memo_key = None
+    if os.environ.get("AUTOLABEL_V2_FIT_MEMO", "").strip() != "0":
+        # every input of the computation; the points are compared element-wise below, and the
+        # layout/alignment is part of the key because BLAS dot results depend on it
+        memo_key = (
+            frame_id, thresh_m, iters, int(seed), min_inliers,
+            None if huber_delta_m is None else float(huber_delta_m), int(irls_iters),
+            orient_ref.tobytes(),
+            None if align_unit is None else align_unit.tobytes(),
+            None if cos_tol is None else float(cos_tol),
+            pts.dtype.str, pts.shape, pts.strides, int(pts.ctypes.data) % 16,
+            os.environ.get("AUTOLABEL_V2_EXACT_HYPS", "").strip(),
+        )
+        for m_pts, m_key, m_est in tuple(_FIT_MEMO):
+            if m_key == memo_key and np.array_equal(m_pts, pts):
+                return _copy_estimate(m_est)
+
     rng = np.random.default_rng(int(seed))
     hyps: Any = _iter_hypotheses(pts, rng, iters, cos_tol, align_unit)
     found = None
@@ -606,7 +644,12 @@ def fit_plane_ransac_irls(
         if float(ref_n @ align_unit) < 0.0:
             ref_n, ref_d = -ref_n, -ref_d
         orient_ref = ref_n * 1e9  # keeps _finish_estimate from flipping back
-    return _finish_estimate(pts, ref_n, ref_d, frame_id, thresh_m, orient_ref)
+    est = _finish_estimate(pts, ref_n, ref_d, frame_id, thresh_m, orient_ref)
+    if memo_key is not None:
+        # failures (ValueError) are never cached; a private copy of the points is stored
+        _FIT_MEMO.append((pts.copy(), memo_key, _copy_estimate(est)))
+        del _FIT_MEMO[:-_FIT_MEMO_SIZE]
+    return est
 
 
 def fit_table_plane(

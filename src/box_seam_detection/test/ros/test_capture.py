@@ -153,3 +153,93 @@ def test_extrinsic_required_fails_closed(tmp_path, spinner):
     spinner(cam, node)
     with pytest.raises(cloud.CaptureError, match="driver extrinsic"):
         cap.capture(after_ns=cap.now_ns(), timeout_s=5.0)
+
+
+# --------------------------------------------------------------------------- capture_burst
+def test_burst_returns_n_distinct_consecutive_fresh_frames(tmp_path, spinner):
+    cam = SyntheticCamera()
+    node, cap = _capture(tmp_path, "cap_b1")
+    spinner(cam, node)
+    after = cap.now_ns()
+    files = cap.capture_burst(3, after_ns=after, timeout_s=5.0)
+    assert len(files) == 3
+    stamps = [f.stamp_ns for f in files]
+    assert stamps[0] > after and stamps == sorted(set(stamps))      # distinct, strictly increasing, fresh
+    assert len({f.capture_id for f in files}) == 3
+    for f in files:
+        assert f.image_path.exists() and f.pcd_path.exists() and f.manifest_path.exists()
+        assert json.loads(f.manifest_path.read_text())["image"]["header"]["stamp_ns"] == f.stamp_ns
+    t = cap.last_timing
+    assert len(t["grab_s"]) == len(t["write_s"]) == 3 and t["total_s"] > 0
+    # a following single capture needs a frame newer than the burst's last one
+    assert cap.capture(after_ns=cap.now_ns(), timeout_s=5.0).stamp_ns > stamps[-1]
+
+
+def test_burst_frame_files_equal_the_single_capture_of_the_same_set(tmp_path, spinner):
+    cam = SyntheticCamera()
+    node, cap = _capture(tmp_path, "cap_b2")
+    spinner(cam, node)
+    sets = []
+    for _ in range(2):          # two distinct grabbed sets, kept for both paths
+        sets.append(cap.grab(cap.now_ns(), timeout_s=5.0))
+    single = [cap.write_capture(fs, info) for fs, info in sets]
+    it = iter(sets)
+    cap.grab = lambda after_ns, timeout_s, abort=None: next(it)      # the burst takes exactly these sets
+    burst = cap.capture_burst(2, after_ns=0, timeout_s=1.0)
+    for a, b in zip(single, burst):
+        assert a.image_path.read_bytes() == b.image_path.read_bytes()
+        assert a.pcd_path.read_bytes() == b.pcd_path.read_bytes()
+        ma, mb = json.loads(a.manifest_path.read_text()), json.loads(b.manifest_path.read_text())
+        for m, f in ((ma, a), (mb, b)):
+            m.pop("capture_id"), m.pop("created_at_ns")
+            m["image"].pop("path"), m["pointcloud"].pop("path")
+        assert ma == mb
+        assert a.stamp_ns == b.stamp_ns
+
+
+def test_burst_times_out_and_writes_nothing(tmp_path, spinner):
+    cam = SyntheticCamera(stamp_offset_s=-5.0)
+    node, cap = _capture(tmp_path, "cap_b3")
+    spinner(cam, node)
+    with pytest.raises(CaptureTimeout):
+        cap.capture_burst(3, after_ns=cap.now_ns(), timeout_s=0.6)
+    assert not list((tmp_path / "pointcloud").glob("*"))
+
+
+def test_burst_abort_raises_capture_aborted(tmp_path, spinner):
+    from box_seam_detection.ros.capture import CaptureAborted
+    cam = SyntheticCamera()
+    node, cap = _capture(tmp_path, "cap_b4")
+    spinner(cam, node)
+    with pytest.raises(CaptureAborted):
+        cap.capture_burst(3, after_ns=cap.now_ns(), timeout_s=5.0, abort=lambda: True)
+    assert not list((tmp_path / "pointcloud").glob("*"))
+
+
+def test_burst_write_failure_fails_closed_and_staged_files_are_removed(tmp_path, spinner, monkeypatch):
+    cam = SyntheticCamera()
+    node = Node("cap_b5")
+    cap = SceneCapture(node, output_root=tmp_path, use_tf=False, staged=True)
+    spinner(cam, node)
+    real = cloud.write_pcd
+    calls = []
+
+    def flaky(path, points):
+        calls.append(path)
+        if len(calls) == 2:
+            raise OSError("disk full")
+        return real(path, points)
+    monkeypatch.setattr(cloud, "write_pcd", flaky)
+    with pytest.raises(OSError, match="disk full"):
+        cap.capture_burst(3, after_ns=cap.now_ns(), timeout_s=5.0)
+    for sub in ("rgb", "pointcloud", "captures"):
+        assert not list((tmp_path / sub).glob("*"))
+
+
+def test_burst_missing_extrinsic_times_out_like_capture(tmp_path, spinner):
+    # node registration needs the extrinsic: without tf the raw set is never usable -> CaptureTimeout
+    cam = SyntheticCamera(depth_size=(W * 2, H * 2))
+    node, cap = _capture(tmp_path, "cap_b6")
+    spinner(cam, node)
+    with pytest.raises(CaptureTimeout):
+        cap.capture_burst(2, after_ns=cap.now_ns(), timeout_s=0.8)

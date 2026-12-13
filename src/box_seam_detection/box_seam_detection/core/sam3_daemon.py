@@ -3,7 +3,7 @@
 # Only imports/sys.path handling changed; logic unchanged.
 """Persistent SAM3 daemon (speed step S2) + the client-side helpers for it.
 
-The daemon is the SAM3 model loaded ONCE in the book_grasping python and
+The daemon is the SAM3 model loaded ONCE in the SAM3 python (.venv_sam3) and
 serving the SAME request/response protocol as ``sam3_worker.py`` (it calls
 ``sam3_worker._handle_one``, so results are bit-identical) over a Unix
 stream socket, one JSON object per line. It idles out after
@@ -429,6 +429,15 @@ def _try_handshake(d: Path, timeout: float):
     s, _buf, hello = sess
     s.close()
     return hello
+
+
+def ping(d: Path | None = None, timeout: float = 5.0) -> bool:
+    """Handshake with a running daemon (restarts its idle timer); False when none answers. Never starts,
+    stops or replaces a daemon and never raises."""
+    try:
+        return _try_handshake(Path(d) if d is not None else daemon_dir(), timeout) is not None
+    except (DaemonError, OSError):
+        return False
 
 
 def _wait_gone(pid: int, wait_s: float) -> bool:

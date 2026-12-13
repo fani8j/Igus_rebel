@@ -92,6 +92,14 @@ MIN_EDGE_POS = TAPE_MIN_EDGE_POS
 CONFIRM_MAX_OFFSET_MM = 1.5
 CONFIRM_MAX_ANGLE_DEG = 2.0
 CONFIRM_MIN_COVERAGE = 0.40
+#: either_confirm, confirm_mutual_max_offset_mm set: max distance between the gap line and the dark line
+CONFIRM_MUTUAL_AGREE_MM = 1.5
+#: either_confirm, confirm_strong_darkline_min_contrast set: a dark line alone confirms the seam only when
+#: it is this complete, this straight and this parallel to the midline (and within
+#: confirm_mutual_max_offset_mm of it)
+STRONG_DARKLINE_MIN_COVERAGE = 0.50
+STRONG_DARKLINE_MAX_RESIDUAL_PX = 1.5
+STRONG_DARKLINE_MAX_ANGLE_DEG = 1.0
 # Darkline detector (seam_mode "darkline"): stations every ~2-3 px along
 # the middle ~80% of the prior line; perpendicular gray profile ±8 px at
 # 720p scaled with face size; darkest point kept when shoulder contrast
@@ -1859,6 +1867,64 @@ def _estimate_seam_core(bgr: np.ndarray, corners,
                 "prior_confirmed_by_gap" if gap_ok
                 else "prior_confirmed_by_darkline"), "status": "ok"})
             return result
+        # confirm_mutual_max_offset_mm (scene option, generic / later profiles; null = off):
+        # neither line agrees with the midline prior, but the gap valley (depth of the grey
+        # profile) and the dark line were fitted independently and agree with EACH OTHER:
+        # the seam really is off-centre (unequal flaps). Publish the gap line.
+        _mut_max = (est_cfg or {}).get("confirm_mutual_max_offset_mm") \
+            if isinstance(est_cfg, dict) else None
+        # confirm_mutual_max_angle_deg (scene option, null = confirm_max_angle_deg): the angle of each
+        # line to the midline on this path only; the two lines must still agree with EACH OTHER within
+        # confirm_max_angle_deg and confirm_mutual_agree_mm
+        _mut_ang = (est_cfg or {}).get("confirm_mutual_max_angle_deg") \
+            if isinstance(est_cfg, dict) else None
+        _mut_ang = float(max_ang if _mut_ang is None else _mut_ang)
+        if _mut_max is not None and _prof is not None and _prof.own_constants \
+                and observed is not None and dark_eps is not None \
+                and (info.get("coverage") or 0) >= min_cov \
+                and (dark_info.get("coverage") or 0) >= min_cov \
+                and agreement is not None and dark_agreement is not None \
+                and agreement.get("max_offset_mm") is not None \
+                and dark_agreement.get("max_offset_mm") is not None \
+                and agreement["max_offset_mm"] <= float(_mut_max) \
+                and dark_agreement["max_offset_mm"] <= float(_mut_max) \
+                and agreement["angle_deg"] <= _mut_ang \
+                and dark_agreement["angle_deg"] <= _mut_ang:
+            _mutual = _line_agreement_rect(gap_rect, dark_rect, mmpp)
+            _mut_tol = _est_cfg(est_cfg, "confirm_mutual_agree_mm", CONFIRM_MUTUAL_AGREE_MM)
+            est_block["mutual_agreement"] = _mutual
+            est_block["confirm_gates"].update({
+                "mutual_max_offset_mm": round(float(_mut_max), 3),
+                "mutual_max_angle_deg": round(_mut_ang, 3),
+                "mutual_agree_mm": round(float(_mut_tol), 3)})
+            if _mutual is not None and _mutual.get("max_offset_mm") is not None \
+                    and _mutual["max_offset_mm"] <= _mut_tol \
+                    and _mutual["angle_deg"] <= max_ang:
+                result["mutual_agreement"] = _mutual
+                return _publish_confirmed(observed, "observed_gap_confirmed_by_darkline")
+        # confirm_strong_darkline_min_contrast (scene option, needs confirm_mutual_max_offset_mm;
+        # null = off): glare on the tape breaks the gap fit, but the open seam shows as a very
+        # dark, long, straight line parallel to the midline. Such a line alone is published as ok.
+        # Far stricter than the normal dark-line gates (contrast 6, coverage 0.3, angle 2 deg).
+        _strong = (est_cfg or {}).get("confirm_strong_darkline_min_contrast") \
+            if isinstance(est_cfg, dict) else None
+        if _mut_max is not None and _strong is not None and _prof is not None \
+                and _prof.own_constants and dark_eps is not None \
+                and dark_agreement is not None \
+                and dark_agreement.get("max_offset_mm") is not None \
+                and dark_agreement["max_offset_mm"] <= float(_mut_max) \
+                and dark_agreement["angle_deg"] <= STRONG_DARKLINE_MAX_ANGLE_DEG \
+                and (dark_info.get("coverage") or 0) >= STRONG_DARKLINE_MIN_COVERAGE \
+                and (dark_info.get("median_contrast") or 0) >= float(_strong) \
+                and dark_info.get("residual_px") is not None \
+                and dark_info["residual_px"] <= STRONG_DARKLINE_MAX_RESIDUAL_PX:
+            est_block["confirm_gates"].update({
+                "mutual_max_offset_mm": round(float(_mut_max), 3),
+                "strong_darkline": {"min_contrast": float(_strong),
+                                    "min_coverage": STRONG_DARKLINE_MIN_COVERAGE,
+                                    "max_residual_px": STRONG_DARKLINE_MAX_RESIDUAL_PX,
+                                    "max_angle_deg": STRONG_DARKLINE_MAX_ANGLE_DEG}})
+            return _publish_confirmed(dark_eps, "observed_darkline_strong")
         why = []
         if observed is None:
             why.append(f"gap:{info.get('reject') or 'no_fit'}")
@@ -2272,7 +2338,7 @@ def _draw_overlay(bgr, corners, gt, res) -> np.ndarray:
 
 def run_eval(reviews_path: str, autolabels_dir: str, out_dir: str,
              corners_src: str = "reviewed", use_sam3: bool = False,
-             python_bin: str = "/home/farhan/miniconda3/envs/book_grasping/bin/python",
+             python_bin: str = "/home/farhan/igus_rebel_ros2/.venv_sam3/bin/python",
              overlay_n: int = 6) -> dict:
     """Eval driver: per-capture estimate + error report (see task spec).
 

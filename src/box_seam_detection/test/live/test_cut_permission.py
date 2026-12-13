@@ -494,3 +494,53 @@ def test_generic_cut_without_height_scene_flag():
     assert sc.load_scene("dual_arm_v1").generic_cut_without_height is True
     assert sc.load_scene("table_cell_v1").generic_cut_without_height is False
     assert sc.builtin_default().generic_cut_without_height is False
+
+
+# ---- live.cut_border_px (scene option) -----------------------------------------
+
+
+def test_cut_border_px_scene_option(tmp_path):
+    import pytest
+    from box_seam_detection.core import scene as sc
+    assert sc.load_scene("dual_arm_v1").cut_border_px == 3.0
+    assert sc.load_scene("table_cell_v1").cut_border_px is None
+    assert sc.builtin_default().cut_border_px is None
+    src = sc.load_scene("dual_arm_v1").path
+    text = open(src).read()
+    for bad in ("0.5", "true", "500"):
+        p = tmp_path / f"bad_{bad}.yaml"
+        p.write_text(text.replace("cut_border_px: 3.0", f"cut_border_px: {bad}"))
+        with pytest.raises(sc.SceneError):
+            sc.load_scene(str(p))
+
+
+def test_cut_border_px_limit_is_used(det):
+    def perm(margin_px, **kw):
+        rec = live._record()
+        rec["top_face"]["corners_px"]["front_right"] = [W - 1.0 - margin_px, 250.0]
+        return _codes(det.evaluate_cut_permission(rec, det.published_seam_line(rec), None, None,
+                                                  _generic(det), (W, H), **kw))
+    code = "top_face_touches_image_border"
+    assert code in perm(7.0)                         # default 20 px
+    assert code not in perm(7.0, border_px=3.0)      # scene limit 3 px
+    assert code in perm(2.0, border_px=3.0)
+
+
+def test_cut_requires_height_false_never_blocks_for_height(det):
+    """Scene option live.cut_requires_height: false (dual_arm_v1, operator 2026-11-19)."""
+    rec = _generic_hidden_rec(confirmed=False)
+    assert "height_unavailable" in _codes(_perm_g(det, rec))
+    perm = det.evaluate_cut_permission(
+        rec, det.published_seam_line(rec), None, None, _generic(det), (W, H),
+        generic_cut_without_height=True, cut_requires_height=False)
+    assert "height_unavailable" not in _codes(perm)
+    assert perm["flags"] == ["height_not_required(scene)"]
+    # evidence present: the older waiver flag is kept
+    perm = det.evaluate_cut_permission(
+        _generic_hidden_rec(), det.published_seam_line(rec), None, None, _generic(det), (W, H),
+        generic_cut_without_height=True, cut_requires_height=False)
+    assert perm["flags"] == ["height_waived(support_hidden)"]
+    from box_seam_detection.core import scene as sc
+    assert sc.load_scene("dual_arm_v1").cut_requires_height is False
+    assert sc.load_scene("table_cell_v1").cut_requires_height is True
+    assert sc.builtin_default().cut_requires_height is True

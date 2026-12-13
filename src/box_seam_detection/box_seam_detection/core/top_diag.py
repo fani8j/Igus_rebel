@@ -372,6 +372,56 @@ def anchored_rect_quad(quad_px: np.ndarray, truncated: list, plane_nd: tuple,
         return None, info
 
 
+#: edge_lift: strip inside each top edge (mm from the edge) and the part of the edge length used
+EDGE_LIFT_STRIP_MM = (5.0, 25.0)
+EDGE_LIFT_SPAN = (0.15, 0.85)
+EDGE_LIFT_MAX_ABS_MM = 20.0     # samples farther from the plane are not the lid
+EDGE_LIFT_MIN_SAMPLES = 200
+
+
+def edge_lift(quad: np.ndarray, grid: np.ndarray, roi: list, backproject) -> dict:
+    """Height of the lid just inside each top edge against the fitted top plane.
+
+    A lid that sags along the seam is fitted by ONE plane, so its edges (where the side cuts run)
+    lie above the published top (new 445 x 308 box, 2026-11-15: left +2.3..+6 mm, right
+    +0.8..+5.5 mm; old 394 x 275 box -0.2..-1.3 mm; scan_results/top_height_low_20261119).
+    Per edge (ring order, names as edge_support): median height (mm, + = above the plane, towards
+    the camera) of the valid samples in the strip EDGE_LIFT_STRIP_MM inside the edge over
+    EDGE_LIFT_SPAN of its length. Information only; never raises (``{"error": ...}``)."""
+    try:
+        quad = np.asarray(quad, dtype=np.float64).reshape(4, 2)
+        cen = quad.mean(axis=0)
+        edges = {}
+        for i, name in enumerate(_es.EDGE_NAMES):
+            a, b = quad[i], quad[(i + 1) % 4]
+            t = b - a
+            length = float(np.linalg.norm(t))
+            entry = {"median_mm": None, "n": 0}
+            edges[name] = entry
+            if length < 1.0:
+                continue
+            nrm = np.array([-t[1], t[0]]) / length
+            mid = 0.5 * (a + b)
+            if float(nrm @ (cen - mid)) < 0:
+                nrm = -nrm
+            mmpp = _es._mm_per_px(mid, mid + 20.0 * nrm, backproject)
+            if mmpp is None:
+                continue
+            p0, p1 = a + EDGE_LIFT_SPAN[0] * t, a + EDGE_LIFT_SPAN[1] * t
+            d0, d1 = (EDGE_LIFT_STRIP_MM[0] / mmpp) * nrm, (EDGE_LIFT_STRIP_MM[1] / mmpp) * nrm
+            poly = np.array([p0 + d0, p1 + d0, p1 + d1, p0 + d1]) - [roi[0], roi[1]]
+            mask = np.zeros(grid.shape[:2], np.uint8)
+            cv2.fillPoly(mask, [np.rint(poly).astype(np.int32)], 1)
+            vals = grid[mask > 0]
+            vals = vals[np.isfinite(vals) & (np.abs(vals) <= EDGE_LIFT_MAX_ABS_MM)]
+            entry["n"] = int(vals.size)
+            if vals.size >= EDGE_LIFT_MIN_SAMPLES:
+                entry["median_mm"] = round(float(np.median(vals)), 2)
+        return {"strip_mm": list(EDGE_LIFT_STRIP_MM), "span": list(EDGE_LIFT_SPAN), "edges": edges}
+    except Exception as exc:  # noqa: BLE001
+        return {"error": f"{type(exc).__name__}: {exc}"}
+
+
 def backproject_quad(quad: np.ndarray, n: np.ndarray, d: float, cam: dict) -> np.ndarray:
     """Camera-frame points where the pixel rays of ``quad`` meet the plane."""
     fx, fy = float(cam["fx"]), float(cam["fy"])
@@ -409,6 +459,7 @@ def run(quad_px: np.ndarray, corners_xyz: np.ndarray | None, plane_nd: tuple,
         out["edge_support"] = _es.compute(quad, (n, d), grid, roi, backproject,
                                           rms_mm, cam_foot)
         out["edge_support"]["unsupported"] = _es.decide(out["edge_support"])
+        out["edge_lift"] = edge_lift(quad, grid, roi, backproject)
 
         # ---- F4 multiple boxes / depth step + height-band components --------
         rms = float(rms_mm or 0.0)

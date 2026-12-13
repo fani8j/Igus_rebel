@@ -717,6 +717,31 @@ def scene_noise_mm(planes: list[dict]) -> float | None:
     return float(np.median(rms)) if rms else None
 
 
+SAME_FACE_MIN_SHARE = 0.80
+
+
+def _same_face_pick(cands: list, shares: dict | None, dcfg: dict) -> dict | None:
+    """Warped lid: several parallel top candidates that ALL lie inside the
+    candidate's quad (share >= SAME_FACE_MIN_SHARE each) and within
+    ``top_same_face_max_step`` of height of the largest one are patches of one
+    face (flaps at slightly different height / tilt); the largest is the top.
+    Off (None) unless the option is set. A stacked box or a neighbour fails the
+    height or the share condition and stays ambiguous."""
+    step = dcfg.get("top_same_face_max_step")
+    if step is None or not shares or len(cands) < 2:
+        return None
+    dom = max(cands, key=lambda c: c[1]["n_inliers"])
+    info = []
+    for i, p, _, off in cands:
+        share = shares.get(int(i))
+        d_mm = abs(float(off) - float(dom[3])) * 1000.0
+        info.append({"rank": int(i), "share": None if share is None else round(float(share), 3),
+                     "step_mm": round(d_mm, 1), "n_inliers": int(p["n_inliers"])})
+        if share is None or share < SAME_FACE_MIN_SHARE or d_mm > float(step) * 1000.0:
+            return None
+    return {"picked": int(dom[0]), "candidates": info}
+
+
 def overlap_chooser(cropped: np.ndarray, cam: dict, quad, dcfg: dict):
     """Chooser for :func:`identify_table_top`: the candidate whose inliers
     project inside ``quad`` (dilated ``top_overlap_dilate``) wins when its
@@ -738,6 +763,7 @@ def overlap_chooser(cropped: np.ndarray, cam: dict, quad, dcfg: dict):
             inside = np.array([cv2.pointPolygonTest(poly.reshape(-1, 1, 2), (float(u), float(v)), False) >= 0
                                for u, v in uv[ok]]) if ok.any() else np.zeros(0, bool)
             shares[rank] = float(inside.mean()) if inside.size else 0.0
+        choose.last_shares = dict(shares)
         order = sorted(shares, key=lambda r: -shares[r])
         best = shares[order[0]]
         second = shares[order[1]] if len(order) > 1 else 0.0
@@ -827,7 +853,13 @@ def identify_table_top(planes: list[dict], cropped: np.ndarray,
     tmax = table_xyz.max(axis=0) if table_xyz.shape[0] else np.zeros(3)
     expand = float(dcfg["support_expand_m"])
     floor_hull = None
-    if fixed_cam and not hinted:
+    floor_hidden = bool(fixed_cam and not hinted and table.get("hidden"))
+    if floor_hidden:
+        # live.fixed_floor.allow_hidden: the panels cover the floor, so there is no footprint to test against;
+        # the parallel and height-range tests against the stored plane below still apply
+        diag["floor_points"] = int(table_xyz.shape[0])
+        diag["floor_hidden"] = True
+    elif fixed_cam and not hinted:
         # every floor point of the measured plane (not a facet): the top must project inside its footprint
         floor_hull = _plane_footprint(table, table_xyz)
         diag["floor_points"] = int(table_xyz.shape[0])
@@ -887,6 +919,8 @@ def identify_table_top(planes: list[dict], cropped: np.ndarray,
         c = p["centroid"]
         if hinted:
             pass        # sub-region retry: the floor is not in the cloud
+        elif floor_hidden:
+            note["floor_footprint_margin_mm"] = None     # floor hidden: footprint test not possible
         elif hidden:
             # The stand is smaller than the box, so no support is visible under
             # the top: instead the top must project (along the floor normal)
@@ -921,6 +955,12 @@ def identify_table_top(planes: list[dict], cropped: np.ndarray,
             merged = next(c for i, c, _, _ in cands if int(i) == int(pick))
             merged = {**merged, "merged_from": [int(pick)]}
             diag["top_chosen_by_overlap"] = int(pick)
+        if merged is None and chooser is not None:
+            same = _same_face_pick(cands, getattr(chooser, "last_shares", None), dcfg)
+            if same is not None:
+                merged = next(c for i, c, _, _ in cands if int(i) == same["picked"])
+                merged = {**merged, "merged_from": [same["picked"]]}
+                diag["top_same_face"] = same
         if merged is None:
             diag["ambiguity"] = sorted(
                 ({"rank": int(i), "offset_mm": round(o * 1000.0, 1),
@@ -963,6 +1003,27 @@ def identify_table_top(planes: list[dict], cropped: np.ndarray,
     # condition as the front diagnostics), so a large distant wall in the
     # workspace can never dilute the ratio of a valid carton.
     perp_inliers = 0
+    # top_object_local_margin_m (None = off): only the perpendicular points
+    # beside / under the top's own footprint (and not above the top) count:
+    # the carton's walls. Screens standing around the cell do not dilute it.
+    local_m = dcfg.get("top_object_local_margin_m")
+    local_box, perp_all = None, 0
+    if local_m is not None:
+        e1, e2 = _plane_basis(np.asarray(top["n"], dtype=np.float64))
+        tp = cropped[top["mask"]]
+        if tp.shape[0] >= 10:
+            if tp.shape[0] > 20000:
+                tp = tp[::int(-(-tp.shape[0] // 20000))]
+            # footprint = the top's own oriented rectangle in its plane
+            ab = np.column_stack([tp @ e1, tp @ e2]).astype(np.float32)
+            (_c, _wh, rot) = cv2.minAreaRect(ab)
+            cr, sr = np.cos(np.deg2rad(rot)), np.sin(np.deg2rad(rot))
+            e1, e2 = cr * e1 + sr * e2, -sr * e1 + cr * e2
+            ta, tb = tp @ e1, tp @ e2
+            lo_a, hi_a = np.percentile(ta, [1.0, 99.0])
+            lo_b, hi_b = np.percentile(tb, [1.0, 99.0])
+            m_ = float(local_m)
+            local_box = (e1, e2, lo_a - m_, hi_a + m_, lo_b - m_, hi_b + m_)
     for i in rest:
         if int(i) in top_ranks:
             continue
@@ -974,11 +1035,25 @@ def identify_table_top(planes: list[dict], cropped: np.ndarray,
                 <= float(dcfg["front_max_angle_deg"])
                 and p["n_inliers"] >= int(dcfg["front_min_inliers"])
                 and adjacent):
-            perp_inliers += p["n_inliers"]
+            perp_all += p["n_inliers"]
+            if local_box is None:
+                perp_inliers += p["n_inliers"]
+            else:
+                e1, e2, a0, a1, b0, b1 = local_box
+                pp = cropped[p["mask"]]
+                pa, pb = pp @ e1, pp @ e2
+                # walls hang BELOW the top (the camera, at the origin, is above it)
+                tn, td = np.asarray(top["n"], dtype=np.float64), float(top["d"])
+                up = (pp @ tn + td) * (1.0 if td >= 0 else -1.0)
+                perp_inliers += int(((pa >= a0) & (pa <= a1) & (pb >= b0) & (pb <= b1)
+                                     & (up <= float(local_m))).sum())
     object_ratio = (float(top["n_inliers"])
                     / max(1, top["n_inliers"] + perp_inliers))
     diag["top_object_ratio"] = round(object_ratio, 3)
     diag["top_object_perp_inliers"] = int(perp_inliers)
+    if local_box is not None:
+        diag["top_object_ratio_all_planes"] = round(
+            float(top["n_inliers"]) / max(1, top["n_inliers"] + perp_all), 3)
     if object_ratio < float(dcfg["top_min_object_ratio"]):
         return table, None, front, diag, \
             f"depth_top_weak_object_support({object_ratio:.2f})"

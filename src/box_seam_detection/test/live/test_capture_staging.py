@@ -99,7 +99,8 @@ def test_existing_archive_files_are_never_overwritten(tmp_path):
 
 
 # ----------------------------------------------------------------------------- failed ring
-def test_failed_ring_keeps_exactly_three_and_only_deletes_its_own_files(tmp_path):
+def test_failed_ring_keeps_exactly_three_and_only_deletes_its_own_files(tmp_path, monkeypatch):
+    monkeypatch.setattr(cs, "FAILED_RING_KEEP", 3)
     session, archive = open_session(tmp_path)
     ring = archive / cs.FAILED_RING_DIR
     for sub in cs.CAPTURE_SUBDIRS:
@@ -127,7 +128,8 @@ def test_failed_ring_keeps_exactly_three_and_only_deletes_its_own_files(tmp_path
                                    str(ring / "pointcloud" / f"{cid}.pcd"))
 
 
-def test_ring_batch_of_failures_in_one_archive_call(tmp_path):
+def test_ring_batch_of_failures_in_one_archive_call(tmp_path, monkeypatch):
+    monkeypatch.setattr(cs, "FAILED_RING_KEEP", 3)   # ring mechanics, small ring
     session, archive = open_session(tmp_path)
     for i in range(5):
         write_capture(session.root, f"b_{i}")
@@ -321,7 +323,8 @@ def test_sweep_ignores_foreign_dirs_and_fresh_lockless_dirs(tmp_path):
 
 
 # ----------------------------------------------------------------------------- background archiver
-def test_background_archiver_serializes_and_close_waits(tmp_path):
+def test_background_archiver_serializes_and_close_waits(tmp_path, monkeypatch):
+    monkeypatch.setattr(cs, "FAILED_RING_KEEP", 3)   # ring mechanics, small ring
     session, archive = open_session(tmp_path)
     logged = []
     session._log = logged.append

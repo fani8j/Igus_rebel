@@ -285,6 +285,7 @@ BOX_H_MAX_MM = 700.0          # measurement range (boxes up to ~0.6 m tall, plan
 #: :func:`_h_max_scope` (generic candidate, or measured height > 0.35 m).
 BOX_H_MAX_KNOWN_MM = 400.0
 BOX_H_TALL_MM = 350.0
+LEVEL_PLANE_SEL_MM = 30.0   # r3_level_plane: lid points within this of the chosen patch set its height
 TRIM_MAX_PLANES = 3          # sequential RANSAC planes inside the quad
 
 
@@ -339,6 +340,8 @@ def estimate_table_plane(depth_ctx: dict) -> dict | None:
                 table = {"n": np.asarray(ftab["n"], dtype=np.float64), "d": float(ftab["d"]),
                          "n_inliers": int(ftab["n_inliers"]),
                          "rms_mm": float(ftab["rms"]) * 1000.0, "fixed": True}
+                if ftab.get("hidden"):
+                    table["hidden"] = True
             depth_ctx["_table"] = table
             return table
         if not hidden:
@@ -461,6 +464,10 @@ def measure_box_height(depth_ctx: dict | None, plane, corners_xyz,
                         out["support_gravity_unchecked"] = True
                     if tbl.get("fixed"):
                         out["support_source"] = "fixed_floor"
+                    if tbl.get("hidden"):
+                        # live.fixed_floor.allow_hidden: the stored plane, the floor itself was not visible
+                        out["support_floor_hidden"] = True
+                        out["fixed_floor"] = depth_ctx.get("_table_fixed_floor")
                 elif tbl is None and depth_ctx.get("_table_fixed_floor") is not None:
                     # fixed floor configured but the cloud contradicts it: no support, say why
                     out["support_unavailable"] = "fixed_floor_mismatch"
@@ -844,6 +851,24 @@ def _quad_iou_px(a: np.ndarray, b: np.ndarray, W: int, H: int) -> float:
 def fit_plane_rectangle(quad: np.ndarray, manifest, depth_ctx: dict | None,
                         W: int, H: int, rcfg: dict
                         ) -> tuple[np.ndarray | None, dict]:
+    """R3 rectangle (see :func:`_fit_plane_rectangle_once`). With
+    ``r3_band_retry_mm`` set, a fit that fails is retried once with that
+    band below the plane (dished lid: the sunken middle was cut out and the
+    remaining rim ring broke apart); ``info["band_retry"]`` records it."""
+    q, info = _fit_plane_rectangle_once(quad, manifest, depth_ctx, W, H, rcfg)
+    retry = rcfg.get("r3_band_retry_mm")
+    if q is not None or retry is None or depth_ctx is None:
+        return q, info
+    q2, info2 = _fit_plane_rectangle_once(quad, manifest, depth_ctx, W, H,
+                                          dict(rcfg, r3_band_mm=float(retry)))
+    info2["band_retry"] = {"first_reason": info.get("reason"),
+                           "band_below_mm": float(retry)}
+    return q2, info2
+
+
+def _fit_plane_rectangle_once(quad: np.ndarray, manifest, depth_ctx: dict | None,
+                              W: int, H: int, rcfg: dict
+                              ) -> tuple[np.ndarray | None, dict]:
     """R3: orthogonal min-area rectangle of the TOP-PLANE inlier cloud.
 
     Cloud points inside ``quad`` dilated by ``r3_dilate`` that lie within
@@ -897,8 +922,36 @@ def fit_plane_rectangle(quad: np.ndarray, manifest, depth_ctx: dict | None,
     n = np.asarray(n, dtype=np.float64)
     nn = float(np.linalg.norm(n))
     n, d_plane = n / nn, float(d_plane) / nn
+    if rcfg.get("r3_level_plane"):
+        # dished / warped lid: the highest RANSAC patch can be one flap tilted
+        # by several degrees, and the rectangle built in it lands on a wall.
+        # Use the floor's orientation (the box stands on a level support) at
+        # the median height of the lid material around that patch.
+        tbl = estimate_table_plane(depth_ctx)
+        if tbl is not None:
+            tn = np.asarray(tbl["n"], dtype=np.float64)
+            tn = tn / float(np.linalg.norm(tn))
+            if float(tn @ n) < 0:
+                tn = -tn
+            near = np.abs(pts @ n + d_plane) * 1000.0 <= LEVEL_PLANE_SEL_MM
+            if int(near.sum()) >= TRIM_MIN_POINTS:
+                d_lvl = -float(np.median(pts[near] @ tn))
+                info["level_plane"] = {
+                    "patch_tilt_deg": round(float(np.degrees(np.arccos(
+                        np.clip(float(tn @ n), -1.0, 1.0)))), 2),
+                    "n_points": int(near.sum())}
+                n, d_plane = tn, d_lvl
     band = float(rcfg.get("r3_band_mm") or TRIM_PLANE_BAND_MM)
-    keep = np.abs(pts @ n + d_plane) * 1000.0 <= band
+    above = rcfg.get("r3_band_above_mm")
+    if above is None:
+        keep = np.abs(pts @ n + d_plane) * 1000.0 <= band
+    else:
+        # raised / curled lid rim: keep lid material up to ``above`` mm on the
+        # camera side of the plane (the camera is at the origin, so its side
+        # has the sign of d_plane); below the plane the band is unchanged
+        up = (pts @ n + d_plane) * (1.0 if d_plane >= 0 else -1.0) * 1000.0
+        keep = (up >= -band) & (up <= float(above))
+        info["band_mm"] = [-band, float(above)]
     if int(keep.sum()) < TRIM_MIN_POINTS:
         info["reason"] = f"too_few_plane_points({int(keep.sum())})"
         return None, info
@@ -1192,10 +1245,21 @@ def check_depth_cross(quad: np.ndarray, manifest: dict, depth_est, depth_err,
             p95_limit = gate["p95_limit_mm"] + gate["bulge_mm"]
             gate["p95_limit_total_mm"] = round(p95_limit, 2)
             out["plane_gate"] = gate
+        p95_ok = bool(p95_all is not None and np.isfinite(p95_all)
+                      and p95_all <= p95_limit)
+        warp_min = v2cfg.get("warped_min_plane_inlier_ratio")
         if (ratio is not None and np.isfinite(ratio)
                 and ratio < float(v2cfg["min_plane_inlier_ratio"])):
-            out["wrong_face"] = True
-            reasons.append(f"low_plane_inlier_ratio({ratio:.2f})")
+            if warp_min is not None and ratio >= float(warp_min) and p95_ok:
+                # Dented / bulged lid: fewer points inside the narrow band,
+                # but 95 % of the interior still lies within the (unchanged)
+                # p95 limit of the plane, which a wrong face never does.
+                out["top_not_flat"] = True
+                reasons.append(f"top_not_flat(inlier_ratio={ratio:.2f},"
+                               f"p95={p95_all:.1f}mm)")
+            else:
+                out["wrong_face"] = True
+                reasons.append(f"low_plane_inlier_ratio({ratio:.2f})")
         if (p95_all is not None and np.isfinite(p95_all)
                 and p95_all > p95_limit):
             out["wrong_face"] = True
@@ -1403,22 +1467,404 @@ def _share_image_shape(image_path, shape) -> None:
         pass
 
 
+def _nadir_px(cfg: dict, manifest: dict | None):
+    """Image point of straight down (camera K x minus ``depth_top.gravity_cam``), or None."""
+    try:
+        up = np.asarray((cfg.get("depth_top") or {}).get("gravity_cam"), dtype=np.float64)
+        k = np.asarray((manifest or {})["camera_info"]["k"], dtype=np.float64).reshape(3, 3)
+        down = -up
+        if up.shape != (3,) or not np.all(np.isfinite(up)) or down[2] < 1e-6:
+            return None
+        return (float(k[0, 0] * down[0] / down[2] + k[0, 2]),
+                float(k[1, 1] * down[1] / down[2] + k[1, 2]))
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
 def _refine_once(gray: np.ndarray, coarse: np.ndarray,
-                 cfg: dict) -> tuple[object, float | None, float | None]:
+                 cfg: dict, manifest: dict | None = None, outer_only=None
+                 ) -> tuple[object, float | None, float | None]:
+    """``outer_only`` None = the standard refinement (strongest gradient on every edge);
+    a collection of edge names = outer-peak preference on those hidden-wall edges
+    (``refine.outer_edge_rel``, see :func:`outer_edge_update`)."""
     import sys
 
     from .pbd import subpixel_edge as _edge
 
     rcfg = cfg["refine"]
+    outer = rcfg.get("outer_edge_rel")
+    extra = {}
+    if outer is not None and outer_only is not None:
+        extra = {"outer_rel": float(outer), "nadir_px": _nadir_px(cfg, manifest),
+                 "outer_only": set(outer_only)}
     refined = _edge.refine_quad_edges(
         gray, np.asarray(coarse, dtype=np.float64).reshape(4, 2),
         profile_half_width_px=int(rcfg["profile_half_width_px"]),
         sample_spacing_px=float(rcfg["sample_spacing_px"]),
         min_gradient=float(rcfg["min_gradient"]),
         max_offset_px=float(rcfg["max_offset_px"]),
-        min_samples=int(rcfg["min_samples"]))
+        min_samples=int(rcfg["min_samples"]), **extra)
     rms, sup = _edge_terms(refined)
     return refined, rms, sup
+
+
+OUTER_EDGE_MIN_MOVE_PX = 1.0       # an edge that moved less is left as it was
+OUTER_EDGE_MIN_POINTS = 15         # depth pixels needed in the strip between old and new edge
+OUTER_EDGE_BAND_MM = (-10.0, 30.0)  # height against the top plane that counts as "lid material"
+OUTER_EDGE_MIN_FRAC = 0.85
+
+
+def outer_edge_update(gray, coarse, cfg, manifest, refined, plane, W: int, H: int):
+    """Curled lid edges (``refine.outer_edge_rel``): move a hidden-wall top edge from the
+    crease to the outer cardboard edge, but only where the DEPTH confirms it.
+
+    The standard refinement takes the strongest gradient; on a curled-up flap that is the
+    crease, a few px inside the real edge. A second refinement prefers the outermost
+    comparable gradient peak on the edges whose side wall the camera cannot see. Such an
+    outer peak can also be background behind the box, so an edge is only moved when the strip
+    between the old and the new edge holds at least OUTER_EDGE_MIN_POINTS depth pixels and
+    OUTER_EDGE_MIN_FRAC of them lie within OUTER_EDGE_BAND_MM of the fitted top plane (lid
+    material; floor or table behind the box is far below). Returns ``(refined | None, info)``:
+    the new RefinedQuad (only verified edges moved) or None when nothing changes. Never raises.
+    """
+    info: dict = {"edges": {}, "applied": []}
+    try:
+        from .pbd import subpixel_edge as _edge
+        probe, _, _ = _refine_once(gray, coarse, cfg, manifest, outer_only=_edge.EDGE_NAMES)
+        hidden = [n for n, on in (probe.metrics.get("outer_edges") or {}).items() if on]
+        info["hidden_edges"] = hidden
+        if not probe.accepted or not hidden or plane is None:
+            info["skipped"] = ("probe_rejected" if not probe.accepted
+                               else "no_hidden_edge" if not hidden else "no_plane")
+            return None, info
+        old_q = np.asarray(refined.corners_px, dtype=np.float64).reshape(4, 2)
+        new_q = np.asarray(probe.corners_px, dtype=np.float64).reshape(4, 2)
+        centre = old_q.mean(axis=0)
+        lo = np.floor(np.minimum(old_q, new_q).min(axis=0) - 3.0)
+        hi = np.ceil(np.maximum(old_q, new_q).max(axis=0) + 3.0)
+        uv, res = _corner_depth_winners(manifest, plane, W, H,
+                                        region=(int(lo[0]), int(lo[1]), int(hi[0]), int(hi[1])))
+        if uv is None or res is None:
+            info["skipped"] = "no_depth"
+            return None, info
+        if float(plane.d) < 0.0:          # height positive towards the camera
+            res = -res
+        pts = uv.astype(np.float64)
+
+        def _out(line, p):                # signed distance, positive = outside the quad
+            a, b, c = (float(v) for v in line)
+            sign = -1.0 if (a * centre[0] + b * centre[1] + c) > 0.0 else 1.0
+            return sign * (p @ np.array([a, b]) + c)
+
+        verified = []
+        for idx, name in enumerate(_edge.EDGE_NAMES):
+            if name not in hidden:
+                continue
+            i0, i1 = _edge._EDGE_PAIRS[idx]
+            old_line, new_line = refined.edges[idx].line_abc, probe.edges[idx].line_abc
+            move = float(np.mean(_out(old_line, new_q[[i0, i1]])))
+            e = {"move_px": round(move, 2)}
+            info["edges"][name] = e
+            if move < OUTER_EDGE_MIN_MOVE_PX:
+                e["result"] = "not_moved"
+                continue
+            along = new_q[i1] - new_q[i0]
+            t = ((pts - new_q[i0]) @ along) / float(along @ along)
+            strip = (_out(old_line, pts) > 0.5) & (_out(new_line, pts) < 0.0) \
+                & (t >= 0.0) & (t <= 1.0)
+            n = int(strip.sum())
+            e["n"] = n
+            if n < OUTER_EDGE_MIN_POINTS:
+                e["result"] = "too_few_depth_points"
+                continue
+            frac = float(np.mean((res[strip] >= OUTER_EDGE_BAND_MM[0])
+                                 & (res[strip] <= OUTER_EDGE_BAND_MM[1])))
+            e["lid_frac"] = round(frac, 3)
+            e["median_mm"] = round(float(np.median(res[strip])), 1)
+            if frac < OUTER_EDGE_MIN_FRAC:
+                e["result"] = "not_lid_material"
+                continue
+            e["result"] = "moved"
+            verified.append(name)
+        info["applied"] = verified
+        if not verified:
+            return None, info
+        final = probe
+        if set(verified) != set(hidden):
+            final, _, _ = _refine_once(gray, coarse, cfg, manifest, outer_only=verified)
+        if not final.accepted:
+            info["applied"] = []
+            info["skipped"] = "final_rejected"
+            return None, info
+        return final, info
+    except Exception as exc:  # noqa: BLE001 — optional step, the standard quad stays
+        info["error"] = f"{type(exc).__name__}: {exc}"
+        info["applied"] = []
+        return None, info
+
+
+OVERHANG_K = 5                     # k-th nearest lid pixel: a few stray depth winners never count
+OVERHANG_CORNER_MARGIN = 1.0 / 3.0   # x the limit: both outlines over it at a corner count as equal within this
+OVERHANG_SEARCH_PX = 80.0          # farther than this = no lid near the corner (reported as this value)
+
+
+def quad_corner_overhang_px(quad, manifest, plane, W: int, H: int):
+    """Per-corner overhang (px, quad ring order): distance from each corner to the OVERHANG_K-th nearest
+    depth pixel of lid material (within OUTER_EDGE_BAND_MM of ``plane``, same band as the outer-edge rule).
+    A corner on the box top or its rim measures a few px (depth thins out near a box tip); a corner of a
+    rectangle forced over a non-rectangular top sticks out over empty space and measures tens of px.
+    Returns a list of 4 floats (capped at OVERHANG_SEARCH_PX) or None when the depth is unavailable."""
+    try:
+        q = np.asarray(quad, dtype=np.float64).reshape(4, 2)
+        lo = np.floor(q.min(axis=0) - OVERHANG_SEARCH_PX)
+        hi = np.ceil(q.max(axis=0) + OVERHANG_SEARCH_PX)
+        region = (int(max(0, lo[0])), int(max(0, lo[1])),
+                  int(min(W - 1, hi[0])), int(min(H - 1, hi[1])))
+        uv, res = _corner_depth_winners(manifest, plane, W, H, region=region)
+        if uv is None or res is None:
+            return None
+        if float(plane.d) < 0.0:          # height positive towards the camera
+            res = -res
+        lid = (res >= OUTER_EDGE_BAND_MM[0]) & (res <= OUTER_EDGE_BAND_MM[1])
+        pts = uv[lid].astype(np.float64)
+        out = []
+        for c in q:
+            near = pts[(np.abs(pts[:, 0] - c[0]) <= OVERHANG_SEARCH_PX)
+                       & (np.abs(pts[:, 1] - c[1]) <= OVERHANG_SEARCH_PX)]
+            if len(near) < OVERHANG_K:
+                out.append(OVERHANG_SEARCH_PX)
+                continue
+            dist = np.sort(np.hypot(near[:, 0] - c[0], near[:, 1] - c[1]))
+            out.append(float(min(dist[OVERHANG_K - 1], OVERHANG_SEARCH_PX)))
+        return out
+    except Exception:  # noqa: BLE001 — diagnostic only, never raises
+        return None
+
+
+def overhang_worse_corners(ov_t, ov_o, lim_px: float) -> tuple[list, list]:
+    """``(corners where the rewrite overhangs, corners where the original does)``, compared corner by
+    corner (2026-12-12): an outline overhangs at a corner when it is more than ``lim_px`` from the lid
+    depth there and the other outline is within the limit or at least OVERHANG_CORNER_MARGIN x limit
+    closer. A depth shadow next to one corner (both outlines equally far) therefore no longer switches
+    the check off for the other corners. Empty lists when either outline could not be measured."""
+    if ov_t is None or ov_o is None:
+        return [], []
+    margin = OVERHANG_CORNER_MARGIN * float(lim_px)
+
+    def worse(a, b):
+        return [i for i, (va, vb) in enumerate(zip(a, b))
+                if va > lim_px and (vb <= lim_px or va - vb > margin)]
+    return worse(ov_t, ov_o), worse(ov_o, ov_t)
+
+
+def shift_ref_skip_edges(shift_ref, quad, edges) -> np.ndarray:
+    """``corner_checks.shift_skip_depth_fitted_edge``: move each start corner of a depth-fitted edge onto
+    that edge's final line (the edge's own move is confirmed by depth, so only the move ALONG the edge
+    stays in the corner shift). ``edges``: edge names (subpixel_edge.EDGE_NAMES ring order, edge i joins
+    corners i and i+1). A corner on two such edges keeps its full shift (nothing independent left)."""
+    from .pbd import subpixel_edge as _edge
+    ref = np.asarray(shift_ref, dtype=np.float64).reshape(4, 2).copy()
+    q = np.asarray(quad, dtype=np.float64).reshape(4, 2)
+    names = list(_edge.EDGE_NAMES)
+    idx = [names.index(e) for e in edges if e in names]
+    count = np.zeros(4, dtype=int)
+    for i in idx:
+        i0, i1 = _edge._EDGE_PAIRS[i]
+        count[i0] += 1
+        count[i1] += 1
+    for i in idx:
+        i0, i1 = _edge._EDGE_PAIRS[i]
+        a, b = q[i0], q[i1]
+        u = b - a
+        nu = float(np.hypot(u[0], u[1]))
+        if nu < 1e-9:
+            continue
+        u = u / nu
+        for k in (i0, i1):
+            if count[k] != 1:
+                continue
+            ref[k] = a + float((ref[k] - a) @ u) * u   # foot of the start corner on the fitted line
+    return ref
+
+
+VISIBLE_EDGE_SPACING_PX = 6.0      # station spacing along the edge
+VISIBLE_EDGE_SPAN = (0.05, 0.95)   # stations between these fractions of the edge
+VISIBLE_EDGE_HALF_PX = 6.0         # depth pixels within this of the station (along the edge)
+VISIBLE_EDGE_INSIDE_PX = (-24.0, -10.0)  # lid level measured this far inside the edge
+VISIBLE_EDGE_DENT_MM = 3.0         # lid this far below the top plane just inside = dented station
+VISIBLE_EDGE_DROP_MM = 3.0         # depth edge = first 1-px bin this far below the lid level
+VISIBLE_EDGE_SEARCH_PX = (-14.0, 14.0)   # depth / image search range around the current edge
+VISIBLE_EDGE_PEAK_WINDOW = (-6.0, 3.0)   # image peak accepted this far around the depth edge
+VISIBLE_EDGE_PEAK_REL = 0.5        # peak must reach this fraction of the strongest in the range
+VISIBLE_EDGE_MIN_POINTS = 5        # depth pixels per bin / per lid-level window
+VISIBLE_EDGE_MIN_STATIONS = 8
+VISIBLE_EDGE_MIN_FRAC = 0.4        # of all stations
+
+
+def visible_edge_update(gray, cfg, manifest, refined, plane, W: int, H: int):
+    """Front (visible-wall) top edge from the flat part of the lid (``refine.visible_edge_depth``).
+
+    On an edge whose side wall the camera sees, the wall's print and shading give several
+    gradient peaks of similar strength, and a crushed corner gives no edge at all; the strongest
+    peak per station then wanders. Here each station along the current edge takes the image
+    peak at the fold where the DEPTH starts to drop (innermost peak within
+    VISIBLE_EDGE_PEAK_WINDOW of the depth edge), and stations where the lid just inside the edge
+    is dented (more than VISIBLE_EDGE_DENT_MM below the top plane) are left out, so the line
+    through the flat part is extended over a crushed corner. Returns ``(refined | None, info)``;
+    None when nothing changes or the data is insufficient. Never raises."""
+    import dataclasses
+
+    info: dict = {"edges": {}, "applied": []}
+    try:
+        from .pbd import subpixel_edge as _edge
+        if plane is None or not refined.accepted:
+            info["skipped"] = "no_plane" if plane is None else "refine_rejected"
+            return None, info
+        nadir = _nadir_px(cfg, manifest)
+        if nadir is None:
+            info["skipped"] = "no_nadir"
+            return None, info
+        q = np.asarray(refined.corners_px, dtype=np.float64).reshape(4, 2)
+        centre = q.mean(axis=0)
+        lo = np.floor(q.min(axis=0) - 40.0)
+        hi = np.ceil(q.max(axis=0) + 40.0)
+        uv, res = _corner_depth_winners(manifest, plane, W, H,
+                                        region=(int(max(lo[0], 0)), int(max(lo[1], 0)),
+                                                int(min(hi[0], W - 1)), int(min(hi[1], H - 1))))
+        if uv is None or res is None:
+            info["skipped"] = "no_depth"
+            return None, info
+        if float(plane.d) < 0.0:              # height positive towards the camera
+            res = -res
+        pts = uv.astype(np.float64)
+        g = cv2.GaussianBlur(np.asarray(gray, dtype=np.float64), (0, 0), 1.0)
+        g32 = None   # float32 copy of ``g`` for remap, converted once on first use
+        lines = [np.asarray(e.line_abc, dtype=np.float64) for e in refined.edges]
+        new_edges = list(refined.edges)
+        for idx, name in enumerate(_edge.EDGE_NAMES):
+            i0, i1 = _edge._EDGE_PAIRS[idx]
+            a, b = q[i0], q[i1]
+            along = b - a
+            length = float(np.linalg.norm(along))
+            if length < 4.0 * VISIBLE_EDGE_SPACING_PX:
+                continue
+            d = along / length
+            nrm = np.array([-d[1], d[0]])
+            if float(nrm @ (centre - a)) > 0.0:
+                nrm = -nrm                    # outward
+            if float(nrm @ (np.asarray(nadir) - a)) <= 0.0:
+                continue                      # nadir inside: wall hidden (outer_edge_update)
+            e = {"stations": 0, "dented": 0, "no_depth_edge": 0, "no_peak": 0}
+            info["edges"][name] = e
+            rel = pts - a
+            s_px = rel @ d
+            t_px = rel @ nrm
+            near = (t_px >= VISIBLE_EDGE_INSIDE_PX[0] - 1.0) & (t_px <= VISIBLE_EDGE_SEARCH_PX[1] + 1.0)
+            s_n, t_n, r_n = s_px[near], t_px[near], res[near]
+            chosen = []
+            n_st = 0
+            for s0 in np.arange(VISIBLE_EDGE_SPAN[0] * length, VISIBLE_EDGE_SPAN[1] * length,
+                                VISIBLE_EDGE_SPACING_PX):
+                n_st += 1
+                m = np.abs(s_n - s0) <= VISIBLE_EDGE_HALF_PX
+                ts, rs = t_n[m], r_n[m]
+                inside = (ts >= VISIBLE_EDGE_INSIDE_PX[0]) & (ts <= VISIBLE_EDGE_INSIDE_PX[1])
+                if int(inside.sum()) < VISIBLE_EDGE_MIN_POINTS:
+                    e["no_depth_edge"] += 1
+                    continue
+                level = float(np.median(rs[inside]))
+                if level < -VISIBLE_EDGE_DENT_MM:
+                    e["dented"] += 1
+                    continue
+                t_d = None
+                for t0 in np.arange(VISIBLE_EDGE_SEARCH_PX[0], VISIBLE_EDGE_SEARCH_PX[1]):
+                    mb = (ts >= t0) & (ts < t0 + 1.0)
+                    if int(mb.sum()) >= VISIBLE_EDGE_MIN_POINTS \
+                            and float(np.median(rs[mb])) < level - VISIBLE_EDGE_DROP_MM:
+                        t_d = float(t0)
+                        break
+                if t_d is None:
+                    e["no_depth_edge"] += 1
+                    continue
+                tt = np.arange(VISIBLE_EDGE_SEARCH_PX[0], VISIBLE_EDGE_SEARCH_PX[1] + 1e-9, 0.5)
+                p0 = a + d * s0
+                xs = p0[0] + tt * nrm[0]
+                ys = p0[1] + tt * nrm[1]
+                if xs.min() < 1 or ys.min() < 1 or xs.max() > W - 2 or ys.max() > H - 2:
+                    e["no_peak"] += 1
+                    continue
+                if g32 is None:
+                    g32 = g.astype(np.float32)
+                prof = cv2.remap(g32, xs.astype(np.float32).reshape(1, -1),
+                                 ys.astype(np.float32).reshape(1, -1),
+                                 cv2.INTER_LINEAR).ravel().astype(np.float64)
+                grad = np.abs(np.gradient(prof, 0.5))
+                peaks = [k for k in range(1, len(tt) - 1)
+                         if grad[k] >= grad[k - 1] and grad[k] >= grad[k + 1]
+                         and grad[k] >= float(cfg["refine"]["min_gradient"])]
+                if not peaks:
+                    e["no_peak"] += 1
+                    continue
+                strongest = max(grad[k] for k in peaks)
+                ok = [k for k in peaks if grad[k] >= VISIBLE_EDGE_PEAK_REL * strongest
+                      and t_d + VISIBLE_EDGE_PEAK_WINDOW[0] <= tt[k] <= t_d + VISIBLE_EDGE_PEAK_WINDOW[1]]
+                if not ok:
+                    e["no_peak"] += 1
+                    continue
+                k = min(ok, key=lambda j: tt[j])          # innermost: the fold, not the wall print
+                den = grad[k - 1] - 2.0 * grad[k] + grad[k + 1]
+                sub = 0.0 if abs(den) < 1e-12 else float(np.clip(
+                    0.5 * (grad[k - 1] - grad[k + 1]) / den, -0.5, 0.5))
+                chosen.append(p0 + (tt[k] + 0.5 * sub) * nrm)
+            e["stations"] = n_st
+            e["used"] = len(chosen)
+            need = max(VISIBLE_EDGE_MIN_STATIONS, int(np.ceil(VISIBLE_EDGE_MIN_FRAC * n_st)))
+            if len(chosen) < need:
+                e["result"] = f"too_few_stations({len(chosen)}<{need})"
+                continue
+            fit = _edge._robust_tls_fit(np.asarray(chosen, dtype=np.float64), VISIBLE_EDGE_MIN_STATIONS)
+            if fit is None:
+                e["result"] = "fit_failed"
+                continue
+            line, n_in, rms = fit
+            # outward move of the edge at its two old corners (+ = toward the wall)
+            shift = [float(-(line[0] * p[0] + line[1] * p[1] + line[2])
+                           * (1.0 if float(line[:2] @ nrm) > 0 else -1.0)) for p in (a, b)]
+            e.update({"shift_px": [round(v, 2) for v in shift], "rms_px": round(rms, 2),
+                      "inliers": int(n_in), "result": "fitted"})
+            lines[idx] = line
+            new_edges[idx] = dataclasses.replace(refined.edges[idx], line_abc=line,
+                                                 residual_rms_px=float(rms),
+                                                 support_score=float(n_in) / float(n_st))
+            info["applied"].append(name)
+        if not info["applied"]:
+            return None, info
+        back, right, front, left = lines
+        corners = []
+        for la, lb in ((left, back), (back, right), (right, front), (front, left)):
+            hit = _edge._intersect(la, lb)
+            if hit is None:
+                info["skipped"] = "parallel_edges"
+                info["applied"] = []
+                return None, info
+            corners.append(hit)
+        corners = np.asarray(corners, dtype=np.float64)
+        if not np.all(np.isfinite(corners)) or not _edge._is_convex(corners) \
+                or corners[:, 0].min() < 0 or corners[:, 1].min() < 0 \
+                or corners[:, 0].max() > W - 1 or corners[:, 1].max() > H - 1:
+            info["skipped"] = "bad_quad"
+            info["applied"] = []
+            return None, info
+        shift = np.linalg.norm(corners - q, axis=1)
+        info["corner_shift_px"] = [round(float(v), 2) for v in shift]
+        metrics = dict(refined.metrics)
+        metrics["visible_edges"] = list(info["applied"])
+        return dataclasses.replace(refined, corners_px=corners, edges=new_edges,
+                                   metrics=metrics), info
+    except Exception as exc:  # noqa: BLE001 — optional step, the standard quad stays
+        info["error"] = f"{type(exc).__name__}: {exc}"
+        info["applied"] = []
+        return None, info
 
 
 # ----------------------------------------------------------------------
@@ -2057,6 +2503,25 @@ def process_capture(capture_id: str, paths: dict, cfg: dict | None = None,
             # (the rewrite exists only when the SAM3 quad spills >= r2_min_spill_px)
             use_t = max(d_t) <= max(d_o)
         fmt = (lambda d: "n/a" if d is None else f"{max(d):.1f}")
+        overhang_lim = rcfg.get("r2_max_overhang_px")
+        overhang_rejected = False
+        if use_t and win_o is not None and overhang_lim is not None:
+            # a rectangle forced over a non-rectangular top sticks out over empty space at a corner
+            lim_px = float(overhang_lim) * W / 1280.0
+            ov_t = quad_corner_overhang_px(win_t["quad"], manifest, win_t["cross"].get("plane"), W, H)
+            ov_o = quad_corner_overhang_px(win_o["quad"], manifest, win_o["cross"].get("plane"), W, H)
+            info_ov = {"limit_px": round(lim_px, 2),
+                       "rewrite_px": None if ov_t is None else [round(v, 1) for v in ov_t],
+                       "original_px": None if ov_o is None else [round(v, 1) for v in ov_o]}
+            tentry["overhang"] = info_ov
+            worse_t, worse_o = overhang_worse_corners(ov_t, ov_o, lim_px)
+            if worse_t and not worse_o:
+                use_t = False
+                overhang_rejected = True
+                tentry["overhang"]["result"] = "rewrite_overhangs"
+                tentry["overhang"]["corners"] = [CORNER_ORDER[i] for i in worse_t]
+            elif worse_t:
+                tentry["overhang"]["result"] = "both_overhang"     # at different corners: no better outline
         if use_t:
             tentry["selected"] = True
             detail = rinfo["rewrite_detail"]
@@ -2066,11 +2531,20 @@ def process_capture(capture_id: str, paths: dict, cfg: dict | None = None,
             reasons.append(
                 f"{key}_used({','.join(detail.get('why', [detail.get('kind', '')]))}"
                 f";rect_mm {fmt(d_t)} vs original {fmt(d_o)})")
+            if win_o is not None:      # the other start outline also passed refine + depth
+                win_t["alt_coarse"] = np.asarray(cand["coarse"], dtype=np.float64).reshape(4, 2)
             return win_t
         entry["selected"] = True
         tentry["not_selected"] = True
+        if overhang_rejected:
+            ov = tentry["overhang"]
+            reasons.append(f"{key}_overhang_original_used(overhang_px {max(ov['rewrite_px']):.1f}"
+                           f" vs original {max(ov['original_px']):.1f}; rect_mm {fmt(d_t)} vs {fmt(d_o)})")
+            # the overhanging rectangle is no start point for the corner shift gate
+            return win_o
         reasons.append(f"{key}_not_better_original_used("
                        f"rect_mm {fmt(d_t)} vs original {fmt(d_o)})")
+        win_o["alt_coarse"] = np.asarray(tcand["coarse"], dtype=np.float64).reshape(4, 2)
         return win_o
 
     def _evaluate_core(cand: dict, entry: dict):
@@ -2120,11 +2594,55 @@ def process_capture(capture_id: str, paths: dict, cfg: dict | None = None,
             # Kept (private) so the plane-trimmed fallback can reuse it.
             cand["_rejected_eval"] = {"quad": quad, "cross": cross}
             return None
+        if cfg["refine"].get("outer_edge_rel") is not None:
+            refined2, outer_info = outer_edge_update(
+                gray, np.asarray(cand["coarse"], dtype=np.float64), cfg, manifest,
+                refined, cross.get("plane"), W, H)
+            if refined2 is not None:
+                quad2 = np.asarray(refined2.corners_px, dtype=np.float64).reshape(4, 2)
+                cross2, _ = check_depth_cross(quad2, manifest, depth_est, depth_err,
+                                              W, H, cfg, depth_ctx=depth_ctx)
+                if cross2.get("wrong_face"):
+                    outer_info["applied"] = []
+                    outer_info["skipped"] = "depth_cross_rejected"
+                else:
+                    refined, quad, cross = refined2, quad2, cross2
+                    edge_rms, edge_support = _edge_terms(refined)
+                    entry["edge_rms_px"], entry["edge_support"] = edge_rms, edge_support
+                    entry["iou"] = cross.get("iou")
+                    entry["plane_inlier_ratio"] = cross.get("plane_inlier_ratio")
+                    entry["plane_p95_all_mm"] = cross.get("plane_p95_all_mm")
+                    if cross.get("plane_gate") is not None:
+                        entry["plane_gate"] = cross["plane_gate"]
+                    reasons.append(f"outer_edge_used({','.join(outer_info['applied'])})")
+            entry["outer_edges"] = outer_info
+        if cfg["refine"].get("visible_edge_depth"):
+            refined3, vis_info = visible_edge_update(gray, cfg, manifest, refined,
+                                                     cross.get("plane"), W, H)
+            if refined3 is not None:
+                quad3 = np.asarray(refined3.corners_px, dtype=np.float64).reshape(4, 2)
+                cross3, _ = check_depth_cross(quad3, manifest, depth_est, depth_err,
+                                              W, H, cfg, depth_ctx=depth_ctx)
+                if cross3.get("wrong_face"):
+                    vis_info["applied"] = []
+                    vis_info["skipped"] = "depth_cross_rejected"
+                else:
+                    refined, quad, cross = refined3, quad3, cross3
+                    edge_rms, edge_support = _edge_terms(refined)
+                    entry["edge_rms_px"], entry["edge_support"] = edge_rms, edge_support
+                    entry["iou"] = cross.get("iou")
+                    entry["plane_inlier_ratio"] = cross.get("plane_inlier_ratio")
+                    entry["plane_p95_all_mm"] = cross.get("plane_p95_all_mm")
+                    if cross.get("plane_gate") is not None:
+                        entry["plane_gate"] = cross["plane_gate"]
+                    reasons.append(f"visible_edge_depth({','.join(vis_info['applied'])})")
+            entry["visible_edges"] = vis_info
         entry.update({"status": "accepted"})
         attempts.append(entry)
+        vis_applied = list((entry.get("visible_edges") or {}).get("applied") or [])
         return {"cand": cand, "refined": refined, "quad": quad,
                 "edge_rms": edge_rms, "edge_support": edge_support,
-                "cross": cross}
+                "cross": cross, "visible_applied": vis_applied}
 
     def _trimmed_attempt(src: dict, quad_src: np.ndarray, plane, why: str,
                          orig_diffs=None):
@@ -2347,6 +2865,8 @@ def process_capture(capture_id: str, paths: dict, cfg: dict | None = None,
     height_rec = measure_box_height(
         depth_ctx, plane, corners_xyz, plane_rms_mm, plane_inliers)
     box_prof, box_profile_rec = resolve_box_profile(corners_xyz, height_rec)
+    if height_rec.get("support_floor_hidden"):
+        reasons.append("fixed_floor_hidden")       # informational: live.fixed_floor.allow_hidden was used
     generic = bool(box_prof is not None and box_prof.is_generic)
     # generic and later profiles (large_392) take their height from the
     # measurement, else (support hidden / not measurable) from the PROFILE;
@@ -2385,6 +2905,7 @@ def process_capture(capture_id: str, paths: dict, cfg: dict | None = None,
             reasons.append(fr)
     # ---- corner quality gates (flag only, never reject) ------------------
     corner_report: dict = {"corners": {}, "any_flag": False}
+    shift_ref_info = None
     try:
         gray_full = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
     except cv2.error:
@@ -2394,10 +2915,28 @@ def process_capture(capture_id: str, paths: dict, cfg: dict | None = None,
             manifest, plane, W, H,
             region=_corner_checks.depth_query_region(
                 quad, [W, H], cfg.get("corner_checks") or {}))
+        shift_ref = np.asarray(cand["coarse"], dtype=np.float64).reshape(4, 2)
+        alt_ref = winner.get("alt_coarse")
+        shift_ref_info = None
+        skip_edges = list(winner.get("visible_applied") or [])
+        if (cfg.get("corner_checks") or {}).get("shift_skip_depth_fitted_edge") and skip_edges:
+            # before the nearest-start choice, so both start points are measured the same way
+            shift_ref = shift_ref_skip_edges(shift_ref, quad, skip_edges)
+            if alt_ref is not None:
+                alt_ref = shift_ref_skip_edges(alt_ref, quad, skip_edges)
+        if (cfg.get("corner_checks") or {}).get("shift_nearest_start") and alt_ref is not None:
+            # SAM3 outline and depth rectangle both passed refine + the depth check: the shift
+            # gate measures each corner from the nearer of the two start points (same limit)
+            alt_ref = np.asarray(alt_ref, dtype=np.float64).reshape(4, 2)
+            q_now = np.asarray(quad, dtype=np.float64).reshape(4, 2)
+            use_alt = (np.linalg.norm(q_now - alt_ref, axis=1)
+                       < np.linalg.norm(q_now - shift_ref, axis=1))
+            shift_ref = np.where(use_alt[:, None], alt_ref, shift_ref)
+            shift_ref_info = [name for name, u in zip(CORNER_ORDER, use_alt) if u]
         try:
             corner_report = _corner_checks.check_corners(
                 np.asarray(gray_full, dtype=np.float64),
-                np.asarray(cand["coarse"], dtype=np.float64).reshape(4, 2),
+                shift_ref,
                 quad, [W, H],
                 uv_win=uv_win, res_win=res_win,
                 refine_cfg=cfg.get("refine"),
@@ -2405,6 +2944,8 @@ def process_capture(capture_id: str, paths: dict, cfg: dict | None = None,
         except Exception:  # noqa: BLE001 — gates never break the pipeline
             corner_report = {"corners": {}, "any_flag": False,
                              "error": "corner_check_failed"}
+    if gray_full is not None and shift_ref_info is not None:
+        corner_report["shift_from_other_start"] = shift_ref_info
     debug["corner_report"] = corner_report
     if corner_report.get("any_flag"):
         needs_review = True
@@ -2682,6 +3223,15 @@ def _flap_check_mode(tcfg: dict) -> str:
     return v if v in ("off", "shadow", "on") else "off"
 
 
+def _flap_check_max_angle(tcfg: dict) -> float | None:
+    """``flap_check_max_angle_deg`` as a positive float, else None (angle recorded only)."""
+    v = tcfg.get("flap_check_max_angle_deg")
+    if v is None or isinstance(v, bool):
+        return None
+    v = float(v)
+    return v if np.isfinite(v) and v > 0 else None
+
+
 def main_flap_check(quad, seam_dict, plane, plane_rms_mm, depth_ctx, W: int, H: int,
                     tcfg: dict) -> dict | None:
     """Flap heights of EVERY final detection with an observed seam (``flap_check``: off | shadow |
@@ -2692,9 +3242,13 @@ def main_flap_check(quad, seam_dict, plane, plane_rms_mm, depth_ctx, W: int, H: 
     tightened by ``two_flap_max_step_mm``) and the angle (recorded only). ``ok`` False only when
     the MEASURED step is over the limit; an unmeasurable flap (too few points) is recorded with ``measured`` False and never
     fails. The per-flap deviation from the published plane is recorded, not gated (lid bulge).
+    ``flap_check_max_angle_deg`` (default None): a measured angle between the two flaps above it sets
+    ``angle_ok`` False, also in shadow mode and also when the seam line is only estimated (a wide open
+    gap often has no confirmed seam); the detector rejects such a lid (stage ``flap_check``).
     Never raises; None when off or there is nothing to measure."""
     mode = _flap_check_mode(tcfg)
-    if mode == "off":
+    max_angle = _flap_check_max_angle(tcfg)
+    if mode == "off" and max_angle is None:
         return None
     out = {"mode": mode, "measured": False, "ok": True}
     try:
@@ -2702,7 +3256,10 @@ def main_flap_check(quad, seam_dict, plane, plane_rms_mm, depth_ctx, W: int, H: 
         from . import two_flap as _tfl
 
         ep = (seam_dict or {}).get("endpoints_px") or {}
-        if (seam_dict or {}).get("status") != "ok" or not ep.get("seam_left") or not ep.get("seam_right"):
+        observed = (seam_dict or {}).get("status") == "ok"
+        if not observed and max_angle is not None:      # no published seam: the estimator's prior line
+            ep = ((seam_dict or {}).get("estimate") or {}).get("prior_endpoints_px") or ep
+        if not ep.get("seam_left") or not ep.get("seam_right") or not (observed or max_angle is not None):
             out["skipped"] = "no_observed_seam"
             return out
         if depth_ctx is None or depth_ctx.get("xyz") is None or depth_ctx.get("cam") is None:
@@ -2731,6 +3288,18 @@ def main_flap_check(quad, seam_dict, plane, plane_rms_mm, depth_ctx, W: int, H: 
                                  (max_step, float("inf"), float("inf")))
         out.update({k: ev.get(k) for k in ("step_mm", "angle_deg", "dev_mm", "area_frac")})
         out["limits"] = {"step_mm": max_step}
+        if max_angle is not None:
+            out["limits"]["angle_deg"] = max_angle
+            angle = ev.get("angle_deg")
+            if angle is not None:
+                out["angle_ok"] = bool(angle <= max_angle)
+                out["angle_split"] = "observed_seam" if observed else "estimated_seam"
+                if not out["angle_ok"]:
+                    out["angle_reasons"] = _tfl.gate_pair(0.0, angle, max_step, max_angle)
+                    out["angle_hint"] = _tfl.hint_for(None, angle, None, max_step, max_angle)
+        if not observed:        # estimated seam line: good enough to split the flaps for the angle, not for the step
+            out["skipped"] = "no_observed_seam"
+            return out
         if ev.get("step_mm") is None:
             out["skipped"] = "+".join(ev.get("reasons") or ["unmeasurable"])
             return out

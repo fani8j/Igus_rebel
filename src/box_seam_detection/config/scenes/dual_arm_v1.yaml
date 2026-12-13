@@ -18,10 +18,17 @@ depth_top:
   ws_y_max: 3.0
   ws_z_min: 0.2
   ws_z_max: 4.6
+  # operator 2026-11-20 (warped lids): flaps at slightly different height / tilt give two parallel "tops"
+  # inside one box outline; within 15 mm of height they are one face and the largest is used.
+  top_same_face_max_step: 0.015
+  # operator 2026-11-20 (white screens around the cell): the "top share of the object's faces" check counts
+  # only wall points beside / under the box's own footprint (+5 cm, not above the top). The screens are
+  # large vertical planes next to the box and pushed the share to 0.21-0.23 (limit 0.25); it is 0.47 with this.
+  top_object_local_margin_m: 0.05
   support: hidden_stand        # top = large plane parallel to the floor, offset_min..offset_max above it
   offset_min: 0.30             # stand + box above the floor, m (box alone is 0.48; the stand may be low)
   offset_max: 1.50
-  support_expand_m: 0.30       # top must project inside the visible floor's footprint +- this (sanity
+  support_expand_m: 1.50       # top must project inside the visible floor's footprint +- this (sanity
                                # only: a desk at the same height as the box cannot be told apart from
                                # the box top by depth; the SAM3 ROI retry decides)
   max_planes: 6                # a noisy far floor splits into several RANSAC planes that use up slots
@@ -35,6 +42,11 @@ depth_top:
 
 v2:
   min_plane_inlier_ratio: 0.80
+  # operator 2026-11-19: reused cartons have a dented / bulged lid (measured -9..+7 mm). The good RGB outline was
+  # thrown away at inlier share 0.798 and a skewed fallback outline used instead. A share down to 0.60 is accepted
+  # (note top_not_flat) while the p95 residual limit below still holds; every wrong face in the archive has
+  # p95 >= 13 mm against a limit of ~10 mm.
+  warped_min_plane_inlier_ratio: 0.60
   max_plane_p95_mm: 8.0
   noise_adaptive:
     enabled: true              # band/p95 limit grow with the measured scene noise (never below the above)
@@ -60,12 +72,31 @@ seam_estimator:
   # generic boxes: publish the confirmed seam on the observed gap centre, not the box midline (the midline sat
   # 1.5-4 mm toward the camera, on the front flap's lip, on the 22 Oct captures; DESIGN.md "Seam on the observed gap")
   publish_confirmed: observed
+  # operator 2026-11-19: a seam 4-8 mm off the box midline was left "estimated" (cut blocked) although the gap
+  # line and the dark line agreed with each other within 0.5 mm. With both lines within 10 mm of the midline
+  # and within 1.5 mm of each other, the gap line is published as ok (source observed_gap_confirmed_by_darkline).
+  confirm_mutual_max_offset_mm: 10.0
+  # operator 2026-12-08: on a box whose tape wrinkled at one end the seam (gap and dark line within ~1 mm of each
+  # other) turned 2.0-2.2 deg off the outline midline while the box stood still, so most frames failed the 2 deg
+  # gate and consensus was not reached. On this path only, each line may be up to 3 deg off the midline (the two
+  # lines must still agree with each other within 1.5 mm and 2 deg); the published seam is the observed gap line.
+  confirm_mutual_max_angle_deg: 3.0
+  # operator 2026-11-20: glare on the tape broke the gap fit (tilted 2 deg onto the glare edge), so the clearly
+  # visible black seam line 8 mm off the midline stayed unconfirmed. A dark line alone now confirms the seam when
+  # it is very dark (median contrast >= 40; the two frames had 65, other unconfirmed frames <= 31 at that
+  # coverage), covers >= 50 % of the face, is straight (<= 1.5 px) and parallel to the midline (<= 1 deg) and lies
+  # within 10 mm of it. Source observed_darkline_strong. Tuned on 2 frames only.
+  confirm_strong_darkline_min_contrast: 40.0
 
 live:
   seam_direction_prior_deg: null     # 83 deg is the old cell's base_link seam direction: disabled here
   seam_direction_soft_range_deg: 45.0
   rect_tol_mm: 20.0                  # opposite-side gate: 3 mm is for a 110 mm box; on this 390 x 320 mm top the
                                      # systematic depth-plane tilt (2-4 deg) alone gives 8-12 mm (see DESIGN.md)
+  # operator 2026-11-20: warped lids. The 3-D step's corner-support check also counts lid points within
+  # 15 mm of the fitted +-5 mm plane (it failed "back_left has only 0/5 support points" on a lid whose
+  # corner area is 7-9 mm off the plane). The plane fit and the 3-D corners are unchanged.
+  surface_support_band_mm: 15.0
   # Hard top-size gate (cannot be bypassed by --allow-needs-review / --allow-cut-blocked). Known boxes:
   # 394.5 x 328.6 mm (large_392) and ~390 x 280 mm. A cut-tape carton whose near flap droops is seen as
   # only its flat far flap, ~370-390 x 115-150 mm, which must fail (short side < 230). Position and
@@ -81,9 +112,13 @@ live:
   # top_z_range_m is a hard reject (work_area), not bypassable by --allow-needs-review / --allow-cut-blocked.
   work_area:
     frame: base_link
+    hard_reject: false               # operator 2026-11-19: a top corner outside the polygon / z range no longer
+                                     # rejects the detection (the planner decides reachability); the outside corners
+                                     # stay in the record (work_area_check: pass false, enforced false). The cloud
+                                     # crop and the SAM3 candidate filter below still use the polygon (+ margin_m).
     polygon_xy_m: [[0.11, -0.77], [0.28, -0.72], [0.32, -0.67], [0.48, -0.60], [0.65, -0.41],
                    [0.73, -0.24], [0.64, -0.03], [0.49, 0.14], [0.19, 0.29], [0.11, 0.29]]
-    top_z_range_m: [-0.20, 0.06]     # allowed base_link z of the box TOP corners (hard reject) and z span of the SAM3
+    top_z_range_m: [-0.20, 0.09]     # allowed base_link z of the box TOP corners (hard reject) and z span of the SAM3
                                      # image-space prism. Operator 2026-10-17: the box top must never be higher than
                                      # today's (z ~ 0.03, +3 cm tolerance) but may be lower; below about -0.20 m the
                                      # two arms' reach drops under ~80 % of the box footprint.
@@ -107,15 +142,27 @@ live:
     normal: [0.000581, 0.006435, 0.999979]
     offset_m: -0.8321
     tolerance_m: 0.02
-    search_m: 0.07
-    min_inliers: 250000              # measured 496k-508k within tolerance_m on every frame
-    min_inlier_frac: 0.5             # measured 0.72-0.74 of the +-0.10 m band
-    max_median_offset_m: 0.01        # measured +2.8..+4.4 mm
+    search_m: 0.021                  # operator 2026-11-19: floor checks neutralised (new enclosure panels hide
+                                     # and skew the floor; was 0.07 / 250000 / 0.5 / 0.01). The stored plane stays
+                                     # as the reference of the top search; re-measure it later.
+    min_inliers: 1000                # measured 496k-508k within tolerance_m on every frame
+    min_inlier_frac: 0.01            # measured 0.72-0.74 of the +-0.10 m band
+    max_median_offset_m: 0.02        # measured +2.8..+4.4 mm
+    allow_hidden: true               # operator 2026-11-25: the left panel now covers nearly all the visible floor
+                                     # (431-611 floor points, was 7.6k-16.5k): use the stored plane when the floor
+                                     # is hidden (flag fixed_floor_hidden); a visible floor that disagrees still fails
   generic_cut_without_height: true   # unknown box on the hidden stand: no measured height, but a depth-confirmed
                                      # top with all edges supported may be cut (the executor has its own height).
                                      # The executor's carton collision box reaches the floor: it uses the snapshot's
                                      # support_depth_below_top_m (box + hidden stand, from support_clearance_mm),
                                      # never below its carton_height_m (0.20 m minimum), at most carton_height_max_m.
+  cut_requires_height: false         # operator 2026-11-19: height_unavailable never blocks the cut in this cell
+                                     # (the planner has its own carton height; cuts worked without it). The
+                                     # record keeps the flag height_not_required(scene).
+  cut_border_px: 3.0                 # operator 2026-11-15: a top corner near the image border is acceptable in this
+                                     # cell (the front corners sit low in the image when the box is close to the
+                                     # robots); default 20. A corner AT the border (clipped top) still blocks, and
+                                     # the height waiver still needs the front edge to be depth-evaluated.
   driver_extrinsic:
     reference: null                  # no verified reference for this camera: a manifest block is used as
                                      # is (WARNING, never refused); `tf` mode still compares with live TF
@@ -128,3 +175,48 @@ truncation_recovery:
                               # top from a containing alternate or the depth-grown coplanar region (DESIGN.md)
   superset_first: "on"        # when a SAM3 candidate contains the first one (a flap), evaluate it first
   flap_check: "shadow"        # measure the step between the two flaps of every detection (record only)
+  # operator 2026-12-12: a lid whose two halves are tilted against each other by more than this is rejected (the cut
+  # goes 3 mm below ONE plane). 330 accepted detections 12-03..12-11 with a confirmed seam: median 2.1, max 4.4 deg;
+  # the open lid of 12-11 18:06-18:34: ~17 deg.
+  flap_check_max_angle_deg: 6.0
+
+corner_checks:
+  # operator 2026-11-20: when the SAM3 outline and the depth rectangle both pass, the corner shift flag
+  # measures each corner from the nearer of the two start points (SAM3 cuts the curled rim off, so its
+  # corners start ~13 px inside the real edge; same shift limit).
+  shift_nearest_start: true
+  # operator 2026-12-11 (cut box turned ~5 deg, consensus failed): SAM3 spilled ~20 px onto the visible front
+  # wall at front_right; the depth-fitted front edge moved the corner back onto the lid edge and the shift gate
+  # flagged it (17-19 px vs 15). A front edge confirmed by depth (visible_edge_depth) no longer counts in the
+  # shift of its corners; the move along the edge still does.
+  shift_skip_depth_fitted_edge: true
+  border_px: 2.0              # near_border flag (needs_review) below 2.0 * width/1280 = 3 px at 1920 (default 8 -> 12 px);
+                              # operator 2026-11-15, same reason as live.cut_border_px
+
+# operator 2026-11-20: curled lid edges. The edge search took the crease of a curled-up flap, 4-5 mm inside the real
+# cardboard edge. On the top edges whose side wall the camera cannot see, the outermost gradient peak reaching 50 %
+# of the strongest is tried and used only where the depth shows lid material between the two edges (>= 15 depth
+# pixels, >= 85 % within -10..+30 mm of the top plane; background behind the box fails this). Replay of 183
+# captures: 154 identical, 28 use it (mostly 1-3 px), 5 rejected -> accepted, 2 accepted -> rejected / blocked.
+# operator 2026-11-20 (lid rim curled up 5-22 mm on the live box): the depth rectangle (R2 trim / R3) keeps
+# lid points up to 30 mm above the top plane, so it ends on the real lid edge instead of 11-20 px inside it.
+reliability:
+  r3_band_above_mm: 30.0
+  # operator 2026-12-11: on a cut box whose top is no longer rectangular (front ~430 vs back ~446 mm) the
+  # orthogonal depth rectangle stuck out 20-30 px over empty space at front_left (front 452-465 mm) and won
+  # in some frames, the SAM3 outline in others -> consensus never agreed. The rectangle is not used when a
+  # corner lies > 10 px (x width/1280 = 15 px at 1920) from the lid depth while the SAM3 outline is within it
+  # (or clearly closer) at the SAME corner, and the SAM3 outline is not the worse one at another corner
+  # (compared corner by corner since 2026-12-12).
+  r2_max_overhang_px: 10.0
+  # operator 2026-11-20 (dished lid: middle sunk 3-10 mm, flaps tilted up to ~8 deg): build the rectangle in a
+  # floor-parallel plane at the lid's median height instead of the highest (possibly tilted) flap patch, and
+  # when the fit fails retry once keeping points down to 15 mm below the plane.
+  r3_level_plane: true
+  r3_band_retry_mm: 15.0
+refine:
+  outer_edge_rel: 0.5
+  # operator 2026-11-20 (front edge wandered 9-14 px over a crushed front-left corner): on the edge whose wall
+  # the camera sees, take the image edge at the fold where the depth starts to drop, and skip stations where
+  # the lid just inside is dented, so the line through the flat part spans the crushed corner.
+  visible_edge_depth: true

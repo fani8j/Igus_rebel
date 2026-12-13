@@ -7,7 +7,7 @@ detector (SAM3 live coarse -> refine -> depth cross-check -> corner fold ->
 flap-gap seam estimator -> long_side_back_v1 corner names).
 
 Runs ``autolabel_v2.pipeline.process_capture`` on ONE capture with the SAM3
-live source (a persistent-worker subprocess in the book_grasping
+live source (a persistent-worker subprocess in the SAM3 venv
 interpreter, exactly like ``autolabel_v2/run.py``; HF_HUB_OFFLINE=1) and
 converts the box_autolabel/v5 record into the orchestrator's canonical
 six-point seam JSON (same keys/binding fields as guided_seam_adapter.py).
@@ -169,7 +169,7 @@ from pathlib import Path
 
 from ..core import box_profiles  # noqa: E402
 
-DEFAULT_SAM3_PYTHON = "/home/farhan/miniconda3/envs/book_grasping/bin/python"
+DEFAULT_SAM3_PYTHON = "/home/farhan/igus_rebel_ros2/.venv_sam3/bin/python"
 
 METHOD = "autolabel_v2_sam3_fold_midline"
 GENERATOR = "autolabel_v2 (sam3_live + refine + corner_fold + seam_estimator)"
@@ -619,6 +619,11 @@ def work_area_check(record: dict, work_area, camera_to_base, crop: dict = None,
         moved = wa_mod.transform_points(camera_to_base, np.asarray([pts[n] for n in names]))
         base.update({prefix + n: [float(c) for c in moved[i]] for i, n in enumerate(names)})
     result = {**wa_mod.corners_check(base, work_area, phash), **extra}
+    if not result["pass"] and work_area.get("hard_reject", True) is False:
+        # scene: live.work_area.hard_reject false = the planner decides reachability; the outside
+        # corners stay in the record (xy_outside / z_outside, pass false) but nothing is rejected
+        result["enforced"] = False
+        return result
     if not result["pass"]:
         parts = []
         if result["xy_outside"]:
@@ -1814,7 +1819,8 @@ def raised_flap_hint(record) -> str | None:
 def evaluate_cut_permission(record: dict, seam: dict, seam_direction: dict = None,
                             seam_geometry: dict = None, profile=None,
                             image_size=None, border_px: float = CUT_BORDER_PX,
-                            generic_cut_without_height: bool = False) -> dict:
+                            generic_cut_without_height: bool = False,
+                            cut_requires_height: bool = True) -> dict:
     """Cut permission of an accepted detection: ``{"status": "allowed"|"blocked",
     "reasons": [{"code", "retryable", "detail"}]}``. Pure; reads only the
     arguments. Detection and cut permission are separate: a blocked capture
@@ -1900,6 +1906,10 @@ def evaluate_cut_permission(record: dict, seam: dict, seam_direction: dict = Non
             # scene option: the cut only needs the top face + seam (the executor has its
             # own carton height); the depth check confirmed the top and no edge is truncated
             flags.append("height_waived(support_hidden)")
+        elif not cut_requires_height:
+            # scene option (operator 2026-11-19, dual_arm_v1): the planner uses its own
+            # carton height, so a missing measured height does not block the cut
+            flags.append("height_not_required(scene)")
         else:
             reasons.append(_cp_reason("height_unavailable", False,
                                       "no measured box height (a taller box of the same footprint "
@@ -2323,6 +2333,30 @@ def compute_seam_direction(record: dict, seam, manifest: dict, camera_to_base=No
     return out
 
 
+_RULE_EDGE_CORNERS = {"back": ("back_left", "back_right"), "right": ("back_right", "front_right"),
+                      "front": ("front_right", "front_left"), "left": ("front_left", "back_left")}
+
+
+def contract_edge_lift_mm(record: dict, contract_from_rule: dict) -> dict | None:
+    """``top_face.depth_diag.edge_lift`` (rule edge names) under the CONTRACT edge names:
+    ``{"left"|"right"|"back"|"front": mm above the published top plane or None}``. None when
+    the record has no edge lift (old records, AUTOLABEL_V2_TOP_DIAG_OFF)."""
+    diag = (record.get("top_face") or {}).get("depth_diag")
+    lift = diag.get("edge_lift") if isinstance(diag, dict) else None
+    edges = lift.get("edges") if isinstance(lift, dict) else None
+    if not isinstance(edges, dict) or not isinstance(contract_from_rule, dict):
+        return None
+    by_pair = {frozenset(pair): name for name, pair in _RULE_EDGE_CORNERS.items()}
+    out = {}
+    for name, (c0, c1) in _RULE_EDGE_CORNERS.items():
+        rule_edge = by_pair.get(frozenset((contract_from_rule.get(c0), contract_from_rule.get(c1))))
+        entry = edges.get(rule_edge) if rule_edge is not None else None
+        value = entry.get("median_mm") if isinstance(entry, dict) else None
+        out[name] = (float(value) if isinstance(value, (int, float)) and not isinstance(value, bool)
+                     and math.isfinite(value) else None)
+    return out
+
+
 def record_reject_reasons(record: dict, allow_needs_review: bool) -> list:
     """Scene-level rejection reasons of a v5 record ([] = acceptable)."""
     reasons = []
@@ -2589,6 +2623,7 @@ def build_canonical_seam_doc(record: dict, image_path: str, width: int, height: 
             "seam_geometry": seam_geometry,
             "box_profile": box_profile,
             "measured_height_mm": _measured_height_mm(record),
+            "edge_lift_mm": contract_edge_lift_mm(record, relabel["contract_from_rule"]),
             "cut_permission": cut_permission,
             "reliability_rules": reliability_rules(),
             "soft_flags": (["seam_direction_outside_soft_range"]
@@ -2632,6 +2667,43 @@ def draw_contract_overlay(bgr, overlay_path: Path, doc: dict) -> None:
     overlay_path.parent.mkdir(parents=True, exist_ok=True)
     if not cv2.imwrite(str(overlay_path), image):
         raise OSError(f"cv2.imwrite failed for {overlay_path}")
+
+
+def _write_overlay_pair(write_overlay, record_png: Path, contract_png: Path, bgr,
+                        record: dict, debug, doc: dict) -> None:
+    """Write the record overlay and the contract overlay; both PNGs exist when this returns.
+
+    The two are independent (each draws on its own copy of ``bgr``, nothing is shared or
+    mutated), so the record overlay is drawn and encoded in a worker thread while this thread
+    does the contract overlay (cv2 releases the GIL). Same pixels and file names as the serial
+    version; the first failure is raised after both are done (record overlay first, as before).
+    AUTOLABEL_OVERLAY_PARALLEL=0 writes them one after the other."""
+    if os.environ.get("AUTOLABEL_OVERLAY_PARALLEL", "") == "0":
+        write_overlay(record_png, bgr, record, debug)
+        draw_contract_overlay(bgr, contract_png, doc)
+        return
+    import threading  # noqa: PLC0415
+
+    box: dict = {}
+
+    def _record_overlay() -> None:
+        try:
+            write_overlay(record_png, bgr, record, debug)
+        except BaseException as error:  # noqa: BLE001 — re-raised in the caller's thread
+            box["error"] = error
+
+    worker = threading.Thread(target=_record_overlay, name="overlay-record", daemon=True)
+    worker.start()
+    contract_error = None
+    try:
+        draw_contract_overlay(bgr, contract_png, doc)
+    except BaseException as error:  # noqa: BLE001
+        contract_error = error
+    worker.join()
+    if "error" in box:
+        raise box["error"]
+    if contract_error is not None:
+        raise contract_error
 
 
 def load_capture_manifest(manifest_path: Path) -> dict:
@@ -2720,7 +2792,7 @@ def _parse_args(argv=None):
                         help="ignored (kept so old callers/replay harnesses still work): the "
                              "library is box_seam_detection.core")
     parser.add_argument("--sam3-python", default=DEFAULT_SAM3_PYTHON,
-                        help="SAM3 worker interpreter (book_grasping env)")
+                        help="SAM3 worker interpreter (the SAM3 venv .venv_sam3)")
     parser.add_argument("--calib-file", default=None,
                         help="hand-eye calibration used for the seam-direction soft prior (the same "
                              "file as the snapshot transform; default rebel_handeye_h_v2.calib)")
@@ -2777,6 +2849,51 @@ def _session_alive(session) -> bool:
         return True
     proc = session.proc
     return proc is not None and proc.poll() is None
+
+
+class _Sam3Prefetch:
+    """One SAM3 query sent ahead of time in a thread (speed only; see run_request).
+
+    ``take(args, kwargs)`` returns ``(True, response)`` -- or raises the query's own exception -- for the
+    first call whose arguments are exactly ``(image,), {"timeout_s": timeout}``; any other call first waits
+    for the prefetch to finish (never two queries in flight on one session) and returns ``(False, None)``.
+    ``close()`` waits for it and returns its exception when it was never taken (else None)."""
+
+    def __init__(self, query, image: str, timeout_s: int):
+        import threading  # noqa: PLC0415
+        self._key = ((str(image),), {"timeout_s": int(timeout_s)})
+        self._result = None
+        self._error = None
+        self._taken = False
+        self.query_s = 0.0
+
+        def run():
+            t = time.monotonic()
+            try:
+                self._result = query(str(image), timeout_s=int(timeout_s))
+            except BaseException as error:  # noqa: BLE001 - handed to the caller in take()/close()
+                self._error = error
+            finally:
+                self.query_s = time.monotonic() - t
+
+        self._thread = threading.Thread(target=run, name="sam3-prefetch", daemon=True)
+        self._thread.start()
+
+    def take(self, q_args, q_kwargs):
+        self._thread.join()
+        if self._taken or (tuple(q_args), dict(q_kwargs)) != self._key:
+            return False, None
+        self._taken = True
+        if self._error is not None:
+            raise self._error
+        return True, self._result
+
+    def close(self):
+        self._thread.join()
+        if self._taken:
+            return None
+        self._taken = True
+        return self._error
 
 
 class _ServerSam3:
@@ -2960,9 +3077,9 @@ def run_request(args, sam3) -> dict:
             raise Prerequisite(f"real image size {[probe.shape[1], probe.shape[0]]} != "
                                f"manifest {[width, height]}")
 
-        # Scene work area: crop the cloud BEFORE the pipeline (and before SAM3 is touched: a missing
-        # transform fails closed without a SAM3 query). The pipeline / depth-edge fix then read the
-        # cropped, unorganized cloud; the hint and the manifest binding checks above use the originals.
+        # Scene work area + fixed floor: every transform check runs BEFORE SAM3 is touched (a missing
+        # transform fails closed without a SAM3 query). The pipeline / depth-edge fix then read the cropped,
+        # unorganized cloud; the hint and the manifest binding checks above use the originals.
         pcd_pipeline, manifest_pipeline = pcd_path, manifest_path
         work_area_cfg = scene_arg.work_area if scene_arg is not None else None
         c2b_wa = None
@@ -2977,21 +3094,6 @@ def run_request(args, sam3) -> dict:
                     f"work_area_transform_unavailable(no base_link<-camera transform from "
                     f"{calib_arg or 'the default calibration'}; polygon={work_area_state['polygon_hash']})"],
                     retryable=False, details={"work_area_check": work_area_state})
-            t_crop = time.monotonic()
-            try:
-                cloud_xyz, _pcd_info = read_pcd_xyz(str(pcd_path))
-                pcd_pipeline, manifest_pipeline, crop_stats = wa_mod.crop_capture(
-                    cloud_xyz, c2b_wa, work_area_cfg, manifest, work_dir, capture_id)
-            except (OSError, ValueError, RuntimeError) as error:
-                raise Prerequisite(f"work-area crop failed: {type(error).__name__}: {error}") from error
-            work_area_files = [pcd_pipeline, manifest_pipeline]
-            del cloud_xyz
-            crop_stats["time_s"] = round(time.monotonic() - t_crop, 3)
-            timing["work_area_crop"] = crop_stats["time_s"]
-            work_area_state = {"enabled": True, "polygon_hash": wa_mod.polygon_hash(work_area_cfg),
-                               "crop": crop_stats}
-            if args.debug:
-                _say(f"debug: work-area crop {crop_stats}")
 
         # Scene fixed floor (core/fixed_floor.py): the measured base_link floor plane expressed in the camera
         # frame; a missing/invalid transform fails closed BEFORE SAM3 is touched.
@@ -3018,6 +3120,12 @@ def run_request(args, sam3) -> dict:
         query_times = []
         query_unavailable = []
         original_query = session.query
+        # SAM3 prefetch (speed only, 2026-12-01): the pipeline's first SAM3 request is
+        # session.query(<image path>, timeout_s=--sam3-timeout) (pipeline._live_coarse). It is sent now, in a
+        # thread, so the work-area cloud read + crop below run while SAM3 computes; the request is
+        # byte-identical and the pipeline gets exactly its response (or exception) for exactly that call.
+        # Any other call goes to SAM3 as before. All fail-closed transform checks ran above.
+        prefetch = _Sam3Prefetch(original_query, str(image_path), int(args.sam3_timeout))
 
         def timed_query(*q_args, **q_kwargs):
             # pipeline._live_coarse calls session.query(image) without a
@@ -3025,17 +3133,39 @@ def run_request(args, sam3) -> dict:
             if len(q_args) < 2:
                 q_kwargs.setdefault("timeout_s", int(args.sam3_timeout))
             q0 = time.monotonic()
+            hit = False
             try:
+                hit, value = prefetch.take(q_args, q_kwargs)
+                if hit:
+                    return value
                 return original_query(*q_args, **q_kwargs)
             except Exception as error:
                 if _is_sam3_unavailable(error):
                     query_unavailable.append(error)
                 raise
             finally:
-                query_times.append(time.monotonic() - q0)
+                # a prefetched query counts with its own SAM3 time (send -> response), as before
+                query_times.append(prefetch.query_s if hit else time.monotonic() - q0)
 
         session.query = timed_query
         try:
+            if work_area_cfg is not None:
+                t_crop = time.monotonic()
+                try:
+                    cloud_xyz, _pcd_info = read_pcd_xyz(str(pcd_path))
+                    pcd_pipeline, manifest_pipeline, crop_stats = wa_mod.crop_capture(
+                        cloud_xyz, c2b_wa, work_area_cfg, manifest, work_dir, capture_id)
+                except (OSError, ValueError, RuntimeError) as error:
+                    raise Prerequisite(f"work-area crop failed: {type(error).__name__}: {error}") from error
+                work_area_files = [pcd_pipeline, manifest_pipeline]
+                del cloud_xyz
+                crop_stats["time_s"] = round(time.monotonic() - t_crop, 3)
+                timing["work_area_crop"] = crop_stats["time_s"]
+                work_area_state = {"enabled": True, "polygon_hash": wa_mod.polygon_hash(work_area_cfg),
+                                   "crop": crop_stats}
+                if args.debug:
+                    _say(f"debug: work-area crop {crop_stats}")
+
             cfg = default_config(scene_arg) if scene_arg is not None else default_config()
             cfg.setdefault("sam3", {})["checkpoint_sha256"] = None
             if (cfg.get("depth_top") or {}).get("support") == "hidden_stand":
@@ -3076,6 +3206,11 @@ def run_request(args, sam3) -> dict:
             timing["sam3_inference"] = round(sum(query_times), 2)
             timing["post_sam3"] = round(timing["pipeline_total"] - timing["sam3_inference"], 2)
         finally:
+            # an unconsumed prefetch (rejected before the pipeline queried SAM3) is waited for, so the
+            # session never has two queries in flight; its transport failure still marks the session broken
+            unused_error = prefetch.close()
+            if unused_error is not None and _is_sam3_unavailable(unused_error):
+                query_unavailable.append(unused_error)
             sam3.release(session, work_dir, capture_id, broken=bool(query_unavailable))
         record_path = work_dir / f"{capture_id}_autolabel_v2_record.json"
         try:
@@ -3156,6 +3291,12 @@ def run_request(args, sam3) -> dict:
         # but the hint makes two captures of the same lid stop early (orchestrator smart retry).
         # shadow = recorded in record.flap_check only.
         flap_check = record.get("flap_check") if isinstance(record, dict) else None
+        if isinstance(flap_check, dict) and flap_check.get("angle_ok") is False:
+            # truncation_recovery.flap_check_max_angle_deg (operator 2026-12-12): lid halves tilted against
+            # each other; independent of the step mode, never bypassed by the --allow-* flags
+            raise Reject("flap_check", [*(flap_check.get("angle_reasons") or ["flap_angle_too_large"]),
+                                        *([flap_check["angle_hint"]] if flap_check.get("angle_hint") else [])],
+                         retryable=True, details={"flap_check": flap_check})
         if (isinstance(flap_check, dict) and flap_check.get("mode") == "on"
                 and flap_check.get("measured") and flap_check.get("ok") is False):
             raise Reject("flap_check", [*(flap_check.get("reasons") or []),
@@ -3223,8 +3364,11 @@ def run_request(args, sam3) -> dict:
                          retryable=False, details={"multi_box": multi})
         cut_permission = evaluate_cut_permission(
             record, seam, seam_direction, seam_geometry, box_profile, (width, height),
+            border_px=(scene_arg.cut_border_px if scene_arg is not None
+                       and scene_arg.cut_border_px is not None else CUT_BORDER_PX),
             generic_cut_without_height=bool(scene_arg is not None
-                                            and scene_arg.generic_cut_without_height))
+                                            and scene_arg.generic_cut_without_height),
+            cut_requires_height=bool(scene_arg is None or scene_arg.cut_requires_height))
         if cut_permission["status"] == "blocked":
             if not getattr(args, "allow_cut_blocked", False):
                 try:
@@ -3251,9 +3395,10 @@ def run_request(args, sam3) -> dict:
             if bgr is None:
                 bgr = probe
             try:
-                write_overlay(overlay_dir / f"{capture_id}_autolabel_v2_record.png",
-                              bgr, record, debug)
-                draw_contract_overlay(bgr, overlay_dir / f"{capture_id}_autolabel_v2.png", doc)
+                _write_overlay_pair(write_overlay,
+                                    overlay_dir / f"{capture_id}_autolabel_v2_record.png",
+                                    overlay_dir / f"{capture_id}_autolabel_v2.png",
+                                    bgr, record, debug, doc)
             except Exception as error:  # noqa: BLE001
                 raise Prerequisite(f"cannot write overlay: {error}") from error
         try:
@@ -3289,6 +3434,14 @@ def run_request(args, sam3) -> dict:
             diagnostic["box_profile"] = box_profile_info
         if operator_hint is not None:
             diagnostic["operator_hint"] = operator_hint
+        try:        # plain-language cause for the operator (live/diagnosis.py); text only, decides nothing
+            from . import diagnosis  # noqa: PLC0415
+            diagnostic["diagnosis"] = diagnosis.diagnose(
+                record, error.stage, error.reasons,
+                size_range=scene_arg.top_size_range_mm if scene_arg is not None else None,
+                operator_hint=operator_hint)
+        except Exception as diag_error:  # noqa: BLE001 — must never break a reject
+            _say(f"warning: no diagnosis: {type(diag_error).__name__}: {diag_error}")
         reject_dir = overlay_dir or work_dir
         reject_path = reject_dir / f"{capture_id}_autolabel_v2_reject.json"
         try:
@@ -3417,6 +3570,49 @@ def _parse_serve_args(argv):
     return parser.parse_args(argv)
 
 
+SERVER_AFFINITY_ENV = "AUTOLABEL_V2_DETECTOR_CPUS"   # auto (default) | off | CPU list "0-7,12"
+_HYBRID_PCORE_CPUS = Path("/sys/devices/cpu_core/cpus")   # Intel hybrid: the performance-core CPU list
+
+
+def _parse_cpu_list(text: str) -> set:
+    cpus = set()
+    for part in str(text).strip().split(","):
+        part = part.strip()
+        if not part:
+            continue
+        lo, _, hi = part.partition("-")
+        cpus.update(range(int(lo), int(hi or lo) + 1))
+    return cpus
+
+
+def apply_server_cpu_affinity(environ=None, pcore_file=_HYBRID_PCORE_CPUS, setter=None, getter=None):
+    """Keep a detector server on the performance cores of a hybrid CPU (speed only: the arithmetic
+    is the same on every core, so results are unchanged). On the cell PC (i7-14700F) a detection
+    takes 1.45 s on a P-core and 3.3-3.9 s on an E-core when three run in parallel (2026-12-01).
+    ``AUTOLABEL_V2_DETECTOR_CPUS``: auto (default; P-cores when the CPU is hybrid, else nothing),
+    off, or an explicit CPU list. Never raises; returns the applied CPU list text or None."""
+    environ = os.environ if environ is None else environ
+    setter = setter or getattr(os, "sched_setaffinity", None)
+    getter = getter or getattr(os, "sched_getaffinity", None)
+    mode = str(environ.get(SERVER_AFFINITY_ENV, "auto") or "auto").strip()
+    if mode == "off" or setter is None or getter is None:
+        return None
+    try:
+        if mode == "auto":
+            if not Path(pcore_file).is_file():
+                return None
+            wanted = _parse_cpu_list(Path(pcore_file).read_text(encoding="utf-8"))
+        else:
+            wanted = _parse_cpu_list(mode)
+        cpus = wanted & set(getter(0))      # never widen an affinity the caller already narrowed
+        if not cpus:
+            return None
+        setter(0, cpus)
+        return ",".join(str(c) for c in sorted(cpus))
+    except (OSError, ValueError):
+        return None
+
+
 def serve(argv, stdin=None, protocol_out=None) -> int:
     """``--serve``: persistent detector with a preloaded SAM3 worker.
 
@@ -3452,6 +3648,9 @@ def serve(argv, stdin=None, protocol_out=None) -> int:
               "reason": f"invalid server arguments (exit {_exit_code_of(stop.code)})"})
         return 2
     work_dir = Path(args.work_dir).resolve()
+    affinity = apply_server_cpu_affinity()
+    if affinity:
+        print(f"{PROG}: server CPU affinity {affinity}", file=sys.stderr)
     sam3 = _ServerSam3(args.sam3_python, work_dir / "sam3_worker.stderr.log")
     # Everything after the SAM3 session exists runs under the finally, so a
     # failure while reporting startup (e.g. BrokenPipe: the client is gone)
@@ -3493,7 +3692,10 @@ def serve(argv, stdin=None, protocol_out=None) -> int:
                 continue
             t0 = time.monotonic()
             response = _serve_one(request_argv_list, sam3)
-            emit({"type": "response", "id": request_id, **response,
+            # where SAM3 runs now ("daemon" | "subprocess" = this server holds the model on the GPU itself,
+            # e.g. after a daemon fallback): a persistent client retires such a server (live.orchestrator)
+            sam3_mode = getattr(sam3.session, "mode", None) if sam3.session is not None else None
+            emit({"type": "response", "id": request_id, **response, "sam3_mode": sam3_mode,
                   "elapsed_s": round(time.monotonic() - t0, 3)})
     finally:
         sam3.close()

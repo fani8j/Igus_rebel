@@ -29,8 +29,18 @@ box_seam_detection/
                    freshness), markers.py
 launch/box_seam_detection.launch.py, config/box_seam_detection.yaml, test/
 ```
-No `sys.path` manipulation: package-relative imports only. The SAM3 interpreter (conda `book_grasping`) is a
-parameter (`sam3_python`, env `BOX_SEAM_SAM3_PYTHON`, default `/home/farhan/miniconda3/envs/book_grasping/bin/python`);
+No `sys.path` manipulation: package-relative imports only. The SAM3 interpreter is a
+parameter (`sam3_python`, env `BOX_SEAM_SAM3_PYTHON`, default `/home/farhan/igus_rebel_ros2/.venv_sam3/bin/python`);
+since 2026-12-04 that is a venv in the repo root (git-excluded, COLCON_IGNORE) made with `--system-site-packages`: it
+reuses the system Python 3.10 torch 2.10+cu128 / torchvision from `~/.local` and adds only transformers 5.20.2 (with
+huggingface_hub, tokenizers, safetensors) and Pillow 12, plus an empty `torchaudio` placeholder because the `~/.local`
+torchaudio does not load with that torch and transformers imports it eagerly. It replaced the conda `book_grasping`
+env (removed 2026-12-04). Recreate with uv (from the repo root; `--no-deps` with exact pins, because uv does not count
+the `~/.local` packages as installed and would otherwise pull numpy 2.x into the venv, which breaks the system scipy):
+`uv venv --python /usr/bin/python3 --system-site-packages .venv_sam3 && touch .venv_sam3/COLCON_IGNORE && uv pip install
+--python .venv_sam3/bin/python --no-deps transformers==5.20.2 pillow==12.3.0 huggingface_hub==2.5.0 tokenizers==0.23.3
+safetensors==0.8.0 hf-xet==1.8.0 httpx2==2.14.0 httpcore2==2.14.0 click==8.5.1 idna==3.20 shellingham==1.5.4
+truststore==0.10.5 typer==0.29.1`, then add the placeholder `.venv_sam3/lib/python3.10/site-packages/torchaudio/__init__.py`.
 the worker/daemon are launched as files (`Path(__file__)`), so the package is installed unzipped.
 
 ## live.orchestrator API (shared by the CLI and the ROS node)
@@ -76,6 +86,61 @@ Safety rules (fail closed):
 3. `acquisition_stamp_ns` = the colour image stamp; `side_tape_seed.source` matches snapshot_id + stamp; a seed
    failure quarantines as today (`.side_seed_rejected`).
 4. base_link = calib ∘ driver extrinsic exactly as `camera_point_to_base_link.py` (do not switch to plain tf2).
+
+### Multi-frame consensus (`consensus_frames`, `live/consensus.py`; NOT RUN LIVE, unit-tested with fakes)
+
+`consensus_frames = 1` (code default) is the single-frame flow above: `max_attempts` / `retry_policy` retry a
+retryable reject with a fresh capture. `consensus_frames = N` (3..5; 2 is refused) replaces that loop in live mode:
+a burst captures N frames, starts each frame's detector in its own server (pool of N, worker threads, pipelined
+with the next capture) and runs the downstream steps (query_depth, base_link, side points, stamp, side seed) in the
+main thread, each frame into its own pipeline dir (never published). Then:
+
+- a frame is *accepted* (staged snapshot finished, cut permission allowed / overridden) or *rejected* as a
+  `measurement` reject (record `no_top_face` / `needs_review` / `mask_source_*`, stages `rectangle`, `top_size`,
+  `seam`, `contract_edges`, query_depth / base_link failures, a capture dropped as retryable, cut_permission with every reason retryable) or a
+  `veto` (everything else: `wrong_face_suspect`, any `raised_flap` reason (also inside needs_review), `work_area`, `multi_box`, `flap_check`, `fixed_floor`, a
+  non-retryable cut reason, ANY unknown stage). One veto frame rejects the run (no new burst).
+- two accepted frames agree when all four top corners are within `consensus_corner_tol_mm` (3-D) of each other,
+  both seam ends within `consensus_seam_tol_mm`, and cut_permission status/override are equal. The largest pairwise
+  agreeing set with >= `consensus_min_agree` frames wins; the medoid frame's own staged snapshot is published
+  unchanged plus the `autolabel_v2_attempts` (one entry per frame: burst, frame, outcome, class, pipeline_dir) and
+  `consensus` blocks. Geometry is never averaged.
+- otherwise a new burst (at most `consensus_max_bursts`) when at least one frame was accepted; no accepted frame =
+  deterministic = stop. Out of bursts: status `rejected`, reasons `consensus_not_reached(a/N accepted, g agree)`,
+  `consensus_disagree(max corner x mm, max seam y mm)` and the distinct reasons of the rejected frames.
+- exit 2 of any detector / step / server startup_error aborts the whole run; the servers are stopped where the
+  single server is. Offline `--from-image` refuses N > 1. CLI: `--consensus-frames N`, `--consensus-min-agree`,
+  `--consensus-max-bursts`, `--consensus-corner-tol-mm`, `--consensus-seam-tol-mm`; replay of saved captures
+  (dry-run only): `--consensus-replay M1.json M2.json M3.json`. Node parameters of the same names
+  (`config/box_seam_detection.yaml` sets `consensus_frames: 3`).
+
+**Capture burst (NOT RUN LIVE, fakes only).** With the node as capture source, `_run_consensus` captures a whole burst first and only then starts the detectors, because detector jobs started per frame load the CPU and slowed captures 2 and 3 (0.4-0.8 s each instead of ~0.2 s). Protocol: `next_capture.burst(n, first_attempt)` returns n CaptureFiles (optional `next_capture.last_burst_timing` = per-frame `grab_s` / `write_s`); without `burst` the per-frame pipelined path is unchanged (`capture_mode=serial` in `timeline_s` and the TIMING line, `burst` otherwise; burst frames also carry `capture_write_s`). `SceneCapture.capture_burst(n, after_ns, timeout_s, abort)` grabs n distinct consecutive fresh sets first (same freshness margin, driver / node-set choice, registration prerequisites, timeout per frame and abort exceptions as `capture`), then registers / writes them in n threads; ids are assigned in grab order and the files of a set equal the single `capture` ones. Any failure raises (staged files of the other frames are removed); a `CaptureRejected` from the whole burst rejects every frame of it. Every capture is validated (manifest, uniqueness, used ids) before all n detector jobs are submitted together.
+
+### Persistent detector servers, parallel downstream, TIMING (2026-12-01; unit-tested with fakes, NOT RUN LIVE)
+
+- `keep_detector_servers` (node parameter, default true; CLI `--keep-detector-servers`; `DetectConfig` default
+  false): when true AND the detector runs as a server AND `sam3_daemon_mode != off`, `run_detection` reuses one
+  module-level pool (size `consensus_frames`, 1 single-frame; resized when it changes) instead of starting /
+  stopping servers per run. The SAM3 daemon owns the GPU model, an idle server process holds none (~50 MB RAM).
+  Daemon off, `keep_detector_servers=false` or server mode off = the old start per run / stop after the decision.
+- Before each run, servers that are not `usable` or whose process exited are killed (process group) and replaced;
+  a server failing mid-request keeps the old handling (killed, that frame one-shot) and is replaced next run.
+  A run holds `_PERSISTENT_RUN_LOCK` for its whole duration (detect_node also rejects a goal while busy).
+  Abort paths (`abort_autolabel_v2_server`, Ctrl-C, internal error, consensus abort with pending frames,
+  atexit) kill the pool's process groups; `detect_node` spawns the pool in the background after the daemon
+  warm-up (not when it failed) and stops it in `destroy_node` (a run still holding it is aborted).
+- Work dir: `<output_root>/autolabel_v2_server/persistent_<pid>_<slot>`; the server writes only
+  `sam3_worker.stderr.log` there (opened "w", overwritten), per-capture outputs go to the request's pipeline dir.
+  Bounded; one small dir per slot per node process (the old per-run dirs grew by one per run).
+- `consensus_parallel_downstream` (default true; CLI `--no-parallel-downstream`): each frame's downstream part
+  (query_depth, base_link, side points, stamp, side seed) runs in that frame's worker thread right after its
+  detector. Safe because every step works on per-frame files with unique temp names and the in-process mains
+  only read module constants / the content-keyed scene cache; a scene rejection (exit 1) is that frame's outcome,
+  exit 2 / cancel aborts the run as before. `false` = the old serial flow in the run thread.
+- Timing: consensus snapshots get `consensus.timeline_s` (seconds since the run start, monotonic: per frame
+  capture_start / capture_end / detect_start / detect_end / downstream_end / server = fresh | prestarted | reused
+  | none, plus decision and publish_start). Every successful run prints one `TIMING consensus ...` /
+  `TIMING single ...` stdout line; the single-frame snapshot is unchanged.
 
 ## ROS node (ros.detect_node)
 
@@ -401,6 +466,14 @@ The angle is recorded, not gated: a whole lid bows up to the seam, so on the rep
 2.1 deg median / 4.2 deg p95 (a 3 deg gate would reject 32 of 186), the step 1.1 mm median / 2.9 mm p95. Three accepted
 captures of 2026-10-21 21:42-21:57 measured 5.1 / 5.4 / 6.7 mm (front flap 5.9-7.8 mm off the published plane at its far
 corners): `on` would reject them, so the mode stays shadow until the operator confirms those lids were raised.
+
+`flap_check_max_angle_deg` (2026-12-12, default null, `dual_arm_v1` 6.0): the measured angle between the two flaps above it rejects
+(stage `flap_check`), independent of the step mode and also when the seam line is only estimated (`angle_ok`, `angle_split`).
+
+## Operator diagnosis (2026-12-12, `live/diagnosis.py`)
+
+Every reject JSON carries `diagnosis` {cause, message, evidence}; `run_detection` puts the message of the most frequent cause first in
+`DetectResult.reason` and `diagnosis:<cause>` last in `reasons`. Text only: it never accepts, rejects or retries.
 
 ## Per-stage timing (2026-10-24)
 

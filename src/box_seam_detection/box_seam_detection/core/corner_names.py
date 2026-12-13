@@ -476,6 +476,11 @@ def rename_record(rec: dict, manifest=None, source: str | None = None,
                     es["unsupported"] = sorted(
                         (eold2new.get(e, e) for e in es["unsupported"]),
                         key=lambda e: EDGE_NAMES.index(e) if e in EDGE_NAMES else 9)
+            el = dd.get("edge_lift")
+            if isinstance(el, dict):
+                pe = el.get("edges")
+                if isinstance(pe, dict) and all(e in pe for e in EDGE_NAMES):
+                    el["edges"] = {e: pe[emap[e]] for e in EDGE_NAMES}
             ksf = dd.get("known_size_fit")
             if isinstance(ksf, dict) and isinstance(ksf.get("corner_disagreement_mm"), list) \
                     and len(ksf["corner_disagreement_mm"]) == 4:

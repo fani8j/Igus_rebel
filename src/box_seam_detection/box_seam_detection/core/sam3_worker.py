@@ -1,7 +1,7 @@
 # Provenance: moved into box_seam_detection (2026-10-12) from rgbd_captures/scripts/autolabel_v2/sam3_worker.py
 # at commit 6df59943f23e0d551cdc448b47ffea9e95ece20a (working tree identical to HEAD, unmodified).
 # Only imports/sys.path handling changed; logic unchanged.
-"""Persistent SAM3 GPU worker (runs ONLY in the book_grasping python).
+"""Persistent SAM3 GPU worker (runs ONLY in the SAM3 python, .venv_sam3).
 
 JSON-lines protocol over stdin/stdout: the parent sends one JSON object per
 line ``{"id": ..., "image": path, "prompts": [...], "threshold": float}``

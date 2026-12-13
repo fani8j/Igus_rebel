@@ -150,6 +150,17 @@ def _build_dtype(header):
     return np.dtype(dtype_fields)
 
 
+def _handed_over_points(pcd_path, dtype, n_points, header_size):
+    """The records the capture / work-area step of this process just wrote to ``pcd_path``,
+    when the file is unchanged and describes exactly them (bit-identical to parsing it, see
+    core.autolabel.pcd.take_raw_pcd); None = parse the file."""
+    try:
+        from ..core.autolabel.pcd import take_raw_pcd
+    except ImportError:             # run as a standalone script
+        return None
+    return take_raw_pcd(pcd_path, dtype, n_points, header_size)
+
+
 def load_pcd(pcd_path):
     """讀取 PCD 檔，回傳 (header_dict, points_flat, width, height)。
 
@@ -172,6 +183,9 @@ def load_pcd(pcd_path):
             )
 
         if data_kind == "binary":
+            handed = _handed_over_points(pcd_path, dtype, n_points, f.tell())
+            if handed is not None:
+                return header, handed, width, height
             raw = f.read(n_points * dtype.itemsize)
             if len(raw) != n_points * dtype.itemsize:
                 raise PCDReadError("binary 資料長度與 header 宣告的點數不一致，檔案可能不完整")
@@ -751,10 +765,128 @@ def _fit_plane_ransac(points, *, threshold_m, iterations, min_inliers, min_ratio
     return normal, offset, float(np.sqrt(np.mean(residuals ** 2))), best_mask
 
 
+#: side-edge lift: strip inside the left / right top edge (m from the edge), share of the edge
+#: length used, largest |height| of a lid sample, fewest samples for a value.
+SIDE_LIFT_STRIP_M = (0.005, 0.025)
+SIDE_LIFT_SPAN = (0.15, 0.85)
+SIDE_LIFT_MAX_ABS_M = 0.020
+SIDE_LIFT_MIN_SAMPLES = 200
+
+
+def side_edge_lift(quad_xyz, normal, offset, results):
+    """Height of the lid just inside the carton's left / right top edge against the PUBLISHED plane.
+
+    ``normal`` / ``offset`` are the plane this module fits and cuts the named pixel rays with, so
+    the value is relative to the very plane of the snapshot points and ``surface_normal`` (positive
+    = towards the camera = +surface_normal). ``quad_xyz``: camera points that project inside the
+    quad; ``results``: the named plane points (contract names). Per side: median height (m) of the
+    samples within SIDE_LIFT_MAX_ABS_M of the plane in the strip SIDE_LIFT_STRIP_M inside the edge
+    ``back_<side> -> front_<side>`` over SIDE_LIFT_SPAN of its length, None below
+    SIDE_LIFT_MIN_SAMPLES. Not clamped. Information only; never raises (``{"error": ...}``)."""
+    try:
+        normal = np.asarray(normal, dtype=np.float64)
+        corners = {name: np.array([results[name][axis] for axis in "xyz"], dtype=np.float64)
+                   for name in ("back_left", "back_right", "front_left", "front_right")}
+        centre = sum(corners.values()) / 4.0
+        heights = quad_xyz @ normal + float(offset)
+        near = np.abs(heights) <= SIDE_LIFT_MAX_ABS_M
+        points, heights = quad_xyz[near], heights[near]
+        out = {}
+        for side in ("left", "right"):
+            start, end = corners[f"back_{side}"], corners[f"front_{side}"]
+            along = end - start
+            length = float(np.linalg.norm(along))
+            entry = {"median_m": None, "n": 0}
+            out[side] = entry
+            if length < 1e-6:
+                continue
+            along /= length
+            inward = np.cross(normal, along)
+            inward /= np.linalg.norm(inward)
+            if float(inward @ (centre - start)) < 0.0:
+                inward = -inward
+            relative = points - start
+            s_along, s_in = relative @ along, relative @ inward
+            values = heights[(s_along >= SIDE_LIFT_SPAN[0] * length)
+                             & (s_along <= SIDE_LIFT_SPAN[1] * length)
+                             & (s_in >= SIDE_LIFT_STRIP_M[0]) & (s_in <= SIDE_LIFT_STRIP_M[1])]
+            entry["n"] = int(values.size)
+            if values.size >= SIDE_LIFT_MIN_SAMPLES:
+                entry["median_m"] = round(float(np.median(values)), 6)
+        return out
+    except Exception as exc:  # noqa: BLE001 — information only
+        return {"error": f"{type(exc).__name__}: {exc}"}
+
+
+PROFILE_STATIONS = tuple(round(0.05 + 0.10 * i, 2) for i in range(10))
+PROFILE_HALF_WINDOW = 0.05
+PROFILE_MIN_SAMPLES = 30
+# line -> (camera-geometry point names, snapshot contract names); left_mid / right_mid are published
+# as seam_start / seam_end (base_link.py)
+PROFILE_LINES = {"center": (("left_mid", "right_mid"), ("seam_start", "seam_end")),
+                 "left": (("back_left", "front_left"),) * 2,
+                 "right": (("back_right", "front_right"),) * 2}
+
+
+def cut_surface_profile(quad_xyz, normal, offset, results):
+    """Height of the lid ALONG the three cut lines against the PUBLISHED plane (a dented / bulged lid).
+
+    Same plane, sign and sample filter as :func:`side_edge_lift` (positive = +surface_normal, samples
+    within SIDE_LIFT_MAX_ABS_M of the plane). Lines (contract names): ``center`` seam_start ->
+    seam_end, ``left`` back_left -> front_left, ``right`` back_right -> front_right. Per station
+    (PROFILE_STATIONS, fraction of the line length, window +-PROFILE_HALF_WINDOW): median height (m)
+    of the samples in the strip SIDE_LIFT_STRIP_M beside the line (side lines: inside the edge;
+    centre line: both sides of the seam, the tape / gap itself is left out), None below
+    PROFILE_MIN_SAMPLES. Not clamped, no point is moved. Information only; never raises."""
+    try:
+        normal = np.asarray(normal, dtype=np.float64)
+        named = {name: np.array([results[name][axis] for axis in "xyz"], dtype=np.float64)
+                 for pair, _ in PROFILE_LINES.values() for name in pair}
+        centre = sum(named[n] for n in ("back_left", "back_right", "front_left", "front_right")) / 4.0
+        heights = quad_xyz @ normal + float(offset)
+        near = np.abs(heights) <= SIDE_LIFT_MAX_ABS_M
+        points, heights = quad_xyz[near], heights[near]
+        lines = {}
+        for line, (source, (first, last)) in PROFILE_LINES.items():
+            start, end = named[source[0]], named[source[1]]
+            along = end - start
+            length = float(np.linalg.norm(along))
+            entry = {"from": first, "to": last, "length_m": round(length, 6),
+                     "height_m": [None] * len(PROFILE_STATIONS), "n": [0] * len(PROFILE_STATIONS)}
+            lines[line] = entry
+            if length < 1e-6:
+                continue
+            along /= length
+            across = np.cross(normal, along)
+            across /= np.linalg.norm(across)
+            relative = points - start
+            s_along, s_across = relative @ along, relative @ across
+            if line == "center":
+                s_across = np.abs(s_across)
+            elif float(across @ (centre - start)) < 0.0:
+                s_across = -s_across
+            strip = (s_across >= SIDE_LIFT_STRIP_M[0]) & (s_across <= SIDE_LIFT_STRIP_M[1])
+            s_along, strip_heights = s_along[strip] / length, heights[strip]
+            for index, station in enumerate(PROFILE_STATIONS):
+                values = strip_heights[np.abs(s_along - station) <= PROFILE_HALF_WINDOW]
+                entry["n"][index] = int(values.size)
+                if values.size >= PROFILE_MIN_SAMPLES:
+                    entry["height_m"][index] = round(float(np.median(values)), 6)
+        return {"schema": "cut_surface_profile/v1", "stations": list(PROFILE_STATIONS), **lines}
+    except Exception as exc:  # noqa: BLE001 — information only
+        return {"error": f"{type(exc).__name__}: {exc}"}
+
+
 def recover_surface_points(points_flat, seam_points, camera_info, *, surface_inset_px=16.0,
                            support_radius_px=64.0, min_local_support=6,
                            plane_threshold_m=0.005, plane_iterations=100,
-                           min_plane_inliers=80, min_plane_ratio=0.5):
+                           min_plane_inliers=80, min_plane_ratio=0.5, support_band_m=None):
+    """``support_band_m``: None = a corner's local support counts only the plane-fit (RANSAC)
+    inliers. A distance (m): candidate points within it of the fitted plane count too (warped lids,
+    where the +-plane_threshold_m plane covers only part of the lid). It changes only the support
+    check; the plane and the ray-plane corners are unchanged."""
+    if support_band_m is not None and not (math.isfinite(support_band_m) and support_band_m > 0.0):
+        raise ValueError(f"support_band_m must be a positive distance, got {support_band_m!r}")
     required = ("back_left", "back_right", "front_left", "front_right", "left_mid", "right_mid")
     missing = [name for name in required if name not in seam_points]
     if missing:
@@ -781,15 +913,28 @@ def recover_surface_points(points_flat, seam_points, camera_info, *, surface_ins
     if np.any(polygon[:, 0] < 0.0) or np.any(polygon[:, 0] >= image_width) or \
             np.any(polygon[:, 1] < 0.0) or np.any(polygon[:, 1] >= image_height):
         raise ValueError("detected carton corners lie outside the captured RGB image")
-    surface_xyz, surface_u, surface_v = _surface_candidates(
-        points_flat, polygon, surface_inset_px, fx, fy, cx, cy, image_width, image_height,
+    # One projection for both uses: the whole quad (inset 0) feeds the side-edge lift, and its
+    # ``surface_inset_px`` subset is exactly the candidate set the plane was always fitted to
+    # (same points, same order).
+    quad_xyz, quad_u, quad_v = _surface_candidates(
+        points_flat, polygon, 0.0, fx, fy, cx, cy, image_width, image_height,
         distortion=distortion)
+    if surface_inset_px > 0.0:
+        inner = _inside_eroded_convex_polygon_oriented(
+            quad_u, quad_v, polygon, surface_inset_px, _polygon_orientation(polygon))
+        surface_xyz, surface_u, surface_v = quad_xyz[inner], quad_u[inner], quad_v[inner]
+    else:
+        surface_xyz, surface_u, surface_v = quad_xyz, quad_u, quad_v
     normal, offset, rms, ransac_mask = _fit_plane_ransac(
         surface_xyz, threshold_m=plane_threshold_m, iterations=plane_iterations,
         min_inliers=min_plane_inliers, min_ratio=min_plane_ratio)
     inlier_xyz = surface_xyz[ransac_mask]
-    inlier_u = surface_u[ransac_mask]
-    inlier_v = surface_v[ransac_mask]
+    if support_band_m is None:
+        support_mask = ransac_mask
+    else:
+        support_mask = ransac_mask | (np.abs(surface_xyz @ normal + offset) <= support_band_m)
+    inlier_u = surface_u[support_mask]
+    inlier_v = surface_v[support_mask]
     results = {}
     for name in required:
         u, v = (float(value) for value in seam_points[name])
@@ -834,6 +979,19 @@ def recover_surface_points(points_flat, seam_points, camera_info, *, surface_ins
         "plane_normal": [float(value) for value in normal], "plane_offset_m": float(offset),
         "plane_rms_m": rms,
     }
+    if support_band_m is not None:
+        metadata["local_support_band_m"] = float(support_band_m)
+        metadata["local_support_point_count"] = int(np.count_nonzero(support_mask))
+    lift = side_edge_lift(quad_xyz, normal, offset, results)
+    metadata["side_edge_lift"] = lift
+    sides = [(lift.get(side) or {}).get("median_m") for side in ("left", "right")]
+    if all(value is not None for value in sides):
+        metadata["side_edge_lift_m"] = {"left": sides[0], "right": sides[1]}
+    profile = cut_surface_profile(quad_xyz, normal, offset, results)
+    if "error" in profile:
+        metadata["cut_surface_profile_error"] = profile["error"]
+    else:
+        metadata["cut_surface_profile"] = profile
     return results, metadata
 
 
@@ -941,6 +1099,10 @@ def main(argv=None):
         "--max-pixel-distance", type=float, default=3.0,
         help="[unorganized 模式] 反投影後容許的最大像素誤差，預設 3.0",
     )
+    parser.add_argument(
+        "--surface-support-band-mm", type=float, default=None,
+        help="corner support check: also count carton points within this distance (mm) of the "
+             "fitted top plane (default: only the plane-fit inliers). Corners are unchanged.")
     parser.add_argument("--output-json", help="將查詢結果另存成 JSON 檔（可選）")
     args = parser.parse_args(argv)
 
@@ -1020,8 +1182,10 @@ def main(argv=None):
 
     if seam_points and manifest:
         try:
+            band_mm = args.surface_support_band_mm
             surface_results, surface_metadata = recover_surface_points(
-                points_flat, seam_points, manifest["camera_info"])
+                points_flat, seam_points, manifest["camera_info"],
+                support_band_m=None if band_mm is None else band_mm / 1000.0)
         except ValueError as error:
             print(f"量測紙箱頂面 recovery 失敗: {error}", file=sys.stderr)
             sys.exit(1)

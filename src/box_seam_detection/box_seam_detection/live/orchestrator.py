@@ -27,12 +27,14 @@ if _blas_os.environ.get("AUTOLABEL_V2_BLAS_THREADS", "").strip().lower() != "def
         _blas_os.environ["AUTOLABEL_V2_BLAS_PINNED"] = "1"  # ours, not the user's
 
 import argparse
+import atexit
 import json
 import math
 import os
 import re
 import subprocess
 import sys
+import threading
 import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -44,13 +46,13 @@ from .capture_staging import (link_or_copy as _link_or_copy, open_staging, resol
 from .snapshot import (SIDE_CUTTING_POINT_NAMES, SIDE_SEED_REJECTED_SUFFIX,  # noqa: F401
                        _quarantine_planner_snapshot, _snapshot_xyz, _write_json_atomically,
                        add_side_cutting_points, remove_snapshot, side_seed_rejected_path,
-                       stamp_detector_method, support_depth_below_top,
+                       cut_surface_profile, side_edge_lift, stamp_detector_method, support_depth_below_top,
                        validate_planner_snapshot)
 
 PACKAGE = __package__ or "box_seam_detection.live"
 PACKAGE_ROOT = Path(__file__).resolve().parents[2]      # directory that holds the box_seam_detection package
 DEFAULT_SAM3_PYTHON = os.environ.get("BOX_SEAM_SAM3_PYTHON",
-                                     "/home/farhan/miniconda3/envs/book_grasping/bin/python")
+                                     "/home/farhan/igus_rebel_ros2/.venv_sam3/bin/python")
 DEFAULT_CALIB_FILE = "~/.ros2/easy_handeye2/calibrations/rebel_handeye_h_v2.calib"
 DEFAULT_OUTPUT_ROOT = Path("/home/farhan/Igus_rebel/outputs/rgbd_captures")
 DEFAULT_SNAPSHOT_PATH = Path("/home/farhan/Igus_rebel/outputs/seam_3d_base_link.json")
@@ -75,6 +77,9 @@ DEFAULT_AVERAGE_MAX_DIFF = 6.0  # gray levels: per-frame mean |frame - median fr
 DEFAULT_AVERAGE_RATE_HZ = 5.0  # rgbd_recorder.py save_rate_hz during a burst
 MAX_AVERAGE_RATE_HZ = 30.0
 MAX_RECT_TOL_MM = 20.0
+CONSENSUS_ALLOWED_FRAMES = (1, 3, 4, 5)   # 2 is refused: "2 of 2" equals requiring both
+CONSENSUS_MAX_BURSTS = 3
+MAX_CONSENSUS_TOL_MM = 20.0
 AUTOLABEL_V2_TITLE = "2/5 autolabel_v2 偵測（autolabel_v2_detect.py：SAM3 live + fold + 接縫估計）"
 # (module-level so the server/step helpers below can use it)
 
@@ -134,6 +139,21 @@ class DetectConfig:
     # RAM staging session dir (live.capture_staging) the captures were written to, or None = captures live
     # directly in ``output_root``. pipeline/<capture>/<run>/ stays under output_root either way.
     capture_staging_dir: Optional[Path] = None
+    # Multi-frame consensus (live.consensus): consensus_frames = 1 is the single-frame flow above (max_attempts /
+    # retry_policy); 3..5 captures that many frames per burst, runs the full per-frame pipeline on each in
+    # parallel and publishes only when >= consensus_min_agree frames agree (at most consensus_max_bursts bursts).
+    consensus_frames: int = 1
+    consensus_min_agree: int = 2
+    consensus_max_bursts: int = 2
+    consensus_corner_tol_mm: float = 6.0     # per top corner (3-D distance) between two agreeing frames
+    consensus_seam_tol_mm: float = 4.0       # per seam end (3-D distance) between two agreeing frames
+    # Persistent detector servers [--keep-detector-servers]: when True AND the SAM3 daemon is in use for
+    # the run (sam3_daemon_mode != off) AND the server mode is on, the detector servers outlive the run
+    # (pool size = consensus_frames, 1 in single-frame mode) instead of being started / stopped per run.
+    keep_detector_servers: bool = False
+    # Consensus: run each frame's downstream part (query_depth .. side seed) in its detector worker thread
+    # right after that frame's detector finished (True), or serially in the run thread (False = old flow).
+    consensus_parallel_downstream: bool = True
 
     def __post_init__(self):
         # "" / "." (Path("")) from a caller means "no snapshot path": never publish to Path('.')
@@ -162,13 +182,16 @@ class DetectResult:
     # "allowed" | "overridden" (blocked cut accepted via allow_cut_blocked; cut_permission then has
     # status "blocked" + override "allow_cut_blocked") | "blocked" | "" (not evaluated)
     cut_summary: str = ""
+    diagnosis: Optional[dict] = None    # rejected request: {"cause", "message", "frames", "of"} (live/diagnosis.py)
 
 
 class DetectionAbort(Exception):
     """Internal control flow of the run (replaces the old sys.exit): becomes a DetectResult."""
 
-    def __init__(self, exit_code, reason="", status="error", reasons=None, cut_permission=None):
+    def __init__(self, exit_code, reason="", status="error", reasons=None, cut_permission=None,
+                 stage=""):
         super().__init__(reason or f"exit {exit_code}")
+        self.stage = str(stage)   # pipeline step that failed (consensus frame classification); "" = unknown
         self.exit_code = int(exit_code)
         self.reason = str(reason)
         self.status = status
@@ -787,6 +810,7 @@ AUTOLABEL_V2_SERVER_REQUEST_TIMEOUT_S = 900.0   # one request after ready (SAM3 
 AUTOLABEL_V2_SERVER_SHUTDOWN_TIMEOUT_S = 75.0   # Sam3Worker.close waits up to 60 s
 AUTOLABEL_V2_SERVER_ABORT_GRACE_S = 2.0         # abort path: SIGTERM -> SIGKILL delay
 _AUTOLABEL_V2_SERVER = None
+_AUTOLABEL_V2_POOL = []     # consensus runs: one detector server per frame of a burst (None = failed spawn)
 
 
 class AutolabelV2ServerError(RuntimeError):
@@ -1076,11 +1100,39 @@ def start_autolabel_v2_server(args, output_dir):
     return _AUTOLABEL_V2_SERVER
 
 
+def start_autolabel_v2_pool(args, output_dir, count):
+    """Consensus runs: spawn ``count`` detector servers (one per frame of a burst, each with its own
+    workdir). A server that cannot be spawned leaves a None slot (that frame runs one-shot)."""
+    global _AUTOLABEL_V2_POOL
+    pool = []
+    for index in range(int(count)):
+        run_id = (datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S_%fZ")
+                  + f"_{os.getpid()}_{index + 1}")
+        cmd = autolabel_v2_server_cmd(args, Path(output_dir) / "autolabel_v2_server" / run_id)
+        print(f"→ autolabel_v2 偵測 server {index + 1}/{count} 啟動（SAM3 於拍照期間載入）: {' '.join(cmd)}")
+        try:
+            pool.append(AutolabelV2Server(cmd))
+        except AutolabelV2ServerError as error:
+            print(f"autolabel_v2 偵測 server {index + 1}/{count} 無法啟動，此 frame 改用單次子行程: {error}",
+                  file=sys.stderr)
+            pool.append(None)
+    _AUTOLABEL_V2_POOL = pool
+    return pool
+
+
 def stop_autolabel_v2_server(wait=True):
-    """Stop the detector server (idempotent). ``wait=False`` only signals it
-    to exit (frees the GPU while later steps run); the final call waits and
+    """Stop the detector server (idempotent; also every server of a consensus pool). ``wait=False``
+    only signals it to exit (frees the GPU while later steps run); the final call waits and
     kills on timeout."""
-    global _AUTOLABEL_V2_SERVER
+    global _AUTOLABEL_V2_SERVER, _AUTOLABEL_V2_POOL
+    pool = [s for s in _AUTOLABEL_V2_POOL if s is not None]
+    if not wait:
+        for pooled in pool:
+            pooled.begin_shutdown()
+    else:
+        _AUTOLABEL_V2_POOL = []
+        for pooled in pool:
+            pooled.close()
     server = _AUTOLABEL_V2_SERVER
     if server is None:
         return
@@ -1094,8 +1146,16 @@ def stop_autolabel_v2_server(wait=True):
 def abort_autolabel_v2_server():
     """Abort-path stop (Ctrl-C / unexpected exception): kill the detector
     server's process group at once instead of waiting for its in-flight
-    request (which would otherwise keep writing into the aborted run)."""
-    global _AUTOLABEL_V2_SERVER
+    request (which would otherwise keep writing into the aborted run). Also kills every
+    server of a consensus pool (only servers this run started)."""
+    global _AUTOLABEL_V2_SERVER, _AUTOLABEL_V2_POOL
+    abort_persistent_pool()
+    pool = [s for s in _AUTOLABEL_V2_POOL if s is not None]
+    for pooled in pool:
+        pooled.terminate_now()
+    if pool:
+        _AUTOLABEL_V2_POOL = []
+        print("autolabel_v2 偵測 server pool：執行中止，已立即終止其行程群組", file=sys.stderr)
     server = _AUTOLABEL_V2_SERVER
     if server is None:
         return
@@ -1106,7 +1166,167 @@ def abort_autolabel_v2_server():
     print("autolabel_v2 偵測 server：執行中止，已立即終止其行程群組", file=sys.stderr)
 
 
-def _autolabel_v2_via_server(title, cmd, argv=None):
+# ------------------------------------------------------------ persistent detector servers
+# keep_detector_servers: the servers outlive the run (the SAM3 daemon holds the GPU model, so an idle server
+# process holds none). One module-level pool, one work dir per slot, used by ONE run at a time.
+_PERSISTENT_POOL = []            # AutolabelV2Server | None per slot (None = failed spawn: that frame runs one-shot)
+_PERSISTENT_KEY = None           # what the pool was started for (command + SAM3 python + daemon mode + root)
+_PERSISTENT_RUN_LOCK = threading.Lock()    # held by a keep run for its whole duration (and by warm / stop)
+_PERSISTENT_ATEXIT = []          # one-element flag: atexit hook registered
+
+
+def keep_detector_servers_active(cfg):
+    """True when this run uses the persistent pool: the option is on, the detector runs as a server and the
+    SAM3 daemon is in use (otherwise a server would hold SAM3 on the GPU itself: today's per-run flow)."""
+    return (bool(getattr(cfg, "keep_detector_servers", False)) and autolabel_v2_server_wanted(cfg)
+            and sam3_daemon_mode(cfg) != "off")
+
+
+def _persistent_key(cfg, output_dir):
+    return (tuple(detector_base_cmd(cfg)), str(cfg.sam3_python), sam3_daemon_mode(cfg), str(output_dir))
+
+
+def _persistent_server_dead(server):
+    """None / not usable (startup_error, dead, shut down) / process exited."""
+    if server is None or not server.usable:
+        return True
+    if getattr(server, "sam3_mode", None) == "subprocess":
+        return True     # fell back to its own SAM3 worker (GPU): never keep such a server idle in the pool
+    poll = getattr(getattr(server, "proc", None), "poll", None)
+    return poll is not None and poll() is not None
+
+
+def retire_local_sam3_servers():
+    """End of a persistent run: kill servers whose SAM3 runs in their own worker (daemon fallback), so no
+    idle server holds the model on the GPU; the next run starts replacements."""
+    global _PERSISTENT_POOL
+    pool = list(_PERSISTENT_POOL)
+    for index, server in enumerate(pool):
+        if server is not None and getattr(server, "sam3_mode", None) == "subprocess":
+            print(f"autolabel_v2 常駐偵測 server {index + 1}/{len(pool)} 自行載入 SAM3（daemon fallback），"
+                  f"結束它以釋放 GPU", file=sys.stderr)
+            server.kill()
+            pool[index] = None
+    _PERSISTENT_POOL = pool
+
+
+def _retire_server(server):
+    """Stop a healthy idle server that is no longer needed (pool shrank): signal it, reap it in the background."""
+    if server is None:
+        return
+    server.begin_shutdown()
+    threading.Thread(target=lambda: server.close(timeout=10.0), name="detector-server-reaper",
+                     daemon=True).start()
+
+
+def _spawn_persistent_server(cfg, output_dir, index, count):
+    # one work dir per slot (stable name): the server writes only its SAM3 worker log there (overwritten by
+    # the next server of the slot), so it cannot grow; per-capture outputs go to the request's pipeline dir
+    cmd = autolabel_v2_server_cmd(
+        cfg, Path(output_dir) / "autolabel_v2_server" / f"persistent_{os.getpid()}_{index + 1}")
+    print(f"→ autolabel_v2 常駐偵測 server {index + 1}/{count} 啟動: {' '.join(cmd)}")
+    try:
+        return AutolabelV2Server(cmd)
+    except AutolabelV2ServerError as error:
+        print(f"autolabel_v2 常駐偵測 server {index + 1}/{count} 無法啟動，此 frame 改用單次子行程: {error}",
+              file=sys.stderr)
+        return None
+
+
+def ensure_persistent_pool(cfg, output_dir, count):
+    """Make the persistent pool match ``count`` servers for this config: keep healthy servers, drop (kill the
+    process group of) servers that are not usable or whose process exited and start replacements, resize.
+    The caller holds ``_PERSISTENT_RUN_LOCK``. Returns (pool, fresh): ``fresh[i]`` is True for a server
+    spawned by THIS call (a None slot = spawn failure)."""
+    global _PERSISTENT_POOL, _PERSISTENT_KEY
+    count = max(1, int(count))
+    key = _persistent_key(cfg, output_dir)
+    pool = list(_PERSISTENT_POOL)
+    if _PERSISTENT_KEY is not None and key != _PERSISTENT_KEY:
+        for old in pool:                       # another interpreter / daemon mode / root: start over
+            if old is not None:
+                old.kill()
+        pool = []
+    for extra in pool[count:]:
+        _retire_server(extra)
+    pool = pool[:count] + [None] * (count - len(pool))
+    fresh = [False] * count
+    for index, server in enumerate(pool):
+        if not _persistent_server_dead(server):
+            continue
+        if server is not None:
+            print(f"autolabel_v2 常駐偵測 server {index + 1}/{count} 已失效"
+                  f"（{getattr(server, 'dead_reason', None) or getattr(server, 'status', '-')}），重新啟動",
+                  file=sys.stderr)
+            server.kill()
+        pool[index] = _spawn_persistent_server(cfg, output_dir, index, count)
+        fresh[index] = pool[index] is not None
+    _PERSISTENT_POOL, _PERSISTENT_KEY = pool, key
+    if not _PERSISTENT_ATEXIT:
+        _PERSISTENT_ATEXIT.append(True)
+        atexit.register(abort_persistent_pool)
+    return list(pool), fresh
+
+
+def warm_persistent_pool(cfg):
+    """Node start-up: spawn the persistent servers (does not wait for them to load). False when the
+    persistent pool is not in use for this config."""
+    if not keep_detector_servers_active(cfg) or not Path(cfg.sam3_python).is_file():
+        return False
+    output_dir = Path(cfg.output_root).expanduser().resolve()
+    output_dir.mkdir(parents=True, exist_ok=True)
+    os.environ["AUTOLABEL_V2_SAM3_DAEMON"] = sam3_daemon_mode(cfg)     # inherited by the servers, as in a run
+    with _PERSISTENT_RUN_LOCK:
+        ensure_persistent_pool(cfg, output_dir, max(1, int(getattr(cfg, "consensus_frames", 1))))
+    return True
+
+
+def abort_persistent_pool():
+    """Abort path: kill the process group of every persistent server at once (only servers this process
+    started). Takes no lock (it must work while a run holds it); idempotent."""
+    global _PERSISTENT_POOL, _PERSISTENT_KEY
+    pool, _PERSISTENT_POOL, _PERSISTENT_KEY = [s for s in _PERSISTENT_POOL if s is not None], [], None
+    for server in pool:
+        server.terminate_now()
+    if pool:
+        print("autolabel_v2 常駐偵測 server：已立即終止其行程群組", file=sys.stderr)
+
+
+def stop_persistent_pool(timeout=10.0, lock_timeout=2.0):
+    """Node shutdown / CLI end: stop the persistent servers (graceful, then a process-group kill). A run
+    still holding the pool after ``lock_timeout`` s is not waited for: the pool is aborted instead."""
+    global _PERSISTENT_POOL, _PERSISTENT_KEY
+    if not _PERSISTENT_RUN_LOCK.acquire(timeout=lock_timeout):
+        abort_persistent_pool()
+        return
+    try:
+        pool, _PERSISTENT_POOL, _PERSISTENT_KEY = [s for s in _PERSISTENT_POOL if s is not None], [], None
+        for server in pool:
+            server.begin_shutdown()
+        for server in pool:
+            server.close(timeout=timeout)
+    finally:
+        _PERSISTENT_RUN_LOCK.release()
+
+
+def _server_state(server, fresh_ids):
+    """Timeline label of the server a request is about to use: fresh (spawned for this run, first request),
+    prestarted (spawned earlier, e.g. at node start, no request served yet), reused (served a request
+    already), none (no server: one-shot subprocess)."""
+    if server is None:
+        return "none"
+    served = getattr(server, "_next_id", None)
+    if served is None:
+        served = getattr(server, "requests", 0)
+    if id(server) in fresh_ids:
+        return "reused" if served else "fresh"
+    return "reused" if served else "prestarted"
+
+
+_DEFAULT_SERVER = object()
+
+
+def _autolabel_v2_via_server(title, cmd, argv=None, server=_DEFAULT_SERVER):
     """Run one detector command on the live detector server.
 
     Returns its exit code, or None when there is no usable server (the caller
@@ -1114,9 +1334,14 @@ def _autolabel_v2_via_server(title, cmd, argv=None):
     is killed and dropped (logged; this and later attempts go one-shot). A
     server startup_error (SAM3 / autolabel_v2 unavailable) exits 2 here,
     before any downstream step.
+
+    ``server`` given (consensus pool, called from a worker thread): that instance is used and the
+    module-level single-server state is never touched (the run's own cleanup stops the pool).
     """
     global _AUTOLABEL_V2_SERVER
-    server = _AUTOLABEL_V2_SERVER
+    explicit = server is not _DEFAULT_SERVER
+    if not explicit:
+        server = _AUTOLABEL_V2_SERVER
     if server is None or not server.usable:
         return None
     print(f"\n{'=' * 60}\n[{title}]\n{'=' * 60}")
@@ -1126,14 +1351,17 @@ def _autolabel_v2_via_server(title, cmd, argv=None):
     except AutolabelV2ServerStartupError as error:
         print(f"[{title}] autolabel_v2 偵測 server 啟動失敗（SAM3/autolabel_v2 不可用）: {error}；"
               f"中止（exit 2）", file=sys.stderr)
-        stop_autolabel_v2_server()
+        if not explicit:
+            stop_autolabel_v2_server()
         raise DetectionAbort(2, f"detector server startup failed: {error}") from error
     except AutolabelV2ServerError as error:
         print(f"autolabel_v2 偵測 server 無法使用（{error}），改用單次子行程重跑此次偵測",
               file=sys.stderr)
-        _AUTOLABEL_V2_SERVER = None
+        if not explicit:
+            _AUTOLABEL_V2_SERVER = None
         server.kill()
         return None
+    server.sam3_mode = response.get("sam3_mode")     # "subprocess" = holds SAM3 itself (persistent pool retires it)
     timing = response.get("timing") or {}
     print(f"→ autolabel_v2 server: exit {response['exit_code']}，"
           f"耗時 {response.get('elapsed_s')} s（SAM3 等待 {timing.get('sam3_load')} s，"
@@ -1397,12 +1625,16 @@ def build_operator_hint(reject, top, consistent, image_size=None):
 
 
 def run_autolabel_v2_attempt(cfg, image_path, pcd_path, manifest_path, manifest,
-                             pipeline_dir, attempt=1, max_attempts=1):
+                             pipeline_dir, attempt=1, max_attempts=1, *, server=_DEFAULT_SERVER,
+                             title_note=None, abort_event=None):
     """Run the autolabel_v2 detector once on one capture (outputs in its own pipeline_dir).
 
     Returns {"returncode", "title", "seam_json", "overlay_dir", "overlay_png",
     "reject"} where "reject" is the detector's reject JSON for THIS capture
     (capture_id checked) or None.
+
+    Consensus frames (worker threads) pass their own ``server`` (None = no server: one-shot), a
+    ``title_note`` and an ``abort_event``: once it is set the one-shot fallback is never started.
     """
     seam_json = pipeline_dir / f"{Path(image_path).stem}_autolabel_v2_seam.json"
     # 完整 v5 record、SAM3 worker log 寫入本次 pipeline 目錄；疊圖（contract
@@ -1435,11 +1667,19 @@ def run_autolabel_v2_attempt(cfg, image_path, pcd_path, manifest_path, manifest,
         argv.append("--debug")
     cmd = [*detector_base_cmd(cfg), *argv]
     title = AUTOLABEL_V2_TITLE
-    if max_attempts > 1:
+    if title_note is not None:
+        title += title_note
+    elif max_attempts > 1:
         title += f"（第 {attempt}/{max_attempts} 次）"
     # 1 = 場景拒絕（無檔，reject JSON 在疊圖目錄），2 = 前置條件失敗。
-    returncode = _autolabel_v2_via_server(title, cmd, argv)
+    if server is _DEFAULT_SERVER:
+        returncode = _autolabel_v2_via_server(title, cmd, argv)
+    else:
+        returncode = _autolabel_v2_via_server(title, cmd, argv, server=server)
     if returncode is None:
+        if abort_event is not None and abort_event.is_set():
+            raise DetectionAbort(1, "run aborted before the one-shot detector fallback",
+                                 status="cancelled")
         returncode = run_step(title, cmd, check=False)
     if returncode is None:
         # A run_step that reports no code only returns on success; the seam
@@ -1459,6 +1699,199 @@ def run_autolabel_v2_attempt(cfg, image_path, pcd_path, manifest_path, manifest,
             "overlay_dir": overlay_dir, "overlay_png": overlay_png, "reject": reject}
 
 
+@dataclass
+class _FrameFiles:
+    """One validated capture of a run and the per-frame output paths of its pipeline dir."""
+    image_path: str
+    pcd_path: str
+    manifest_path: Path
+    manifest: dict
+    pipeline_dir: Path
+    camera_geometry_path: Path
+    base_points_path: Path
+    staged_snapshot_path: Path
+
+
+def _publish_staged(snapshot, staged_snapshot_path, final_target, publish, cancelled):
+    """Last step of an accepted run: cancel check, then the atomic publish at the planner path (not for a
+    dry run). Returns the path the finished snapshot now lives at."""
+    published = Path(staged_snapshot_path)
+    if cancelled():
+        raise DetectionAbort(1, "cancelled before publish", status="cancelled")
+    if publish:
+        try:
+            _write_json_atomically(final_target, snapshot)      # atomic same-directory replace
+        except (OSError, TypeError, ValueError) as error:
+            remove_snapshot(final_target)
+            raise DetectionAbort(1, f"cannot write the snapshot {final_target}: {error}") from error
+        published = final_target
+    return published
+
+
+def _frame_downstream(cfg, frame, result, say, attempt, stamp_attempts, quarantine_for, label=""):
+    """Everything after an ACCEPTED detector run of one frame (steps 3-6): seam JSON validation, cut
+    permission, query_depth, driver-extrinsic check, base_link, side cutting points, provenance stamp and
+    side-tape seed. Builds the finished, validated STAGED planner snapshot in the frame's pipeline dir and
+    never publishes it. Runs in the main thread (the in-process steps are not thread-safe).
+
+    ``stamp_attempts``: callable returning the ``autolabel_v2_attempts`` block to stamp, or None (consensus:
+    the block is added after the decision). ``quarantine_for``: path whose side-seed quarantine name a
+    failed seed uses. ``label``: suffix of the progress messages ("frame 2/3"). Raises DetectionAbort with
+    ``stage`` set to the failing step. Returns {"seam_doc", "cut_permission", "snapshot", "seam_json_path"}.
+    """
+    image_path, pcd_path = frame.image_path, frame.pcd_path
+    manifest_path, manifest = frame.manifest_path, frame.manifest
+    camera_geometry_path, base_points_path = frame.camera_geometry_path, frame.base_points_path
+    staged_snapshot_path = frame.staged_snapshot_path
+    seam_json_path = result["seam_json"]
+    if not seam_json_path.is_file():
+        print(f"autolabel_v2 拒絕此 frame（{seam_json_path} 未產生，疊圖目錄: "
+              f"{result['overlay_dir']}），安全中止，不查深度、不沿用舊檔", file=sys.stderr)
+        raise DetectionAbort(1, f"detector produced no seam JSON ({seam_json_path})", stage="seam_json")
+    try:
+        validate_detection(seam_json_path, image_path, manifest)
+    except ValueError as error:
+        print(f"偵測 JSON 驗證失敗: {error}", file=sys.stderr)
+        raise DetectionAbort(1, f"detection JSON validation failed: {error}",
+                             stage="validate_detection") from error
+    print(f"→ 偵測結果: {seam_json_path}")
+    print(f"→ autolabel_v2 疊圖: {result['overlay_png']}"
+          + ("" if result["overlay_png"].is_file() else "（未產生，請手動檢查）"))
+
+    # Safety rule 2: only an accepted AND (cut-allowed OR operator-overridden) detection may become a snapshot.
+    try:
+        seam_doc = _load_json_object(seam_json_path)
+    except (OSError, ValueError) as error:
+        raise DetectionAbort(1, f"cannot read the detector seam JSON: {error}",
+                             stage="validate_detection") from error
+    cut_permission = seam_doc.get("cut_permission")
+    status = cut_permission.get("status") if isinstance(cut_permission, dict) else None
+    if status not in ("allowed", "blocked"):
+        # A missing / malformed / unknown cut_permission is a contract violation of the detector,
+        # never a real "blocked": --allow-cut-blocked must not promote it to an override.
+        raise DetectionAbort(
+            1, f"detector seam JSON has a missing or invalid cut_permission "
+               f"(status {status!r}; expected 'allowed' or 'blocked'): contract violation, "
+               f"aborting regardless of allow_cut_blocked",
+            status="error", reasons=["cut_permission missing or invalid"],
+            stage="cut_permission_invalid")
+    if status != "allowed":
+        if not cfg.allow_cut_blocked:
+            raise DetectionAbort(
+                1, f"cut permission is {status}, not allowed (allow_cut_blocked not set)",
+                status="blocked",
+                reasons=[f"cut_blocked({r.get('code')}: {r.get('detail')})"
+                         for r in cut_permission.get("reasons", []) if isinstance(r, dict)]
+                or ["cut_permission blocked"],
+                cut_permission=cut_permission, stage="cut_permission")
+        cut_permission = {**cut_permission, "override": "allow_cut_blocked"}
+
+    # ---- downstream (3-6), built at the pipeline-dir staging path
+    say("query_depth", attempt, "camera-frame geometry" + label)
+    query_argv = ["--pcd", pcd_path, "--capture-manifest", str(manifest_path),
+                  "--output-json", str(camera_geometry_path), "--seam-json", str(seam_json_path)]
+    if getattr(cfg, "scene_config", None):
+        from ..core import scene as _scene  # noqa: PLC0415
+        band_mm = _scene.load_scene(cfg.scene_config).live.get("surface_support_band_mm")
+        if band_mm is not None:
+            query_argv += ["--surface-support-band-mm", str(float(band_mm))]
+    if cfg.extra_query_args:
+        print(f"[透傳給 query_depth 的額外參數] {' '.join(cfg.extra_query_args)}")
+        query_argv += list(cfg.extra_query_args)
+    try:
+        run_script_step(cfg, "3/5 查量測紙箱頂面深度（query_depth_at_pixel.py）", "query_depth", query_argv)
+    except DetectionAbort as abort:
+        abort.stage = abort.stage or "query_depth"
+        raise
+    if not camera_geometry_path.is_file():
+        print(f"query_depth 沒有提交 {camera_geometry_path}", file=sys.stderr)
+        raise DetectionAbort(1, f"query_depth produced no {camera_geometry_path}", stage="query_depth")
+    say("base_link", attempt, "camera -> base_link" + label)
+    if cfg.driver_extrinsic == "recorded":
+        # clear fail-closed reason BEFORE the transform step (the step itself enforces it too)
+        from . import base_link as _base_link  # noqa: PLC0415
+        try:
+            scene = None
+            if getattr(cfg, "scene_config", None):
+                from ..core import scene as _scene  # noqa: PLC0415
+                scene = _scene.load_scene(cfg.scene_config)
+            block = _base_link.driver_extrinsic_from_manifest(
+                manifest_path, _base_link.RECORDED_DRIVER_EXTRINSIC["parent_frame"],
+                manifest["pointcloud"]["header"]["frame_id"])
+            if block is not None:
+                _base_link.driver_extrinsic_check(
+                    block, cfg.driver_extrinsic_policy,
+                    reference=_base_link.scene_driver_blocks(scene)[0])
+        except ValueError as error:
+            print(f"driver extrinsic check failed: {error}", file=sys.stderr)
+            raise DetectionAbort(1, str(error), reasons=[str(error)], stage="driver_extrinsic") from error
+    convert_argv = ["--json", str(camera_geometry_path), "--target-frame", cfg.target_frame,
+                    "--timeout", str(cfg.tf_timeout), "--output-json", str(base_points_path),
+                    "--planner-output-json", str(staged_snapshot_path),
+                    "--calib-file", str(Path(cfg.calib_file).expanduser()),
+                    "--driver-extrinsic", cfg.driver_extrinsic,
+                    "--driver-extrinsic-policy", cfg.driver_extrinsic_policy]
+    if getattr(cfg, "scene_config", None):
+        convert_argv += ["--scene-config", str(cfg.scene_config)]
+    try:
+        run_script_step(cfg, "4/5 轉換 base_link 並提交 canonical planner snapshot",
+                        "base_link", convert_argv, inprocess_ok=cfg.driver_extrinsic == "recorded")
+    except DetectionAbort as abort:
+        abort.stage = abort.stage or "base_link"
+        raise
+    say("snapshot", attempt, "side cutting points + provenance" + label)
+    try:
+        print(f"\n{'=' * 60}\n[5/5 加入側邊切割中點（side_cutting_point.py）]\n{'=' * 60}")
+        add_side_cutting_points(staged_snapshot_path)
+        validate_planner_snapshot(staged_snapshot_path, manifest, cfg.target_frame)
+        stamp_extra = {}
+        if stamp_attempts is not None:
+            stamp_extra["autolabel_v2_attempts"] = stamp_attempts()
+        stamp_extra["cut_permission"] = cut_permission
+        if isinstance(seam_doc.get("seam_curvature_mm"), (int, float)):
+            stamp_extra["seam_curvature_mm"] = float(seam_doc["seam_curvature_mm"])
+        stamp_extra.update(support_depth_below_top(seam_doc))
+        try:
+            camera_geometry_doc = json.loads(camera_geometry_path.read_text(encoding="utf-8"))
+            stamp_extra.update(side_edge_lift(camera_geometry_doc))
+            stamp_extra.update(cut_surface_profile(camera_geometry_doc))
+        except (OSError, ValueError):  # optional field: no lift rather than no snapshot
+            pass
+        stamp_detector_method(staged_snapshot_path, DETECTOR_METHOD, stamp_extra)
+    except (OSError, ValueError, json.JSONDecodeError) as error:
+        print(f"planner snapshot 側邊切割點整合失敗: {error}", file=sys.stderr)
+        Path(staged_snapshot_path).unlink(missing_ok=True)
+        raise DetectionAbort(1, f"planner snapshot post-processing failed: {error}",
+                             stage="post_process") from error
+    height_waived = (any(f in ((cut_permission or {}).get("flags") or [])
+                         for f in ("height_waived(support_hidden)", "height_not_required(scene)"))
+                     or any(isinstance(r, dict) and r.get("code") == "height_unavailable"
+                            for r in ((cut_permission or {}).get("reasons") or [])))
+    if cfg.side_seed and height_waived:
+        # generic box without a height (dual_arm_v1 waiver): the side-tape seed needs a height and
+        # would fail; the top cut does not need it (the executor fails closed on a missing seed block
+        # only when side_tape_handoff_enabled)
+        print("→ side-tape seed skipped: generic box without a measured height (top cut only)")
+    elif cfg.side_seed:
+        # 步驟 6：其 contract 角點命名保證 seam_start/seam_end 落在 left/right 邊上；失敗時 fail closed：
+        # 暫存 snapshot 移到 <snapshot>.side_seed_rejected（planner 路徑不再有檔案），非零退出。
+        say("side_seed", attempt, "side-tape seed" + label)
+        try:
+            run_side_face_seed(staged_snapshot_path, cfg, seam_json_path,
+                               quarantine_path=side_seed_rejected_path(quarantine_for))
+        except DetectionAbort as abort:
+            abort.stage = abort.stage or "side_seed"
+            raise
+        print(f"→ side_tape_seed/v1.1 已加入 planner snapshot: {staged_snapshot_path}")
+    try:
+        snapshot = _load_json_object(staged_snapshot_path)
+    except (OSError, ValueError) as error:
+        raise DetectionAbort(1, f"cannot re-read the finished snapshot: {error}",
+                             stage="post_process") from error
+    return {"seam_doc": seam_doc, "cut_permission": cut_permission, "snapshot": snapshot,
+            "seam_json_path": seam_json_path}
+
+
 # ----------------------------------------------------------------------------- run_detection
 def _validate_cfg(cfg):
     if not 1 <= int(cfg.max_attempts) <= MAX_AUTOLABEL_V2_ATTEMPTS:
@@ -1476,6 +1909,35 @@ def _validate_cfg(cfg):
         raise DetectionAbort(2, "driver_extrinsic must be recorded|tf")
     if cfg.driver_extrinsic_policy not in ("refuse", "warn", "use_manifest"):
         raise DetectionAbort(2, "driver_extrinsic_policy must be refuse|warn|use_manifest")
+    _validate_consensus_cfg(cfg)
+
+
+def _validate_consensus_cfg(cfg):
+    frames = getattr(cfg, "consensus_frames", 1)
+    if isinstance(frames, bool) or not isinstance(frames, int) or frames not in CONSENSUS_ALLOWED_FRAMES:
+        raise DetectionAbort(
+            2, f"consensus_frames must be 1 (single frame) or 3..5, got {frames!r} "
+               f"(2 is refused: '2 of 2' equals requiring both frames)")
+    if frames == 1:
+        return
+    if not cfg.live:
+        raise DetectionAbort(2, "consensus_frames > 1 needs live mode (an offline --from-image run "
+                                "has one capture); replay saved frames with --consensus-replay")
+    min_agree = getattr(cfg, "consensus_min_agree", 2)
+    if isinstance(min_agree, bool) or not isinstance(min_agree, int) or not 2 <= min_agree <= frames:
+        raise DetectionAbort(2, f"consensus_min_agree must be an integer in 2..{frames}, got {min_agree!r}")
+    bursts = getattr(cfg, "consensus_max_bursts", 2)
+    if isinstance(bursts, bool) or not isinstance(bursts, int) or not 1 <= bursts <= CONSENSUS_MAX_BURSTS:
+        raise DetectionAbort(2, f"consensus_max_bursts must be an integer in 1..{CONSENSUS_MAX_BURSTS}, "
+                                f"got {bursts!r}")
+    for name in ("consensus_corner_tol_mm", "consensus_seam_tol_mm"):
+        value = getattr(cfg, name, None)
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not (
+                math.isfinite(value) and 0.0 < value <= MAX_CONSENSUS_TOL_MM):
+            raise DetectionAbort(2, f"{name} must be in (0, {MAX_CONSENSUS_TOL_MM:g}] mm, got {value!r}")
+    if getattr(cfg, "camera_geometry_path", None) or getattr(cfg, "base_points_path", None):
+        raise DetectionAbort(2, "consensus_frames > 1 cannot share one camera_geometry_path / "
+                                "base_points_path between frames")
 
 
 def _manifest_averaging(manifest):
@@ -1507,8 +1969,15 @@ def run_detection(next_capture: Callable[[int], CaptureFiles], cfg: DetectConfig
     """
     t0 = time.monotonic()
     ctx = {"attempts": [], "pipeline_dir": None, "capture_id": None, "overlay": None,
-           "capture_exc": None, "last_reject": None}
+           "capture_exc": None, "last_reject": None, "t0": t0, "keep": False}
+    keep_lock = False
     try:
+        # persistent detector servers: one run at a time may use the pool (detect_node serialises goals;
+        # this lock covers every other caller). Blocks until the previous run / a warm-up spawn is done.
+        if keep_detector_servers_active(cfg):
+            _PERSISTENT_RUN_LOCK.acquire()
+            keep_lock = True
+            ctx["keep"] = True
         result = _run_detection(next_capture, cfg, progress, ctx, abort_check)
     except DetectionAbort as abort:
         reject = ctx.get("last_reject") or {}
@@ -1523,6 +1992,8 @@ def run_detection(next_capture: Callable[[int], CaptureFiles], cfg: DetectConfig
                           and Path(ctx["overlay"]).is_file() else None))
         if result.cut_permission is None and isinstance(reject.get("cut_permission"), dict):
             result.cut_permission = reject["cut_permission"]
+        if abort.status in ("rejected", "blocked"):
+            _add_diagnosis(result)
     except BaseException as error:
         abort_autolabel_v2_server()
         if error is ctx["capture_exc"] or not isinstance(error, Exception):
@@ -1534,9 +2005,28 @@ def run_detection(next_capture: Callable[[int], CaptureFiles], cfg: DetectConfig
             reasons=[f"internal error: {type(error).__name__}: {error}"], capture_id=ctx["capture_id"],
             attempts=list(ctx["attempts"]), pipeline_dir=ctx["pipeline_dir"], exit_code=1)
     finally:
-        stop_autolabel_v2_server()
+        stop_autolabel_v2_server()      # per-run servers only; the persistent pool stays up (aborts killed it)
+        if keep_lock:
+            retire_local_sam3_servers()
+            _PERSISTENT_RUN_LOCK.release()
     result.elapsed_s = round(time.monotonic() - t0, 3)
     return result
+
+
+def _add_diagnosis(result):
+    """Plain-language cause of a rejected request (live/diagnosis.py): first in ``reason``, as the last
+    entry ``diagnosis:<cause>`` of ``reasons``, and in ``diagnosis``. Text only; never raises."""
+    try:
+        from . import diagnosis  # noqa: PLC0415
+        found = diagnosis.summarize(result.attempts, result.reasons)
+        if not found or not found.get("message"):
+            return
+        result.diagnosis = found
+        result.reason = f"{found['message']} [{result.reason}]" if result.reason else found["message"]
+        result.reasons = [*result.reasons, diagnosis.CODE_PREFIX + found["cause"]]
+        print(f"操作員提示 / operator hint: {found['message']}", file=sys.stderr)
+    except Exception as error:  # noqa: BLE001 — a hint must never change the outcome of a run
+        print(f"(no operator diagnosis: {type(error).__name__}: {error})", file=sys.stderr)
 
 
 def _run_detection(next_capture, cfg, progress, ctx, abort_check=None):
@@ -1609,8 +2099,22 @@ def _run_detection(next_capture, cfg, progress, ctx, abort_check=None):
     # 偵測 server（live 預設）：拍照前啟動，SAM3 在拍照期間載入；server 自己載入 SAM3 並回報
     # ready/startup_error，所以省略 SAM3 import 探測。server 無法 spawn 時照舊探測並用單次子行程。
     server_wanted = autolabel_v2_server_wanted(cfg)
+    consensus = int(getattr(cfg, "consensus_frames", 1)) > 1
+    keep = bool(ctx.get("keep")) and server_wanted
+    keep_pool, keep_fresh = [], []
+    single_server = _DEFAULT_SERVER
     if not server_wanted:
         _autolabel_v2_probe(*sam3_probe)
+    elif keep:
+        keep_pool, keep_fresh = ensure_persistent_pool(
+            cfg, output_dir, int(cfg.consensus_frames) if consensus else 1)
+        if not any(keep_pool):
+            _autolabel_v2_probe(*sam3_probe)
+        if not consensus:
+            single_server = keep_pool[0]
+    elif consensus:
+        if not any(start_autolabel_v2_pool(cfg, output_dir, cfg.consensus_frames)):
+            _autolabel_v2_probe(*sam3_probe)
     else:
         if start_autolabel_v2_server(cfg, output_dir) is None:
             _autolabel_v2_probe(*sam3_probe)
@@ -1620,6 +2124,9 @@ def _run_detection(next_capture, cfg, progress, ctx, abort_check=None):
         raise DetectionAbort(2, str(error)) from error
     print(f"→ 手眼標定預檢通過: {calibration['path']} "
           f"({calibration['robot_base_frame']} <- {calibration['tracking_base_frame']})")
+    if consensus:
+        return _run_consensus(next_capture, cfg, say, cancelled, ctx, output_dir, final_target, publish,
+                              servers=keep_pool if keep else None, fresh=keep_fresh if keep else None)
 
     # Live: a deterministic retryable reject (e.g. rectangle_inconsistent) drops the capture (its files stay
     # in its own pipeline dir for debugging) and takes a FRESH one, up to N attempts in total. Offline: one run.
@@ -1635,6 +2142,8 @@ def _run_detection(next_capture, cfg, progress, ctx, abort_check=None):
     size_sigs = {}      # attempt number -> top_size_out_of_range signature
     flap_sigs = {}      # attempt number -> raised_flap signature (physical: a re-capture measures the same)
     last_evidence = {"reject": None, "top": None, "size": None, "consistent": False}
+    stage_s = {"capture": 0.0, "detect": 0.0, "downstream": 0.0, "publish": 0.0}   # TIMING line (stdout only)
+    server_states = []
 
     def _stop_all_rejected(early=False):
         summary = "; ".join(f"#{e['attempt']} {e['capture_id']}: {', '.join(e['reasons'])}"
@@ -1670,9 +2179,12 @@ def _run_detection(next_capture, cfg, progress, ctx, abort_check=None):
         if cancelled():
             raise DetectionAbort(1, f"cancelled before attempt {attempt}", status="cancelled")
         say("capture", attempt, "")
+        t_stage = time.monotonic()
         try:
             files = _capture(attempt)
+            stage_s["capture"] += time.monotonic() - t_stage
         except CaptureRejected as rejected:
+            stage_s["capture"] += time.monotonic() - t_stage
             used_capture_ids.update(rejected.extra.get("source_capture_ids") or [])
             entry = {"attempt": attempt, "capture_id": rejected.capture_id, "exit_code": None,
                      "pipeline_dir": None, "outcome": "rejected", "reasons": rejected.reasons,
@@ -1713,8 +2225,17 @@ def _run_detection(next_capture, cfg, progress, ctx, abort_check=None):
         used_capture_ids.add(manifest["capture_id"])
         used_images.add(image_path)
         say("detect", attempt, f"running the detector on {manifest['capture_id']}")
+        if single_server is _DEFAULT_SERVER:        # per-run server: spawned by this run
+            server_now = _AUTOLABEL_V2_SERVER
+            fresh_ids = {id(server_now)}
+        else:
+            server_now, fresh_ids = single_server, {id(s) for s, f in zip(keep_pool, keep_fresh) if f}
+        server_states.append(_server_state(server_now, fresh_ids))
+        t_stage = time.monotonic()
         result = run_autolabel_v2_attempt(cfg, image_path, pcd_path, manifest_path,
-                                          manifest, pipeline_dir, attempt, max_attempts)
+                                          manifest, pipeline_dir, attempt, max_attempts,
+                                          server=single_server)
+        stage_s["detect"] += time.monotonic() - t_stage
         ctx["overlay"] = result["overlay_png"]
         returncode = result["returncode"]
         entry = {"attempt": attempt, "capture_id": manifest["capture_id"],
@@ -1740,6 +2261,8 @@ def _run_detection(next_capture, cfg, progress, ctx, abort_check=None):
         if isinstance(hint, dict) and hint.get("suggestion"):
             print(f"操作員提示: {hint['suggestion']}", file=sys.stderr)
         entry.update({"outcome": "rejected", "reasons": reasons, "retryable": retryable})
+        if isinstance(reject.get("diagnosis"), dict):
+            entry["diagnosis"] = reject["diagnosis"]
         top_face = load_autolabel_v2_record_top_face(pipeline_dir, manifest["capture_id"])
         sig = rectangle_failure_signature(reject, top_face)
         if sig is not None:
@@ -1797,141 +2320,32 @@ def _run_detection(next_capture, cfg, progress, ctx, abort_check=None):
         raise DetectionAbort(1, "; ".join(reasons), status="blocked" if blocked else "rejected",
                              reasons=reasons, cut_permission=reject.get("cut_permission"))
     # 偵測完成：請 server 結束並釋放 GPU（不等待；最後的 stop 確認/強制終止）。
-    stop_autolabel_v2_server(wait=False)
+    # (persistent servers stay up: the SAM3 daemon owns the GPU model)
+    if not keep:
+        stop_autolabel_v2_server(wait=False)
     if max_attempts > 1:
         print(f"→ autolabel_v2 第 {attempt}/{max_attempts} 次成功（capture {manifest['capture_id']}）")
     seam_json_path = result["seam_json"]
-    if not seam_json_path.is_file():
-        print(f"autolabel_v2 拒絕此 frame（{seam_json_path} 未產生，疊圖目錄: "
-              f"{result['overlay_dir']}），安全中止，不查深度、不沿用舊檔", file=sys.stderr)
-        raise DetectionAbort(1, f"detector produced no seam JSON ({seam_json_path})")
-    try:
-        validate_detection(seam_json_path, image_path, manifest)
-    except ValueError as error:
-        print(f"偵測 JSON 驗證失敗: {error}", file=sys.stderr)
-        raise DetectionAbort(1, f"detection JSON validation failed: {error}") from error
-    print(f"→ 偵測結果: {seam_json_path}")
-    print(f"→ autolabel_v2 疊圖: {result['overlay_png']}"
-          + ("" if result["overlay_png"].is_file() else "（未產生，請手動檢查）"))
-
-    # Safety rule 2: only an accepted AND (cut-allowed OR operator-overridden) detection may become a snapshot.
-    try:
-        seam_doc = _load_json_object(seam_json_path)
-    except (OSError, ValueError) as error:
-        raise DetectionAbort(1, f"cannot read the detector seam JSON: {error}") from error
-    cut_permission = seam_doc.get("cut_permission")
-    status = cut_permission.get("status") if isinstance(cut_permission, dict) else None
-    if status not in ("allowed", "blocked"):
-        # A missing / malformed / unknown cut_permission is a contract violation of the detector,
-        # never a real "blocked": --allow-cut-blocked must not promote it to an override.
-        raise DetectionAbort(
-            1, f"detector seam JSON has a missing or invalid cut_permission "
-               f"(status {status!r}; expected 'allowed' or 'blocked'): contract violation, "
-               f"aborting regardless of allow_cut_blocked",
-            status="error", reasons=["cut_permission missing or invalid"])
-    if status != "allowed":
-        if not cfg.allow_cut_blocked:
-            raise DetectionAbort(
-                1, f"cut permission is {status}, not allowed (allow_cut_blocked not set)",
-                status="blocked",
-                reasons=[f"cut_blocked({r.get('code')}: {r.get('detail')})"
-                         for r in cut_permission.get("reasons", []) if isinstance(r, dict)]
-                or ["cut_permission blocked"],
-                cut_permission=cut_permission)
-        cut_permission = {**cut_permission, "override": "allow_cut_blocked"}
-
-    # ---- downstream (3-6), built at the pipeline-dir staging path
-    say("query_depth", attempt, "camera-frame geometry")
-    query_argv = ["--pcd", pcd_path, "--capture-manifest", str(manifest_path),
-                  "--output-json", str(camera_geometry_path), "--seam-json", str(seam_json_path)]
-    if cfg.extra_query_args:
-        print(f"[透傳給 query_depth 的額外參數] {' '.join(cfg.extra_query_args)}")
-        query_argv += list(cfg.extra_query_args)
-    run_script_step(cfg, "3/5 查量測紙箱頂面深度（query_depth_at_pixel.py）", "query_depth", query_argv)
-    if not camera_geometry_path.is_file():
-        print(f"query_depth 沒有提交 {camera_geometry_path}", file=sys.stderr)
-        raise DetectionAbort(1, f"query_depth produced no {camera_geometry_path}")
-    say("base_link", attempt, "camera -> base_link")
-    if cfg.driver_extrinsic == "recorded":
-        # clear fail-closed reason BEFORE the transform step (the step itself enforces it too)
-        from . import base_link as _base_link  # noqa: PLC0415
-        try:
-            scene = None
-            if getattr(cfg, "scene_config", None):
-                from ..core import scene as _scene  # noqa: PLC0415
-                scene = _scene.load_scene(cfg.scene_config)
-            block = _base_link.driver_extrinsic_from_manifest(
-                manifest_path, _base_link.RECORDED_DRIVER_EXTRINSIC["parent_frame"],
-                manifest["pointcloud"]["header"]["frame_id"])
-            if block is not None:
-                _base_link.driver_extrinsic_check(
-                    block, cfg.driver_extrinsic_policy,
-                    reference=_base_link.scene_driver_blocks(scene)[0])
-        except ValueError as error:
-            print(f"driver extrinsic check failed: {error}", file=sys.stderr)
-            raise DetectionAbort(1, str(error), reasons=[str(error)]) from error
-    convert_argv = ["--json", str(camera_geometry_path), "--target-frame", cfg.target_frame,
-                    "--timeout", str(cfg.tf_timeout), "--output-json", str(base_points_path),
-                    "--planner-output-json", str(staged_snapshot_path),
-                    "--calib-file", str(Path(cfg.calib_file).expanduser()),
-                    "--driver-extrinsic", cfg.driver_extrinsic,
-                    "--driver-extrinsic-policy", cfg.driver_extrinsic_policy]
-    if getattr(cfg, "scene_config", None):
-        convert_argv += ["--scene-config", str(cfg.scene_config)]
-    run_script_step(cfg, "4/5 轉換 base_link 並提交 canonical planner snapshot",
-                    "base_link", convert_argv, inprocess_ok=cfg.driver_extrinsic == "recorded")
-    say("snapshot", attempt, "side cutting points + provenance")
-    try:
-        print(f"\n{'=' * 60}\n[5/5 加入側邊切割中點（side_cutting_point.py）]\n{'=' * 60}")
-        add_side_cutting_points(staged_snapshot_path)
-        validate_planner_snapshot(staged_snapshot_path, manifest, cfg.target_frame)
-        stamp_extra = {
-            "autolabel_v2_attempts": {
-                "max_attempts": int(cfg.max_attempts) if live_mode else 1,
-                "used": len(attempts),
-                "retry_policy": retry_policy,
-                "average_frames": int(cfg.average_frames) if live_mode else 1,
-                "attempts": attempts},
-            "cut_permission": cut_permission}
-        if isinstance(seam_doc.get("seam_curvature_mm"), (int, float)):
-            stamp_extra["seam_curvature_mm"] = float(seam_doc["seam_curvature_mm"])
-        stamp_extra.update(support_depth_below_top(seam_doc))
-        stamp_detector_method(staged_snapshot_path, DETECTOR_METHOD, stamp_extra)
-    except (OSError, ValueError, json.JSONDecodeError) as error:
-        print(f"planner snapshot 側邊切割點整合失敗: {error}", file=sys.stderr)
-        Path(staged_snapshot_path).unlink(missing_ok=True)
-        raise DetectionAbort(1, f"planner snapshot post-processing failed: {error}") from error
-    height_waived = ("height_waived(support_hidden)" in ((cut_permission or {}).get("flags") or [])
-                     or any(isinstance(r, dict) and r.get("code") == "height_unavailable"
-                            for r in ((cut_permission or {}).get("reasons") or [])))
-    if cfg.side_seed and height_waived:
-        # generic box without a height (dual_arm_v1 waiver): the side-tape seed needs a height and
-        # would fail; the top cut does not need it (the executor fails closed on a missing seed block
-        # only when side_tape_handoff_enabled)
-        print("→ side-tape seed skipped: generic box without a measured height (top cut only)")
-    elif cfg.side_seed:
-        # 步驟 6：其 contract 角點命名保證 seam_start/seam_end 落在 left/right 邊上；失敗時 fail closed：
-        # 暫存 snapshot 移到 <snapshot>.side_seed_rejected（planner 路徑不再有檔案），非零退出。
-        say("side_seed", attempt, "side-tape seed")
-        # dry run: never touch <snapshot>.side_seed_rejected next to the production path
-        quarantine_for = final_target if publish else Path(staged_snapshot_path)
-        run_side_face_seed(staged_snapshot_path, cfg, seam_json_path,
-                           quarantine_path=side_seed_rejected_path(quarantine_for))
-        print(f"→ side_tape_seed/v1.1 已加入 planner snapshot: {staged_snapshot_path}")
-    try:
-        snapshot = _load_json_object(staged_snapshot_path)
-    except (OSError, ValueError) as error:
-        raise DetectionAbort(1, f"cannot re-read the finished snapshot: {error}") from error
-    published = Path(staged_snapshot_path)
-    if cancelled():
-        raise DetectionAbort(1, "cancelled before publish", status="cancelled")
-    if publish:
-        try:
-            _write_json_atomically(final_target, snapshot)      # atomic same-directory replace
-        except (OSError, TypeError, ValueError) as error:
-            remove_snapshot(final_target)
-            raise DetectionAbort(1, f"cannot write the snapshot {final_target}: {error}") from error
-        published = final_target
+    t_stage = time.monotonic()
+    downstream = _frame_downstream(
+        cfg, _FrameFiles(image_path, pcd_path, manifest_path, manifest, pipeline_dir,
+                         camera_geometry_path, base_points_path, staged_snapshot_path),
+        result, say, attempt,
+        lambda: {"max_attempts": int(cfg.max_attempts) if live_mode else 1,
+                 "used": len(attempts),
+                 "retry_policy": retry_policy,
+                 "average_frames": int(cfg.average_frames) if live_mode else 1,
+                 "attempts": attempts},
+        final_target if publish else Path(staged_snapshot_path))
+    stage_s["downstream"] = time.monotonic() - t_stage
+    cut_permission, seam_doc, snapshot = (downstream["cut_permission"], downstream["seam_doc"],
+                                          downstream["snapshot"])
+    t_stage = time.monotonic()
+    published = _publish_staged(snapshot, staged_snapshot_path, final_target, publish, cancelled)
+    stage_s["publish"] = time.monotonic() - t_stage
+    print("TIMING single " + " ".join(f"{k}={v:.2f}s" for k, v in stage_s.items())
+          + f" total={time.monotonic() - ctx['t0']:.2f}s attempts={len(attempts)}"
+          + f" server={'/'.join(server_states) or 'none'}", flush=True)
     print(f"\n完成，capture={manifest['capture_id']}\n→ camera geometry: {camera_geometry_path}"
           f"\n→ base geometry: {base_points_path}\n→ planner snapshot: {published}")
     say("done", attempt, f"snapshot {published}")
@@ -1945,6 +2359,436 @@ def _run_detection(next_capture, cfg, progress, ctx, abort_check=None):
         seam_status=seam_doc.get("seam_status"), attempts=list(attempts),
         pipeline_dir=str(pipeline_dir), exit_code=0,
         overlay_path=str(overlay) if Path(overlay).is_file() else None)
+
+
+# ----------------------------------------------------------------------------- consensus run
+def _validate_capture_files(files, used_capture_ids, used_images):
+    """Same checks as the single-frame loop: manifest validation, stamps, id, uniqueness. Raises
+    DetectionAbort(1) (the whole run stops, as today). Returns (image_path, pcd_path, manifest_path, manifest)."""
+    image_path = str(Path(files.image_path).resolve())
+    pcd_path = str(Path(files.pcd_path).resolve())
+    manifest_path = Path(files.manifest_path).resolve()
+    try:
+        manifest = load_capture_manifest(manifest_path, image_path, pcd_path)
+    except ValueError as error:
+        print(f"capture manifest 驗證失敗: {error}", file=sys.stderr)
+        raise DetectionAbort(1, f"capture manifest validation failed: {error}") from error
+    if int(files.stamp_ns) != int(manifest["image"]["header"]["stamp_ns"]):
+        raise DetectionAbort(1, f"CaptureFiles.stamp_ns {files.stamp_ns} != manifest colour image stamp "
+                                f"{manifest['image']['header']['stamp_ns']} (acquisition stamp must be the "
+                                f"colour image stamp)")
+    if manifest["capture_id"] != files.capture_id:
+        raise DetectionAbort(1, f"CaptureFiles.capture_id {files.capture_id!r} != manifest "
+                                f"{manifest['capture_id']!r}")
+    if manifest["capture_id"] in used_capture_ids or image_path in used_images:
+        print(f"rgbd_recorder.py 沒有產生新的 capture（{manifest['capture_id']} "
+              f"已在先前嘗試使用），安全中止", file=sys.stderr)
+        raise DetectionAbort(1, f"capture {manifest['capture_id']} was already used by an earlier attempt")
+    return image_path, pcd_path, manifest_path, manifest
+
+
+def _run_consensus(next_capture, cfg, say, cancelled, ctx, output_dir, final_target, publish,
+                   servers=None, fresh=None):
+    """Multi-frame consensus (live.consensus): bursts of N frames, the full per-frame pipeline of each frame
+    in parallel (detector part AND, with ``consensus_parallel_downstream``, the downstream part in the frame's
+    worker thread, one detector server per frame; otherwise the downstream part in this thread), a result
+    only when >= consensus_min_agree frames agree. The published snapshot is the chosen frame's own staged
+    snapshot plus the provenance blocks (never averaged geometry).
+
+    ``servers`` / ``fresh``: the persistent pool of this run (keep_detector_servers) and which of its
+    servers were spawned by this run; None = the per-run pool of ``start_autolabel_v2_pool``.
+    """
+    import concurrent.futures as futures_mod  # noqa: PLC0415
+    from . import consensus as cons  # noqa: PLC0415
+
+    n = int(cfg.consensus_frames)
+    min_agree = int(cfg.consensus_min_agree)
+    max_bursts = int(cfg.consensus_max_bursts)
+    corner_tol, seam_tol = float(cfg.consensus_corner_tol_mm), float(cfg.consensus_seam_tol_mm)
+    attempts = ctx["attempts"]
+    used_capture_ids, used_images = set(), set()
+    abort_event = threading.Event()
+    keep = servers is not None
+    base_pool = list(servers) if keep else list(_AUTOLABEL_V2_POOL)
+    pool = base_pool + [None] * max(0, n - len(base_pool))
+    fresh_ids = ({id(srv) for srv, flag in zip(pool, fresh or []) if flag} if keep
+                 else {id(srv) for srv in pool if srv is not None})
+    parallel_downstream = bool(getattr(cfg, "consensus_parallel_downstream", True))
+    t0 = ctx.get("t0") or time.monotonic()
+    now = lambda: round(time.monotonic() - t0, 3)  # noqa: E731 — seconds since the run start
+    run_open = threading.Event()
+    run_open.set()
+
+    def say_safe(*args):        # worker threads: no progress message once the run has returned
+        if run_open.is_set():
+            say(*args)
+
+    executor = futures_mod.ThreadPoolExecutor(max_workers=n, thread_name_prefix="consensus-detect")
+    all_futures = []
+    history = []        # FrameOutcomes of finished bursts
+    counter = 0
+
+    def _capture(index):
+        try:
+            return next_capture(index)
+        except CaptureRejected:
+            raise
+        except BaseException as error:
+            ctx["capture_exc"] = error
+            raise
+
+    def _reject_frame(frame, entry, *, stage, reasons, retryable, cut_permission, status, reject=None,
+                      klass=None):
+        frame.outcome, frame.stage = "rejected", stage
+        frame.reasons = [str(r) for r in reasons] or ["no reject reason"]
+        frame.retryable, frame.cut_permission, frame.status = bool(retryable), cut_permission, status
+        frame.klass = klass or cons.classify_reject(stage, frame.reasons, retryable, cut_permission)
+        frame.extra["reject"] = reject
+        entry.update({"outcome": "rejected", "class": frame.klass, "stage": stage,
+                      "reasons": frame.reasons, "retryable": bool(retryable)})
+        if isinstance((reject or {}).get("diagnosis"), dict):
+            entry["diagnosis"] = reject["diagnosis"]
+        print(f"→ consensus frame {frame.frame}/{n}（burst {frame.burst}）{frame.capture_id} 被拒絕"
+              f"（{frame.klass}，stage={stage or '-'}）: {'; '.join(frame.reasons)}", file=sys.stderr)
+
+    def _frame_downstream_timed(frame, result, say_fn):
+        """The downstream part of one accepted-by-the-detector frame. Returns (downstream, None) or
+        (None, DetectionAbort) for a scene rejection (exit 1); a prerequisite failure (exit != 1) or a
+        cancel raises. Sets the frame's downstream_end."""
+        label = f" (frame {frame.frame}/{n})"
+        try:
+            return _frame_downstream(
+                cfg, frame.extra["files"], result, say_fn, frame.index, None,
+                Path(frame.extra["files"].staged_snapshot_path), label), None
+        except DetectionAbort as abort:
+            if abort.exit_code != 1 or abort.status == "cancelled":
+                raise                   # exit 2 / anything but a scene rejection: fail closed
+            return None, abort
+        finally:
+            frame.extra["tl"]["downstream_end"] = now()
+
+    def _detect_worker(frame, frame_files, index, frame_no, burst, server):
+        timeline = frame.extra["tl"]
+        timeline["server"] = _server_state(server, fresh_ids)
+        timeline["detect_start"] = now()
+        result = run_autolabel_v2_attempt(
+            cfg, frame_files.image_path, frame_files.pcd_path, frame_files.manifest_path,
+            frame_files.manifest, frame_files.pipeline_dir, index, n, server=server,
+            title_note=f"（consensus burst {burst} frame {frame_no}/{n}）", abort_event=abort_event)
+        timeline["detect_end"] = now()
+        outcome = {"result": result, "downstream": None, "abort": None}
+        if parallel_downstream and result["returncode"] == 0:
+            # this frame's downstream part now, in this worker thread (see DESIGN.md: thread safety)
+            if abort_event.is_set() or cancelled():
+                raise DetectionAbort(1, f"cancelled before the downstream of consensus frame {frame_no}/{n}",
+                                     status="cancelled")
+            outcome["downstream"], outcome["abort"] = _frame_downstream_timed(frame, result, say_safe)
+        return outcome
+
+    def _new_frame(burst, k):
+        nonlocal counter
+        counter += 1
+        frame = cons.FrameOutcome(index=counter, burst=burst, frame=k)
+        entry = {"attempt": counter, "burst": burst, "frame": k, "capture_id": None,
+                 "exit_code": None, "pipeline_dir": None, "outcome": "pending", "class": "",
+                 "reasons": [], "retryable": False}
+        attempts.append(entry)
+        frame.extra["entry"] = entry
+        return frame, entry
+
+    def _on_rejected_capture(frame, entry, rejected):
+        used_capture_ids.update(rejected.extra.get("source_capture_ids") or [])
+        frame.capture_id = entry["capture_id"] = rejected.capture_id
+        entry.update({k2: v for k2, v in rejected.extra.items() if k2 != "source_capture_ids"})
+        ctx["capture_id"] = rejected.capture_id
+        # a dropped capture (e.g. a non-static burst) is a measurement problem only when retryable
+        _reject_frame(frame, entry, stage="capture", reasons=rejected.reasons,
+                      retryable=rejected.retryable, cut_permission=None, status="rejected",
+                      klass=cons.MEASUREMENT if rejected.retryable else cons.VETO)
+
+    def _submit_frame(frame, entry, files, burst, k, jobs):
+        """Validate one capture exactly as before, then submit its detector job."""
+        image_path, pcd_path, manifest_path, manifest = _validate_capture_files(
+            files, used_capture_ids, used_images)
+        ctx["capture_id"] = manifest["capture_id"]
+        (pipeline_dir, camera_geometry_path, base_points_path,
+         staged_snapshot_path) = pipeline_output_paths(cfg, manifest_path, manifest, output_dir)
+        ctx["pipeline_dir"] = str(pipeline_dir)
+        used_capture_ids.add(manifest["capture_id"])
+        used_images.add(image_path)
+        frame.capture_id = entry["capture_id"] = manifest["capture_id"]
+        entry["pipeline_dir"] = str(pipeline_dir)
+        averaging = _manifest_averaging(manifest)
+        if averaging is not None:
+            entry["averaging"] = averaging
+        frame_files = _FrameFiles(image_path, pcd_path, manifest_path, manifest, pipeline_dir,
+                                  camera_geometry_path, base_points_path, staged_snapshot_path)
+        frame.extra["files"] = frame_files
+        say("detect", frame.index, f"frame {k}/{n}: running the detector on {manifest['capture_id']}")
+        future = executor.submit(_detect_worker, frame, frame_files, frame.index, k, burst, pool[k - 1])
+        all_futures.append(future)
+        jobs[future] = frame
+
+    def _burst_capture(burst, frames, jobs):
+        """capture_mode 'burst': ONE next_capture.burst(n, first_attempt) call (cheap grabs first, parallel
+        writes), THEN every capture is validated and ALL n detector jobs are submitted at once."""
+        pending = []
+        for k in range(1, n + 1):
+            if cancelled():
+                raise DetectionAbort(1, f"cancelled before consensus frame {k}/{n}", status="cancelled")
+            frame, entry = _new_frame(burst, k)
+            say("capture", frame.index, f"frame {k}/{n}")
+            frame.extra["tl"] = {"capture_start": now(), "capture_mode": "burst"}
+            frames.append(frame)
+            pending.append((frame, entry))
+        try:
+            captures = list(next_capture.burst(n, pending[0][0].index))
+        except CaptureRejected as rejected:     # the whole burst was dropped: every frame carries the reasons
+            for frame, entry in pending:
+                frame.extra["tl"]["capture_end"] = now()
+                _on_rejected_capture(frame, entry, rejected)
+            return
+        except BaseException as error:
+            for frame, _entry in pending:
+                frame.extra["tl"]["capture_end"] = now()
+            ctx["capture_exc"] = error
+            raise
+        end = now()
+        if len(captures) != n:
+            raise DetectionAbort(1, f"capture burst returned {len(captures)} captures, expected {n}")
+        timing = getattr(next_capture, "last_burst_timing", None) or {}
+        for i, ((frame, entry), item) in enumerate(zip(pending, captures)):
+            frame.extra["tl"]["capture_end"] = end
+            if timing.get("grab_s") and i < len(timing["grab_s"]):
+                frame.extra["tl"]["capture_grab_s"] = timing["grab_s"][i]
+            if timing.get("write_s") and i < len(timing["write_s"]):
+                frame.extra["tl"]["capture_write_s"] = timing["write_s"][i]
+            if isinstance(item, CaptureRejected):    # a per-frame rejection inside the burst
+                _on_rejected_capture(frame, entry, item)
+                continue
+        for k, ((frame, entry), item) in enumerate(zip(pending, captures), start=1):
+            if not isinstance(item, CaptureRejected):
+                _submit_frame(frame, entry, item, burst, k, jobs)
+
+    def _burst(burst):
+        frames, jobs = [], {}
+        if callable(getattr(next_capture, "burst", None)):
+            _burst_capture(burst, frames, jobs)
+        else:
+            for k in range(1, n + 1):
+                if cancelled():
+                    raise DetectionAbort(1, f"cancelled before consensus frame {k}/{n}", status="cancelled")
+                frame, entry = _new_frame(burst, k)
+                say("capture", frame.index, f"frame {k}/{n}")
+                frames.append(frame)
+                frame.extra["tl"] = {"capture_start": now(), "capture_mode": "serial"}
+                try:
+                    files = _capture(frame.index)
+                    frame.extra["tl"]["capture_end"] = now()
+                except CaptureRejected as rejected:
+                    frame.extra["tl"]["capture_end"] = now()
+                    _on_rejected_capture(frame, entry, rejected)
+                    continue
+                _submit_frame(frame, entry, files, burst, k, jobs)
+        for future in futures_mod.as_completed(list(jobs)):
+            frame = jobs[future]
+            entry = frame.extra["entry"]
+            if cancelled():
+                raise DetectionAbort(1, f"cancelled during consensus burst {burst}", status="cancelled")
+            outcome = future.result()      # DetectionAbort / unexpected exception of the worker aborts the run
+            result = outcome["result"]
+            frame.extra["overlay_png"] = result["overlay_png"]
+            ctx["overlay"] = result["overlay_png"]
+            ctx["pipeline_dir"] = str(frame.extra["files"].pipeline_dir)
+            ctx["capture_id"] = frame.capture_id
+            returncode = result["returncode"]
+            entry["exit_code"] = returncode
+            if returncode not in (0, 1):
+                entry.update({"outcome": "failed", "reasons": [f"exit code {returncode}"],
+                              "retryable": False})
+                print(f"[{result['title']}] 失敗（exit code {returncode}），中止", file=sys.stderr)
+                raise DetectionAbort(returncode, f"detector failed (exit code {returncode})")
+            if returncode == 1:
+                reject = result["reject"] or {}
+                ctx["last_reject"] = reject
+                _reject_frame(frame, entry, stage=str(reject.get("stage") or ""),
+                              reasons=[str(r) for r in (reject.get("reasons") or [])]
+                              or ["no reject JSON for this capture"],
+                              retryable=reject.get("retryable") is True,
+                              cut_permission=reject.get("cut_permission"),
+                              status="blocked" if reject.get("stage") == "cut_permission" else "rejected",
+                              reject=reject)
+                continue
+            if parallel_downstream:
+                downstream, abort = outcome["downstream"], outcome["abort"]
+            else:       # old flow: the downstream part in this (the run) thread, in completion order
+                downstream, abort = _frame_downstream_timed(frame, result, say)
+            if abort is not None:
+                _reject_frame(frame, entry, stage=abort.stage, reasons=abort.reasons or [abort.reason],
+                              retryable=False, cut_permission=abort.cut_permission,
+                              status=abort.status or "rejected")
+                continue
+            frame.outcome, frame.klass = "accepted", ""
+            frame.snapshot = downstream["snapshot"]
+            frame.cut_permission = downstream["cut_permission"]
+            frame.extra["seam_status"] = downstream["seam_doc"].get("seam_status")
+            entry.update({"outcome": "accepted", "reasons": [], "retryable": False, "class": ""})
+            print(f"→ consensus frame {frame.frame}/{n}（burst {burst}）{frame.capture_id} 完成並暫存"
+                  f"（尚未發布）")
+        return frames
+
+    try:
+        burst = 0
+        while True:
+            burst += 1
+            frames = _burst(burst)
+            decision = cons.decide_burst(
+                frames, min_agree=min_agree, corner_tol_mm=corner_tol, seam_tol_mm=seam_tol,
+                bursts_used=burst, max_bursts=max_bursts, history=history)
+            if decision.action == "retry":
+                print(f"→ consensus burst {burst}/{max_bursts}: {decision.accepted}/{n} accepted, "
+                      f"{len(decision.agreeing)} agree (< {min_agree}); 重新拍一組", file=sys.stderr)
+                history.extend(frames)
+                continue
+            break
+        decision_s = now()
+        ctx["decision_s"] = decision_s
+        if not keep:        # persistent servers stay up (the SAM3 daemon owns the GPU model)
+            stop_autolabel_v2_server(wait=False)       # decision made: free the GPU while publishing
+        if decision.action == "veto":
+            veto = decision.veto
+            ctx["last_reject"] = veto.extra.get("reject") or ctx.get("last_reject")
+            ctx["capture_id"] = veto.capture_id
+            ctx["pipeline_dir"] = str(veto.extra["files"].pipeline_dir) if "files" in veto.extra else None
+            ctx["overlay"] = veto.extra.get("overlay_png")
+            print(f"autolabel_v2 consensus: frame {veto.frame}/{n} 否決（{veto.stage or '-'}）: "
+                  f"{'; '.join(veto.reasons)}，安全中止", file=sys.stderr)
+            raise DetectionAbort(1, "; ".join(veto.reasons),
+                                 status="blocked" if veto.stage == "cut_permission" else veto.status,
+                                 reasons=list(veto.reasons), cut_permission=veto.cut_permission)
+        if decision.action == "reject":
+            print(f"autolabel_v2 consensus 未達成: {'; '.join(decision.reasons)}，安全中止，不沿用舊檔",
+                  file=sys.stderr)
+            raise DetectionAbort(1, "; ".join(decision.reasons), status="rejected",
+                                 reasons=list(decision.reasons))
+        return _consensus_publish(cfg, decision, [*history, *frames], burst, ctx, say, cancelled,
+                                  final_target, publish)
+    except BaseException:
+        pending = [f for f in all_futures if not f.done()]
+        if pending:     # frames still inside a detector: kill only the servers this run started
+            abort_event.set()
+            abort_autolabel_v2_server()
+        raise
+    finally:
+        run_open.clear()
+        executor.shutdown(wait=False, cancel_futures=True)
+
+
+def _consensus_timeline(cfg, all_frames, ctx, publish_start_s):
+    """``timeline_s`` of the consensus block: seconds since the run start (monotonic) per frame (every burst)
+    plus the decision and the start of the publish step (the block is stamped before the publish write)."""
+    frames = []
+    for frame in sorted(all_frames, key=lambda f: f.index):
+        marks = frame.extra.get("tl")
+        if marks:
+            frames.append({"attempt": frame.index, "burst": frame.burst, "frame": frame.frame,
+                           "capture_id": frame.capture_id, **marks})
+    modes = {f.get("capture_mode") for f in frames if f.get("capture_mode")}
+    return {"frames": frames, "decision": ctx.get("decision_s"), "publish_start": publish_start_s,
+            "capture_mode": modes.pop() if len(modes) == 1 else "mixed" if modes else "serial",
+            "parallel_downstream": bool(getattr(cfg, "consensus_parallel_downstream", True))}
+
+
+def _consensus_timing_line(timeline, publish_end_s):
+    """ONE stdout line ``TIMING consensus ...``: stage durations in seconds (from the timeline)."""
+    frames = timeline["frames"]
+
+    def _span(a, b):
+        values = [f[b] - f[a] for f in frames if a in f and b in f]
+        return max(values) if values else 0.0
+
+    starts = [f["capture_start"] for f in frames if "capture_start" in f]
+    ends = [f["capture_end"] for f in frames if "capture_end" in f]
+    detect_ends = [f["detect_end"] for f in frames if "detect_end" in f]
+    down_ends = [f["downstream_end"] for f in frames if "downstream_end" in f]
+    decision = timeline.get("decision") or 0.0
+    first_capture = min(starts) if starts else 0.0
+    parts = {
+        "setup": first_capture,
+        "capture": (max(ends) - first_capture) if ends else 0.0,
+        "detect_max": _span("detect_start", "detect_end"),
+        "downstream_max": _span("detect_end", "downstream_end"),
+        "after_last_capture": decision - (max(ends) if ends else 0.0),
+        "decision": decision - max([*detect_ends, *down_ends, 0.0]),
+        "publish": publish_end_s - timeline["publish_start"],
+        "total": publish_end_s,
+    }
+    servers = ",".join(str(f.get("server", "-")) for f in frames if f.get("burst") == 1)
+    return ("TIMING consensus " + " ".join(f"{k}={v:.2f}s" for k, v in parts.items())
+            + f" capture_mode={timeline.get('capture_mode', 'serial')} frames={len(frames)} downstream={'parallel' if timeline['parallel_downstream'] else 'serial'}"
+            + f" servers={servers}")
+
+
+def _consensus_publish(cfg, decision, all_frames, bursts_used, ctx, say, cancelled, final_target, publish):
+    chosen = decision.chosen
+    files = chosen.extra["files"]
+    staged = Path(files.staged_snapshot_path)
+    attempts = ctx["attempts"]
+    n = int(cfg.consensus_frames)
+    per_frame = [{k: e.get(k) for k in ("attempt", "burst", "frame", "capture_id", "outcome", "class",
+                                        "reasons", "pipeline_dir")} for e in attempts]
+    for item, frame in zip(per_frame, sorted(all_frames, key=lambda f: f.index)):
+        item["stage"] = frame.stage
+        if frame.outcome == "accepted":
+            item["cut_permission_status"] = (frame.cut_permission or {}).get("status")
+    consensus_block = {
+        "frames": n, "min_agree": int(cfg.consensus_min_agree), "bursts_used": int(bursts_used),
+        "corner_tol_mm": float(cfg.consensus_corner_tol_mm), "seam_tol_mm": float(cfg.consensus_seam_tol_mm),
+        "chosen_capture_id": chosen.capture_id,
+        "agreeing_capture_ids": [f.capture_id for f in decision.agreeing],
+        "max_corner_spread_mm": round(decision.max_corner_spread_mm, 3),
+        "max_seam_spread_mm": round(decision.max_seam_spread_mm, 3),
+        "per_frame": per_frame}
+    t0 = ctx.get("t0")
+    timeline = (_consensus_timeline(cfg, all_frames, ctx, round(time.monotonic() - t0, 3))
+                if t0 is not None else None)
+    if timeline is not None:
+        consensus_block["timeline_s"] = timeline
+    attempts_block = {
+        "max_attempts": n * int(cfg.consensus_max_bursts), "used": len(attempts),
+        "retry_policy": "consensus", "average_frames": int(cfg.average_frames),
+        "attempts": attempts}
+    try:
+        snapshot = _load_json_object(staged)
+        for key in ("autolabel_v2_attempts", "consensus"):
+            if key in snapshot:
+                raise ValueError(f"staged snapshot already has {key}")
+        snapshot["autolabel_v2_attempts"] = attempts_block
+        snapshot["consensus"] = consensus_block
+        _write_json_atomically(staged, snapshot)
+    except (OSError, ValueError, TypeError) as error:
+        raise DetectionAbort(1, f"cannot stamp the consensus provenance: {error}",
+                             stage="post_process") from error
+    ctx["capture_id"] = chosen.capture_id
+    ctx["pipeline_dir"] = str(files.pipeline_dir)
+    ctx["overlay"] = chosen.extra.get("overlay_png")
+    published = _publish_staged(snapshot, staged, final_target, publish, cancelled)
+    if timeline is not None:
+        print(_consensus_timing_line(timeline, round(time.monotonic() - t0, 3)), flush=True)
+    print(f"\n完成（consensus {len(decision.agreeing)}/{n} 一致），capture={chosen.capture_id}"
+          f"\n→ camera geometry: {files.camera_geometry_path}"
+          f"\n→ base geometry: {files.base_points_path}\n→ planner snapshot: {published}")
+    say("done", chosen.index, f"snapshot {published}")
+    cut_permission = chosen.cut_permission
+    overlay = chosen.extra.get("overlay_png")
+    return DetectResult(
+        success=True, status="accepted", reason="", reasons=[], cut_permission=cut_permission,
+        snapshot=snapshot, snapshot_path=str(final_target) if publish else None,
+        staged_snapshot_path=str(staged),
+        cut_summary="overridden" if cut_permission.get("override") else "allowed",
+        capture_id=chosen.capture_id, seam_status=chosen.extra.get("seam_status"),
+        attempts=list(attempts), pipeline_dir=str(files.pipeline_dir), exit_code=0,
+        overlay_path=str(overlay) if overlay is not None and Path(overlay).is_file() else None)
 
 
 # ----------------------------------------------------------------------------- CLI
@@ -2000,7 +2844,7 @@ def _build_parser():
     parser.add_argument("--autolabel-v2-script", default=None, metavar="PATH",
                         help="run this detector script instead of `python -m box_seam_detection.live.detector`")
     parser.add_argument("--autolabel-v2-sam3-python", default=DEFAULT_SAM3_PYTHON, metavar="PYTHON_PATH",
-                        help="SAM3 worker interpreter (book_grasping env)")
+                        help="SAM3 worker interpreter (the SAM3 venv .venv_sam3)")
     parser.add_argument("--allow-needs-review", action="store_true")
     parser.add_argument("--allow-cut-blocked", action="store_true",
                         help="accept cut_permission=blocked detections (recorded as an override)")
@@ -2026,10 +2870,37 @@ def _build_parser():
                         help="persistent SAM3 daemon: auto = live (an already set "
                              "AUTOLABEL_V2_SAM3_DAEMON wins), on = also offline, off = per-run worker")
     parser.add_argument("--no-side-seed", action="store_true")
+    parser.add_argument("--consensus-frames", type=int, default=None, metavar="N",
+                        help="live: multi-frame consensus. Capture N frames (1 = off = today's single-frame "
+                             "flow, or 3..5; 2 is refused) of the static scene, run the full per-frame "
+                             "pipeline on each in parallel and publish only when at least "
+                             "--consensus-min-agree frames agree (the medoid frame's own snapshot is "
+                             "published, never averaged). Default 1 (3 with --consensus-replay)")
+    parser.add_argument("--consensus-min-agree", type=int, default=2, metavar="K",
+                        help="frames that must agree, 2..N (default 2)")
+    parser.add_argument("--consensus-max-bursts", type=int, default=2, metavar="B",
+                        help=f"at most B bursts of N frames (1..{CONSENSUS_MAX_BURSTS}, default 2)")
+    parser.add_argument("--consensus-corner-tol-mm", type=float, default=6.0, metavar="MM",
+                        help="two frames agree when every top corner is within this 3-D distance "
+                             f"(0 < MM <= {MAX_CONSENSUS_TOL_MM:g}, default 6)")
+    parser.add_argument("--consensus-seam-tol-mm", type=float, default=4.0, metavar="MM",
+                        help="... and both seam ends within this 3-D distance (default 4)")
+    parser.add_argument("--keep-detector-servers", action="store_true",
+                        help="keep the detector servers alive across runs (only with the SAM3 daemon in use; "
+                             "pool size = --consensus-frames). A CLI process runs once, so this only matters "
+                             "for tests; detect_node uses it by default (parameter keep_detector_servers)")
+    parser.add_argument("--no-parallel-downstream", action="store_true",
+                        help="consensus: run each frame's downstream part serially in the run thread "
+                             "(old flow) instead of in its detector worker thread")
+    parser.add_argument("--consensus-replay", nargs="+", default=None, metavar="CAPTURE_MANIFEST",
+                        help="test hook, requires --dry-run: run the live consensus flow on these saved "
+                             "rgbd_capture/v1 manifests (in order, one per frame; at least one burst's worth "
+                             "= --consensus-frames, default 3) instead of the camera. Copy the captures "
+                             "first: the pipeline output is written next to them")
     parser.add_argument("--capture-staging-dir", default=None, metavar="PATH|off",
                         help="live: write the captures to this RAM dir first and archive them to --output-dir "
                              "after the snapshot is published (the accepted capture -> rgb/pointcloud/captures, "
-                             "every other one -> failed_recent/, last 3). 'off' = write straight into "
+                             "every other one -> failed_recent/, last 30). 'off' = write straight into "
                              "--output-dir. Default: env BOX_SEAM_CAPTURE_STAGING, else "
                              "/dev/shm/box_seam_detection/staging. Ignored with --from-image.")
     parser.add_argument("--dry-run", action="store_true",
@@ -2078,7 +2949,14 @@ def config_from_args(args):
         average_rate_hz=(args.average_rate_hz if args.average_rate_hz is not None
                          else DEFAULT_AVERAGE_RATE_HZ),
         rgb_topic=args.rgb_topic, pointcloud_topic=args.pointcloud_topic,
-        driver_extrinsic_policy=args.driver_extrinsic_policy)
+        driver_extrinsic_policy=args.driver_extrinsic_policy,
+        consensus_frames=(args.consensus_frames if args.consensus_frames is not None
+                          else (3 if args.consensus_replay else 1)),
+        consensus_min_agree=args.consensus_min_agree, consensus_max_bursts=args.consensus_max_bursts,
+        consensus_corner_tol_mm=args.consensus_corner_tol_mm,
+        consensus_seam_tol_mm=args.consensus_seam_tol_mm,
+        keep_detector_servers=bool(getattr(args, "keep_detector_servers", False)),
+        consensus_parallel_downstream=not getattr(args, "no_parallel_downstream", False))
 
 
 def _check_cli_args(parser, args):
@@ -2103,6 +2981,19 @@ def _check_cli_args(parser, args):
         parser.error(f"--rect-tol-mm 必須在 (0, {MAX_RECT_TOL_MM:g}] 之間")
     if args.rect_tol_mm is not None and args.no_rect_check:
         parser.error("--rect-tol-mm 跟 --no-rect-check 不能一起用")
+    if args.consensus_replay:
+        if not args.dry_run:
+            parser.error("--consensus-replay requires --dry-run")
+        if args.from_image:
+            parser.error("--consensus-replay cannot be combined with --from-image")
+        frames = args.consensus_frames if args.consensus_frames is not None else 3
+        if frames == 1:
+            parser.error("--consensus-replay needs --consensus-frames 3..5")
+        if len(args.consensus_replay) < frames:
+            parser.error(f"--consensus-replay needs at least {frames} capture manifests for one burst, "
+                         f"got {len(args.consensus_replay)}")
+    elif args.consensus_frames not in (None, 1) and args.from_image:
+        parser.error("--consensus-frames > 1 cannot be combined with --from-image (offline = one capture)")
 
 
 def _offline_capture(parser, args):
@@ -2127,6 +3018,28 @@ def _offline_capture(parser, args):
     return CaptureFiles(capture_id=manifest["capture_id"], image_path=Path(image_path),
                         pcd_path=Path(pcd_path), manifest_path=Path(manifest_path),
                         stamp_ns=int(manifest["image"]["header"]["stamp_ns"]))
+
+
+def _replay_capture_source(manifest_paths):
+    """next_capture of --consensus-replay: the saved captures of these manifests, in order."""
+    files = []
+    for manifest_path in manifest_paths:
+        manifest_path = Path(manifest_path).resolve()
+        try:
+            image_path, pcd_path = _read_manifest_paths(manifest_path)
+            manifest = load_capture_manifest(manifest_path, image_path, pcd_path)
+        except ValueError as error:
+            raise SystemExit(f"--consensus-replay: {error}") from error
+        files.append(CaptureFiles(capture_id=manifest["capture_id"], image_path=Path(image_path),
+                                  pcd_path=Path(pcd_path), manifest_path=manifest_path,
+                                  stamp_ns=int(manifest["image"]["header"]["stamp_ns"])))
+
+    def next_capture(index):
+        if not 1 <= index <= len(files):
+            raise RuntimeError(f"--consensus-replay: capture {index} requested but only "
+                               f"{len(files)} manifests were given")
+        return files[index - 1]
+    return next_capture
 
 
 def _live_capture_source(cfg):
@@ -2191,6 +3104,9 @@ def main(argv=None) -> int:
             print("→ 離線 --from-image 模式：--autolabel-v2-average 不適用，使用單張影像")
         offline_files = _offline_capture(parser, args)
         next_capture = lambda attempt: offline_files  # noqa: E731
+    elif args.consensus_replay:
+        print(f"→ consensus replay（dry-run）: {len(args.consensus_replay)} 個已存的 capture，不拍照")
+        next_capture = _replay_capture_source(args.consensus_replay)
     else:
         staging = open_staging(resolve_staging_setting(args.capture_staging_dir), cfg.output_root)
         if staging is not None:
@@ -2204,6 +3120,7 @@ def main(argv=None) -> int:
         print(f"detection failed: {type(error).__name__}: {error}", file=sys.stderr)
         return 2
     finally:
+        stop_persistent_pool()      # no-op unless --keep-detector-servers started a pool
         # The snapshot (if any) was published inside run_detection; archiving only starts now.
         if staging is not None:
             _archive_staged_captures(staging, cfg, result)

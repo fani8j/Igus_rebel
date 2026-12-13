@@ -32,6 +32,7 @@ corners; only programming errors (bad parameter values) raise.
 from __future__ import annotations
 
 import json
+import os
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Optional
@@ -339,9 +340,28 @@ class ProjectedWinners:
     xyz_win: Optional[np.ndarray] = None
 
 
+def _primed_xyz(pcd_path: Any) -> Optional[np.ndarray]:
+    """The cloud this process just wrote and primed (``prime_pcd_cache``, the cropped
+    work-area cloud) instead of parsing the file back; None = read the file. Same
+    (N, 3) float32 array a parse returns (all rows finite by construction); the
+    caller only converts it to a new float64 array, never writes into it."""
+    if os.environ.get("SAM3_FUSION_PCD_FROM_MEMORY", "") == "0":
+        return None
+    try:
+        from ..autolabel.pcd import take_primed_xyz
+        arr = take_primed_xyz(pcd_path)
+    except Exception:  # noqa: BLE001 — any doubt: parse the file
+        return None
+    if arr is None or arr.dtype != np.float32 or arr.ndim != 2 or arr.shape[1] != 3:
+        return None
+    return arr
+
+
 def _compute_projected_cloud(pcd_path: Any, camera: CameraModel, width: int,
                              height: int, min_depth_m: float) -> ProjectedCloud:
-    xyz, _pcd_info = read_pcd_xyz(pcd_path)
+    xyz = _primed_xyz(pcd_path)
+    if xyz is None:
+        xyz, _pcd_info = read_pcd_xyz(pcd_path)
     xyz = np.asarray(xyz, dtype=np.float64)
     input_point_count = int(xyz.shape[0])
     gated = np.ascontiguousarray(xyz[xyz[:, 2] >= float(min_depth_m)])

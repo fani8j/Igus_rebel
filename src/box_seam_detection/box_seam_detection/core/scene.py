@@ -61,6 +61,14 @@ LIVE_DEFAULTS: dict = {
     # missing height when the independent depth check confirmed the top and every
     # top edge is depth-supported (detector.evaluate_cut_permission)
     "generic_cut_without_height": False,
+    # cut permission: false = a missing measured box height never blocks the cut
+    # (no height_unavailable reason; flag height_not_required(scene) instead). For cells
+    # where the planner has its own carton height. true = the default rule above.
+    "cut_requires_height": True,
+    # cut permission: a top-face corner closer than this to the image border blocks the cut
+    # (top_face_touches_image_border; px of the full image, not scaled). null = the detector
+    # default (detector.CUT_BORDER_PX = 20)
+    "cut_border_px": None,
     # hard top-size gate: {long: [min, max], short: [min, max]} in mm (long = mean of the longer
     # opposite-side pair of the FINAL 3-D top quad, short = the other pair); a top outside it is
     # rejected (top_size_out_of_range, retryable) regardless of --allow-* flags. null = gate off.
@@ -73,6 +81,11 @@ LIVE_DEFAULTS: dict = {
     # tolerance_m, ...}. hidden_stand scenes only: the floor is this measured plane instead of a per-frame
     # RANSAC facet; a cloud that contradicts it fails closed (depth_fixed_floor_mismatch). null = off.
     "fixed_floor": None,
+    # query_depth corner-support check (live/query_depth.recover_surface_points): null = a corner needs
+    # min_local_support carton points within support_radius_px that are inliers of the +-5 mm plane fit.
+    # A number (mm): points within this distance of the fitted plane also count. Only the pass/fail
+    # check changes; the plane fit and the 3-D corners are the same.
+    "surface_support_band_mm": None,
     # recorded_constant | null | explicit block (see module docstring)
     "driver_extrinsic": {
         "reference": "recorded_constant",
@@ -142,6 +155,15 @@ class Scene:
     @property
     def generic_cut_without_height(self) -> bool:
         return self.live.get("generic_cut_without_height") is True
+
+    @property
+    def cut_requires_height(self) -> bool:
+        return self.live.get("cut_requires_height") is not False
+
+    @property
+    def cut_border_px(self) -> float | None:
+        v = self.live.get("cut_border_px")
+        return None if v is None else float(v)
 
     @property
     def top_size_range_mm(self) -> dict | None:
@@ -267,6 +289,10 @@ def _from_mapping(data: dict, path: str | None, sha: str | None) -> Scene:
         if v is not None and (isinstance(v, bool) or not isinstance(v, (int, float))
                               or not math.isfinite(float(v))):
             raise SceneError(f"live.{key} must be a finite number or null, got {v!r}")
+    band = live.get("surface_support_band_mm")
+    if band is not None and (isinstance(band, bool) or not isinstance(band, (int, float))
+                             or not math.isfinite(float(band)) or not 0.0 < float(band) <= 50.0):
+        raise SceneError(f"live.surface_support_band_mm must be a number in (0, 50] or null, got {band!r}")
     live["top_size_range_mm"] = _validate_top_size_range(live.get("top_size_range_mm"))
     from .work_area import WorkAreaError, validate_work_area  # noqa: PLC0415
     try:
@@ -283,6 +309,12 @@ def _from_mapping(data: dict, path: str | None, sha: str | None) -> Scene:
         raise SceneError("live.fixed_floor requires depth_top.support: hidden_stand")
     if not isinstance(live.get("generic_cut_without_height"), bool):
         raise SceneError("live.generic_cut_without_height must be true or false")
+    if not isinstance(live.get("cut_requires_height"), bool):
+        raise SceneError("live.cut_requires_height must be true or false")
+    cbp = live.get("cut_border_px")
+    if cbp is not None and (isinstance(cbp, bool) or not isinstance(cbp, (int, float))
+                            or not (1.0 <= float(cbp) <= 100.0)):
+        raise SceneError(f"live.cut_border_px must be null or a number in [1, 100] px, got {cbp!r}")
     if live["driver_extrinsic"].get("fallback") is None:
         raise SceneError("live.driver_extrinsic.fallback must not be null")
     overrides = {k: v for k, v in data.items() if k not in _META_KEYS}
