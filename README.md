@@ -49,6 +49,14 @@ The address reaches the driver as the ros2_control hardware parameters `robot_ip
 Prefer the wired LAN for motion: Wi-Fi latency spikes (up to ~160 ms measured) can trip
 the 200 ms stale-STATUS fail-closed stop.
 
+Knife TCP per arm (tool_variant knife_c): the single-arm URDF carries the LEFT arm's calibrated knife TCP
+(pivot 2026-10-12, joint `igus_tool0_to_xeg32_tool_tip`) or, with xacro arg `knife_tcp_arm:=right`, the RIGHT
+arm's (pivot 2026-12-09, confirmed on the real arm 2026-12-11, then y -2.0 mm for the curved Gen 2 blade; the dual model `rebel_dual_table_description`
+uses the same two values). `rebel.launch.py knife_tcp_arm:=auto|left|right` (default `auto`: right when
+`robot_ip` is `192.168.3.12`, else left) and `move_group.launch.py knife_tcp_arm:=left|right` (default left, it has
+no `robot_ip`; pass `right` for the right arm) must agree; with `hardware_protocol:=rebel` move_group compares
+the driver's `/robot_description` TCP with its own and shuts down on a mismatch.
+
 ## Installation: Using docker ##
 
 Docker is optional; the supported Ubuntu and ROS 2 combinations above can run natively.

@@ -1,0 +1,58 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(systemctl --user list-units *)",
+      "Bash(systemctl --user is-active *)",
+      "Bash(ffprobe *)",
+      "Bash(nvidia-smi --query-gpu *)",
+      "Bash(systemctl --user show *)",
+      "Bash(dpkg -l *)",
+      "mcp__plugin_deleg8_deleg8__list",
+      "mcp__plugin_deleg8_deleg8__status",
+      "Bash(systemctl --user status *)",
+      "Bash(lsusb *)",
+      "mcp__t3-code__html_preview",
+      "Bash(apt-cache policy *)",
+      "Bash(orca terminal read *)",
+      "mcp__t3-code__t3_thread_read",
+      "mcp__t3-code__t3_thread_list",
+      "mcp__t3-code__orchestrator_capabilities"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Grep",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/home/farhan/.local/bin/graphify hook-guard search",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "Read|Glob",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/home/farhan/.local/bin/graphify hook-guard read",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "matcher": "compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/home/farhan/.local/bin/graphify hook-guard compact",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

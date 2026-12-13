@@ -4,6 +4,839 @@
 > current conversation.** Everything below marked "verified" was verified in isolated mock
 > (`ROS_LOCALHOST_ONLY=1`, unused `ROS_DOMAIN_ID`) or against a fake CRI server, not on the
 > real arm.
+## 2026-12-12 Fixed top-seam split for VLA data (builder + lead review; mock plan-only; UNCOMMITTED; MAIN install rebuilt 12:36)
+- New coordinator `top_split_mode: fixed` + `top_split_fixed_left_fraction` (YAML 0.70, operator; 5 % grid) and executor `top_cut_max_cut_fraction` (default 1.0).
+  Default mode stays `left_max`. Main install rebuilt (stack off; old binaries ~/igus_backups/main_install_before_fixedsplit_20261212; restore all three together); mock check on the main install OK. All gtests of both packages pass.
+- 24 recorded boxes: 70/75 % plan as many boxes as left_max, 80 % 20/24, 55 % 14/24 and never in the normal order. Recommended 70 %.
+  Evidence `scan_results/fixed_split_20261212/README.md`. Real arms untested. Switch on per session: `ros2 param set /dual_cut_coordinator top_split_mode fixed`.
+- 12-12 later (lead, Astra review; MAIN coordinator rebuilt): `debug_stop_at` also works when the full phase A is serial, so all four cut start points can be
+  checked in two runs (sequence: left side + right top; phases/top_first: left top + right side). Mock executed OK, real untested. Open: pre-existing
+  plan/execute admission race (not fixed); dual right side offsets still 11 / 4.2 mm vs 6 / 6.5 in r57-r59 (operator will re-measure). See the same README.
+
+## 2026-12-13 Repo cleanup review (Astra in a copy, lead checked; NOTHING DELETED, operator approval pending)
+- `scan_results/repo_cleanup_20261212/REPORT.md` + `delete_A.sh` (default = list only; `--apply` moves 66 paths, 124 MB, to `~/repo_cleanup_archive_<time>`).
+  Build 31/31 and mock dual + single-arm motions OK without them. 146 modified + 121 untracked entries exist only in this checkout: commit or back up first.
+
+## 2026-12-12 Detection: plain-language reject cause, lid tilt limit 6 deg, per-corner overhang check, SAM3 kept loaded (lead; Neon + Astra advised, operator "apply it"; MAIN INSTALL rebuilt ~12:40; detector start needed, real cell untested; UNCOMMITTED)
+- Why: 12-11 18:06-18:34 73 detections in a row were rejected on an OPEN lid (halves ~15-17 deg against each other) without saying so.
+- `live/diagnosis.py` (text only, decides nothing): each reject JSON gets `diagnosis` {cause, message, evidence}; a failed request puts the message first in `reason` and `diagnosis:<cause>` last in `reasons` (lid_open, box_at_border, wrong_size, no_box, seam_unclear, outline_unclear, frames_disagree, other). The node adds "Same problem N times in a row" and `same_cause_count` / `diagnosis` in ~/status last_result.
+- `run_right_cut.sh`: the same cause 3 times in a row pauses until Enter (`DETECT_SAME_CAUSE_STOP`, 0 = never; no terminal -> exit 1, nothing moved). Backup `run_right_cut.sh.bak_samecause_20261212`.
+- `truncation_recovery.flap_check_max_angle_deg` (default None; dual_arm_v1 6.0): lid halves tilted more than this -> reject stage `flap_check` (a consensus veto, not bypassed by the allow flags), also with an estimated seam line. NOT checked when no seam line exists at all (seam ambiguous). The step check stays shadow.
+- `r2_max_overhang_px` is compared corner by corner (`pipeline.overhang_worse_corners`); every rejection of the 12-11 rule is kept.
+- Node param `sam3_keepalive_s` 300 (0 = off): pings the SAM3 daemon so it does not unload after 20 idle min; its GPU memory stays in use while the node runs.
+- Checks: 24 captures old vs new identical (`scan_results/detect_hints_tilt_20261212/replay_old_vs_new_24.txt`; accepted angles max 4.2 deg); tilt check on the real open-lid clouds 15.2 / 15.5 deg -> rejected (whole-lid outline drawn by hand), closed box 0.4-1.2 deg; 235 rejected frames 12-03..12-11 classified (219/219 open lid, all border frames border); open-lid burst on the installed code gives the lid message. Tests: new test_flap_angle_gate.py, test_diagnosis.py + additions; a race in test_pool_warmed_only... (also in the old code) fixed. No real capture exercised the new per-corner rule (unit tests only).
+- Open (advice list, not done): stricter outward edge moves (all 10 accepted boxes > 446 mm used the depth rectangle), nested timing + fewer repeated plane fits, faster work-area crop, second DIMM.
+- Rollback: scan_results/detect_hints_tilt_20261212/rollback (src_*, install_*, run_right_cut.sh), or set flap_check_max_angle_deg null / sam3_keepalive_s 0.
+
+## 2026-12-11 Detection: rectangle overhang guard + depth-fitted front edge in the corner shift (lead; operator "fix the code"; MAIN INSTALL rebuilt ~18:10, detector restart needed; UNCOMMITTED)
+- Cause (cell r55, 17:27): the cut box was turned (-8.8 then -4.8 deg). Tries 1-4: front_left corner off the image bottom (correct reject). Tries 5-8: the cut top is no longer rectangular (front ~430 vs back ~446 mm); the R2 depth rectangle stuck out 20-30 px over empty space at front_left (front 452-465 mm) and won in some frames, the SAM3 outline in others; front_right flagged large_shift (SAM3 spilled ~20 px onto the front wall) -> consensus 0-1/3.
+- `reliability.r2_max_overhang_px` (default None; dual_arm_v1 10 -> 15 px at 1920): the rectangle is not used when a corner is > limit from the lid depth (5th nearest pixel within -10..+30 mm of the top plane) while the SAM3 outline's corners are within it; reason `r2_trim_overhang_original_used(...)` (consensus: measurement prefix r2_). `pipeline.quad_corner_overhang_px`.
+- `corner_checks.shift_skip_depth_fitted_edge` (default None; dual_arm_v1 true): an edge fitted by visible_edge_depth no longer counts in its corners' shift (both start points, before the nearest-start choice). `pipeline.shift_ref_skip_edges`.
+- failed_recent ring 3 -> 30 captures (`capture_staging.FAILED_RING_KEEP`), so a failing session can be replayed.
+- Replay (scratchpad detfail2/rp, 32 captures: 18 older incl. 14 r2-selected, 11 accepted today, the 3 kept rejects): 28 identical; 12-03 f12 446.8 -> 441.7 mm and 12-11 f30 450.0 -> 439.1 mm (both visually corrected: old edge was in the dark gap beside the box); 12-11 f61/f62 large_shift cleared -> the 61-63 burst now passes consensus 2/3 (old: 1/3). Tests: new test/core/test_r2_overhang.py; 207 passed in the touched files. Not fixed (no captures kept): a back_right wobble (right side 289-301 mm) in 6 of the 18 failed frames.
+- Rollback: scan_results/r2_overhang_20261211/rollback (src_* and install_* copies), or set the two scene keys to null.
+
+## 2026-12-08 Detection: 3 deg midline angle on the mutual seam path (lead; operator chose it; MAIN INSTALL rebuilt 05:2x, detector restart needed; UNCOMMITTED)
+- Cell failures 04:40-05:01: printed box, outline still (0.2 px) but the tape seam rotated to 2.0-2.2 deg off the outline midline (tape wrinkled at the left end) -> `generic_seam_unconfirmed` at the 2.0 deg gate on ~2/3 of frames -> consensus_not_reached.
+- New seam_estimator option `confirm_mutual_max_angle_deg` (default null = confirm_max_angle_deg), set 3.0 in `config/scenes/dual_arm_v1.yaml`: only on the mutual path (gap line and dark line within 10 mm of the midline AND within 1.5 mm / 2 deg of EACH OTHER); the observed gap line is published. Paths that already confirmed are unchanged.
+- Replay (dry run, --scene-config dual_arm_v1): old code reproduces the cell (103/105 rejected, 104/085 ok); new code 103/104/105 ok, seams within 0.5 px of each other on the visible gap; 085 identical. Only these 4 frames were replayed (operator needed it now): no broad regression sample yet.
+- Rollback: copy `scan_results/mutual_angle_20261208/rollback/` files back into the install (or revert the 3 src files and rebuild), restart the detector.
+
+## 2026-12-08 Scene camera shared-memory transport ON by default (lead; operator asked; real scene camera on isolated domain 177, no robot; UNCOMMITTED)
+- `rebel_cameras/cameras.launch.py`: `scene_shm` default `true` (was opt-in). Measured: DDS defaults gave a local subscriber 7.8-11.4 of 15 colour fps (gaps up to 1.7 s), the 64 MB SHM profile 15.0/15 on every stream; the detector's 3-frame capture wait median 0.38 s / max 1.08 s -> 0.22 / 0.26 s. `scene_shm:=false` restores DDS defaults.
+- Both SHM drivers (scene + wrist) now use `config/fastdds_large_images_localhost.xml` (UDPv4 whitelisted to 127.0.0.1) when the launch runs with `ROS_LOCALHOST_ONLY=1`; before, the profile silently dropped localhost-only and the camera was invisible to local-only subscribers. Checked: no-arg launch on domain 177 -> driver env = the localhost profile, DDS ports on 127.0.0.1, 15.0 Hz. The cell (LOCALHOST_ONLY=0) gets the unchanged profile. Takes effect at the next camera launch (symlink install; `rebel_cameras` rebuilt for the new XML). Not yet run on the real cell: if anything on `/camera` misbehaves, relaunch with `scene_shm:=false`.
+- Scripts/results: scratchpad only (`count.py`, `capprobe.py`); numbers also in memory scene-camera-dds-frame-loss.
+
+## 2026-11-30 Side probe at the LATERAL stop, side view forced, stop/cut levels, snapshot transfer (lead + builder mock; MOCK/offline only; OVERLAY `install_sideprobe_20261130`, NOT in the main install; real cell untested, UNCOMMITTED)
+
+- Real 11-30 L30 frames (offline): probe auto = top chain, ok 14/75; same frames with the side chain forced = ok 74/75. Auto never falls back to side because `edge_methods_disagree` is in NO_SIDE_FALLBACK_REASONS; blade_tip_calib had the same problem.
+- New: probe `--view-mode auto|side|top` (launch `view_mode`, box launch `probe_view_mode`), box launch `probe_left_calib`, `blade_tip_calib --view-mode` (default side). `side_cut_hover_probe`: lateral + raised stops (lateral = side view only), columns stop_kind / stop_level_deg / cut_level_deg (`--cut-level` required), baseline = one (stop kind, levels, view, offsets), apply/transfer refuse others, refuses a plan whose snapshot changed, new offline `transfer` (residual to the NEW snapshot after home + re-detection; refuses > 3 mm). Old CSV logs are refused (new columns).
+- Mock (scan_results/side_probe_lateral_20261130/README.md): side chain ok at the lateral stop for every level 0-50 when forced (auto switches to top from L20). r depends on the blade level for the same box (L0 -> L30: -4.3 toward / +2.9 up mm = TCP-vs-blade vector turning) -> measure at the cut level. e2e L30: transferred offsets put the cut start on snap2 exactly where the snap1 plan was; untransferred off by the shift. set_trial_params.sh works unchanged (set params, then left_cut.py plan --stop-at approach --entry lateral).
+- Offline contact calib from the 11-30 touch frames discarded (apex finder on a cardboard edge; blade at the top crease). Always check apex_overlays.png.
+- 07:20 (offline): apex finder fix in the WORKTREE only (`blade_tip.BG_PERCENTILE`, a corrugated edge in the window's left columns pulled the apex ~5 px onto the cardboard; test + real crops). Re-run = `scan_results/side_cut_camera_align_20261021/blade_tip_standoff_20261130d_finderfix` (apex 921.8/424.8, same pixel as 02:22 within 1 px; new hand-eye sha). Its -5.6 mm height "FAIL" is the 07:05 stop's own residual: no-contact depth = PLANNED standoff, so it is not an absolute blade tip; the hand-eye changes the apex numbers <= 0.3 mm (ANALYSIS.md there). Use for measure-only WITH a baseline from the same file; absolute only by contact on the flat side face. Overlay NOT rebuilt (the operator's probe runs from it; the probe does not use find_apex).
+
+## 2026-11-28 Side probe: stale blade calibration + raised-entry hover probe (2 builders + lead fixes; MOCK/offline only; OVERLAY `install_sideprobe_20261128`, NOT in the main install; real cell untested, UNCOMMITTED)
+
+- Cause of the 11-25 crosshair offset: the knife camera turned ~4 deg on its loose mount (handpiece -60 px, holder screw -43 px vs the 11-15 calibration frames); blade-tip calibration AND hand-eye are stale. Also the probe default hand-eye was the stale 10-13 file (now the 11-11 run_trim one). URDF TCP unchanged.
+- New: `side_cut_blade_check` (pre-cut PASS/FAIL + where the apex is now), probe `blade_calib_health` + reasons `blade_calib_mismatch` / `blade_tip_handeye_mismatch` (ok false), `blade_tip_calib --apex-guess/--prev-blade-tip`, `side_cut_hover_probe measure|baseline|apply` (read-only; offsets = baseline runs' offsets + (r - baseline), cap 4 mm), launch `none` = empty value, `save_live_frames_s`. Source: worktree side-cut-stability (230 + 19 tests pass).
+- Mock: at the raised hover and the cut start the probe uses the TOP chain for every level 25-50 (camera 49-74 deg from the top normal); recovered hidden offsets within 0.2 mm; e2e apply moved the cut start by the correction within 0.05 mm; a 60 px blade shift is refused. Dual coordinator side_probe is NOT raised-entry compatible (absolute up; fails closed by its cap).
+- Next (operator approval per motion step): fix mount -> blade check FAIL expected -> redo hand-eye + contact blade-tip calib -> top chain at the hover on real frames (measure only) -> measure-only trial runs -> baseline -> apply with a cut-start stop first. Full write-up: scan_results/side_probe_raised_20261128/REPORT.md. set_trial_params.sh hard-codes the offsets (left-arm thread's script).
+
+## 2026-11-19 Measured lid lift added to the side-cut up (2 builders + lead review fixes; advisor-fable reviewed; mock-verified both arms; in the MAIN INSTALL since 2026-11-19 11:2x (operator OK); real cell untested, UNCOMMITTED; rollback scan_results/side_edge_lift_20261119/rollback/)
+
+- Detector (seam-detection session) writes snapshot `side_edge_lift_m {left, right}`: lid 5-25 mm inside each side edge above the published plane (new 445x308 box: left 2.6-3.8, right 1.6-2.7 mm; old box -0.2). Since 2026-11-19 12:11 (seam session, main install) it is measured against the PUBLISHED plane (query_depth.recover_surface_points), so it matches surface_normal / the snapshot points by construction; values moved <= 0.37 mm on replay, all other snapshot keys identical. Not clamped by the detector (by design): out-of-range values are refused by the planner rather than omitted.
+- Executor planning param `left_cut_side_edge_lift_enabled` (default false = plans bit-identical): up = left_cut_offset_up_m + lift of this arm's face (right executor: file right via rotate_180), varying search only; lift outside [-3,+8] mm or sum outside [-8,+10] mm REFUSES; enabled + field absent = plans with WARN. Summary/log line "side edge lift: ...". New `side_edge_lift.hpp`, `test_side_edge_lift.cpp`.
+- UI card: switch "add measured lid lift to up" per arm (saved/restored, Reset = off), snapshot lift shown before Plan, used lift after Plan, red warnings (no line / snapshot without lift). Help text now says saved offsets ARE auto-restored. app.js deployed as a MERGE with the seam/inspection session's 10:50 and 11:15 edits (only the card hunks applied; their inspection.py / test untouched).
+- Operator: manual up must drop by the lift when on. Current up values to confirm (UI saved 2.5/3.1 mm 11-16 vs face_offsets.json 4.2/6.5 11-15). Real check: left_arm_single approach (tools/left_arm_single, --set the offsets) + ruler.
+
+## 2026-11-19 Angled side-cut blade for "wall outer" cartons (builder + lead fix; advisor-fable reviewed; mock-verified; in the MAIN INSTALL since 2026-11-19 (operator OK), real cell untested, UNCOMMITTED; rollback scan_results/angled_side_cut_20261119/rollback/)
+
+- Survey `scan_results/side_face_layers_20261118/`: box A (main test box, 39 runs) is WALL OUTER on both side faces (wall fold outermost, flap ends 5-6.5 mm behind the face); the parallel blade (dual overrides: 8 mm in, 7.5 mm under top) slices the fold. Box B (1 run) likely flaps outer. Scene camera cannot tell the two apart (`scan_results/scene_cam_face_layers_20261119/`); a knife-camera look before planning could.
+- New planning param `left_parallel_target_down_deg` (default 0 = bit-identical plans, checked on 2 cases): candidates ranked by |true blade down-angle - target| (fixed + varying search; `left_angled_blade.hpp`), refused if max_tilt or a theta_p cap is below the target, and (review fix) candidates with theta_p > target + step dropped. Mock box A, wedge tip (inward 0.005, up +0.004): 15/20/25 deg plan the full 298 mm stroke at constant angle; fixed search at 20 refused by the joint3 contact gate. 230 tests. Evidence `scan_results/angled_side_cut_20261119/` (README, impl/).
+- UI (2026-11-19, builder + lead CSS fix, in the MAIN INSTALL, UI was not running): "blade down-angle (deg)" on the Side-cut offsets card (left_parallel_target_down_deg, 0..25, optional key, saved/auto-restored like the offsets), and the achieved angle from the executor's "angled blade:" /rosout line per arm, with a WARNING when an angle > 0 is held but the plan returned no line. 769 UI tests; browser-checked on the stub backend (real /rosout path untested). Rollback tgz in scan_results/angled_side_cut_20261119/rollback/.
+- NOTE: the UI auto-restores saved offsets at start (offsets_auto_restore=True, the card's help text says otherwise) and Apply overwrites the saved file; the operator's usual left offsets were toward 7.5, up 2.5, back_up 2.5, top_across 1 mm (right 10 / 3.1 / 1.5 / 5).
+- Next (operator approval each): real left arm at 15 deg: air pass +10 mm knife off -> knife-off pass at gap height -> one cut; tape cut = pass/fail (steep start once failed to cut tape).
+
+## 2026-11-16/17 In-sequence knife-camera correction of the side cut + probe stability (builder + lead; advisor-fable x2; MOCK ONLY, in the MAIN INSTALL since 2026-11-17, UNCOMMITTED)
+
+- **Probe stability** (`src/side_cut_vision`, from worktree `.claude/worktrees/side-cut-stability`): ramp refinement off, corner opt-in, new fields `height_reference` (face_edge), `below_face_edge_mm`, `view_mode`; `scan_results/left_start_correction_20261115/probe_shift.py` has new guards. 147 tests pass.
+- **Coordinator** (`src/dual_cut_coordinator`, from worktree `.claude/worktrees/side-probe-correction`; new `side_probe.{hpp,cpp}`, `test_side_probe.cpp`): sequence mode only. Per arm `side_probe_mode_left|right` = off (default) | measure_only | apply; `side_probe_on_fail` = original (default) | stop. Plan time adds stationary "side probe measure" (dwell 4.0 s), "shift in" (1.2 s) before the side ENTRY and "shift out" (1.2 s) after the last FINISH/LIFT (~+6.4 s per arm). apply = quintic Cartesian shift + constant shift of ENTRY/CUT/FINISH, local re-validation of the shifted range with detected_carton shrunk by toward. Rule: toward = measured standoff - planned standoff; up = below_face_edge - (-1.8) (absolute). Caps toward 0..12, up -3..10 mm, acc 0.45 / vel 0.2 rad/s. Report: `side_probe` object per arm. 233 tests pass.
+- Mock evidence: `.claude/worktrees/side-probe-correction/scan_results/side_probe_correction_20261116/` (FK shift = requested to <0.01 mm, all fallbacks, mode off unchanged). Pre-deploy backup: scratchpad `main_before_side_probe_deploy.tgz`.
+- **Not done:** byte-compare of mode-off goals vs before (only segment-name compare); real cell untested. Right arm needs a blade-tip calibration before its probe numbers are usable.
+- **Next (operator approval needed for motion):** measure_only on the LEFT arm (watch frames used, still_dev, decision timing), then shorten the dwell; first apply with toward/up max 6 mm and `side_probe_on_fail=stop`.
+
+## 2026-11-14 GR00T (joint + EEF, one inference code; MERGED, EEF camera fit = stretch merged 11-15), new EEF models + script run from the page 11-15, goal-onehot model + "Add a model" page 11-16, hub readability, Run from the Models page, cutting UI look, install clean-up (UNCOMMITTED)
+
+Operator (2026-11-14, after seeing the hub): the look "is right but not easy to read"; "fix the groot model and since it has two model the
+regular one and the eef one so combine the inference code for it"; no observe mode on the real cameras for now; stay in mock (the robot is in
+use); the replay send race is OK ("i think its okay for the replay gap" = accepted residual, no lease inside the controller); the missing
+packages may go into the main install "if needed"; "remove the old build"; "use other subagent to revise the cutting ui looks"; the Models
+page must be able to Run a model too; "run this on hucenrotia ai" (my reading: do the heavy build / test work there).
+Evidence and briefs: `scan_results/vla_hub_groot_20261114/` (`BRIEF_HUB_LOOK.md`, `BRIEF_CUT_UI_LOOK.md`, `BRIEF_GROOT_REMOTE.md`, rollbacks
+`before_vla_hub.tar.gz`, `before_dual_cut_ui.tar.gz`).
+- DONE (lead): overlays `install_gate`, `install_patch`, `install_vision` and `build_gate`, `build_patch`, `build_vision` deleted (no process
+  used them; the main install is newer); the texts that pointed to them were updated (`tools/left_arm_single`, `src/side_cut_vision/README.md`,
+  `dual_cut_system.launch.py` log text).
+- DONE 2026-11-14 07:23 (after a reboot of this PC, no ROS process running): `install/{rebel_tcp_gui,side_tape_diag,srdf_collisions}`
+  and their `build/` folders deleted; `dual_cut_ui` rebuilt into the MAIN install (the new look and the fonts are installed; the
+  `install_ui` overlay was NOT rebuilt and still has the old look).
+- DONE 2026-11-14 hub readability + Run from the Models page (builder; lead read the file list, ran the tests and checked screenshots at
+  1440 / 1024 / 500 px, `scan_results/vla_hub_groot_20261114/shots_hub/`): base text 15px, nothing below 12px, new text tokens
+  (`--text #dedede`, `--text-2 #b4b1b1`, `--text-3 #a09d9d`, `--border #343333`), table header / zebra / hover rows, Run column on the
+  Models list (lead moved it next to Name), Run + hint + statistics tiles and runs table on the model page (shared code
+  `VH.modelStats`, `VH.modelRunButton` in `common.js`). Only `static/{style.css,common.js,datasets.js,models.js}`, the frontend smoke
+  tests and the README changed. Tests: 958 passed, 52 skipped (lead's own run). Report `SUMMARY_HUB_LOOK.txt`. The narrow icon rail is
+  68px now (was 56px).
+- DONE 2026-11-14 cutting UI look (builder; lead compared with the backup, ran the tests, checked a screenshot with the test stub,
+  `shots_cut_ui/main.png`): `src/dual_cut_ui/dual_cut_ui/static/style.css` rewritten with the hub's tokens and fonts
+  (`static/fonts/`, one `data_files` line in `setup.py`), `app.js` and `index.html` byte-identical, 3 new look tests, 643 passed,
+  11 skipped. The carton sketch keeps its blue background / lines (drawn by `core.py`, not touched). NOT in the install yet: needs
+  `colcon build --packages-select dual_cut_ui`, not done while the real stack runs from the main install. Report `SUMMARY_CUT_UI_LOOK.txt`.
+- DONE main install: `compal_cut_task_msgs` and `rebel_mocap_follower` built in (log `main_install_add_pkgs.log`); `install_bt` is
+  redundant now (not deleted, not asked).
+- DONE 2026-11-14 09:10 GR00T joint + EEF, MERGED INTO THIS TREE (Claude Sonnet on hucenrotia-ai, thread "GR00T joint+EEF unified
+  inference for vla_hub", folder `~/vla_groot_20261114/` there; lead fetched `result2/`, checked the four sha256, read the diff of the
+  production files, applied `changes.diff` with `patch -p2` (clean, identical to the remote tree file for file), ran the tests here).
+  Evidence: `scan_results/vla_hub_groot_20261114/remote_result2/{SUMMARY.txt,changes.diff,changed_files.tar.gz,evidence.tar.gz}`,
+  rollback `before_merge_groot.tar.gz`, screenshots after the merge `shots_merge/`.
+  - ONE client for both kinds: `tools/groot_inference/groot_ros_rollout.py` (optional config block `model.eef`; `process_groot_reply`
+    is the one function the terminal tool AND the hub use), shared `rebel_fk.py`, new configs
+    `rollout_config_right_mocap_eef_clean.yaml` (model B) / `_segmented.yaml` (model A), `replay_eef_logs.py`, `hf_offline_shim/`
+    (only with `GROOT_HF_OFFLINE=1`; off by default here), `start_server.sh info`. `james_client/` is kept as the record of 9 Nov.
+  - Hub: `variant: joint | eef` from the checkpoint, checkpoint step selection, identity of what the unit really runs, load progress,
+    refusal of a unit that runs another checkpoint, EEF gap in records / statistics, camera-key and arm check of the chosen dataset.
+    `config/targets.yaml` and the guard files are unchanged; no gate value of an existing config changed.
+  - Tests HERE after the merge (lead): hub 996 passed, 60 skipped; `groot_inference` 147 passed (client venv); `node --check` and
+    `py_compile` OK. On hucenrotia-ai (Docker): hub 992 passed / 63 skipped / 1 failed (needs the data drive, same on the snapshot),
+    mock end-to-end with the stub 12 passed, replay of the 25 real EEF logs (978 queries): 895 accepted by both, 82 refused by both,
+    1 refused only by the unified gates, 0 refused only by the EEF client.
+  - Real checkpoints there (A5000, offline): `real_right_3flaps` ready in 132 s, model B in 191 s, 6.3 GiB each; adoption after a hub
+    restart, second load 409, unload OK. Offline check joint model on its training set reproduces the old numbers (MAE 0.0074, ratio
+    to holding still 0.38). Mock robot, real models: joint = observe 30 queries, execute 60 s with 19 segments, no gate refused,
+    tracking RMS 0.014 deg; model B = observe 30 queries (EEF gap median 0.61 cm), execute ENDED BY THE HUB'S 60 deg ENVELOPE after 12
+    segments (66 deg from the start pose; no chunk gate refused). OPEN (operator): is 60 deg the right envelope for this task?
+  - NOT done: model A against a real server (checkpoint not copied; stub only); model B offline numbers are on a dataset it was not
+    trained on (plumbing check). Before any REAL run of an EEF model the unified terminal tool still needs: HardwareState / drive
+    monitor, stall stop, `--step` prompts, `--go-start` (`james_client` has them). Real model runs from the hub stay refused.
+  - Camera fit = STRETCH, MERGED 2026-11-15 (round 3 of the same remote thread, finished 2026-11-14 09:32; result in
+    `scan_results/vla_hub_groot_20261114/remote_result3/`, sha256 checked; backup of the 10 files `before_round3.tar.gz`). Operator
+    took the lead's recommendation on 2026-11-14 (the mocap recorder squashes the full 16:9 picture into 640x480; the colleague's
+    client and the 9 Nov runs stretched; NOT checked on the EEF training set itself, which is on the colleague's cluster). Both EEF
+    configs say `preprocess.fit: stretch` (nothing else in them changed, lead compared the parsed YAML); `refuse` / `crop` per run
+    with `--set preprocess.fit=...`; a config without the key is invalid, the code default stays `refuse`. Also: limits row and
+    run-form sentence say what the fit does (`policy_core.py`, `policy.js`), READMEs, tests. `test_frontend_smoke.py` hunk did not
+    apply (readability tests at the same place): its one new test was appended by hand. An EEF model now runs on a 16:9 dataset
+    in the hub (record says `fit: stretch`). The running hub was NOT restarted (a restart changes the token): it already reads the
+    configs per request; only the wording of the "camera fit" limits row is old until the next restart.
+    Tests here after the merge: groot_inference 149 passed; hub suite 1004 passed, 61 skipped (run alone). A first full run that
+    shared the machine with `graphify update` and the groot tests gave 12 errors, all in `test/robot/test_robot_manager_real.py`
+    (file not touched; passes alone 39/39; error text not kept, cause not confirmed, load is the guess). Remote (Docker): mock e2e 13 passed.
+    Stretch vs crop, model B on `real_right_3nov_clean_v1` (16:9, NOT its training set, config instruction, n 264): MAE ratio to
+    hold-still 1.750 / 1.770, first-step median 0.0166 / 0.0149 rad, cosine median 0.095 / 0.067, gate pass 91.3 / 90.9 %, EEF gap
+    median 0.80 / 0.68 cm. No real difference; the model is worse than holding still on this foreign set either way, so this does
+    not show which fit matches training.
+  - Left on hucenrotia-ai (ours): `~/vla_groot_20261114/` (`in/` 34 GB, `groot_home/` 31 GB, image `vla-groot-client:1`,
+    `work_round2/`, `result2/`, `result3/`), unit `vla-groot-result` (serves `result3/` on port 8766 to this PC only; can be stopped
+    now). The leftover socat PID 188682 is gone.
+  - The LAN share is gone: unit `vla-lan-share` stopped, folder `~/.cache/vla_lan_share_20261114` deleted.
+- DONE 2026-11-17 hub: model copy on an internal SSD, kept hub address, cutting-UI ideas carried over to the run flow (two builders in
+  parallel + lead; UNCOMMITTED; hub restarted twice while idle, LIVE). Operator: "keeping disk and an option to save the model on the SSD
+  would be nice, also inspect the changes that happened yesterday on the cutting ux, if we can apply that here apply it". Briefs
+  `scan_results/vla_hub_groot_20261114/BRIEF_LOCAL_COPY_TOKEN.md`, `BRIEF_RUNFLOW.md`; shots `shots_local_copy/`, `shots_runflow/`.
+  - **Copy on this computer** (`vla_hub/local_copy.py`, `model_server.py`, config `local_model_copies` in `config/vla_hub.yaml`): "On this
+    computer" block on a GR00T model's Run page; locations `system` (`~/.local/share/vla_hub/models`) and `ssd2`
+    (`/media/farhan/FE7A74E27A7498DB/vla_hub_models`, the Windows data disk, desktop-mounted, may be absent after a reboot). Copy = separate
+    low-priority process into `.partial`, sha256 of what was read, local re-read compared, manifest `<step>.vla_hub_copy.json` next to the
+    folder. A load uses the copy only while every local AND drive file still has the recorded size + mtime (drive = reference). A server
+    started from a copy is reported with the CATALOG path (`identity.checkpoint`) + `checkpoint_local`, so `script_run._foreign_match` is
+    unchanged. Refusals: copy during a hub load / script run / terminal script; load of a step being copied; remove while a server runs
+    from it. `min_free_after_gb: 10`: `/` (4.0 GB free, 100 %) cannot take a copy today.
+  - **MEASURED by the lead on real data** (separate test hub, port 8198, own unit `groot-server-leadtest` port 5557, test folder on the
+    second SSD, all removed afterwards; the operator's `groot-server` pid 2043783 untouched): copy of `new_mocap_flaps_norm` step 6000
+    (12.6 GB) 182 s at 78 MB/s; load from the copy **341 s (5 min 41 s)** against about 11 min from the drive; remove refused while loaded,
+    done after unload. NOT 3 min as guessed: the server's venv (15 GB), the Isaac-GR00T code and `hf_home` are also on the drive
+    (`~/groot` is a link to it). Moving those to an internal disk is the next step for load time (NOT done; needs room on `/` or a venv on
+    the NTFS disk). Side effect of the test: `<drive>/groot/logs/server.log` now has the test server's start as its LAST marker, so
+    `start_server.sh logs` shows those lines until the next real start.
+  - **Kept address** (`auth.py`, `__main__.py`): token in `~/.cache/vla_hub/token` (0600; next to the URL file, so a test hub with its own
+    `VLA_HUB_URL_FILE` never reads it); `--new-token`, `--per-run-token`. Verified on the live hub: same URL after two restarts. Media
+    cookie and the Robot page's control id are still per run (videos need a reload, Robot page "Take control" again).
+  - **From the cutting UI's 2026-11-16 changes** (saved offsets, approve-all / sticky switches, draw-to-label + cut statistics, lag fix):
+    the script card remembers the last STARTED settings per model and the ROS values per target (`<store>/script_runs/last_settings.json`;
+    order: this tab's edits > last run > defaults; "Back to the defaults"); "Run again with the same settings" (goes to the checks and the
+    confirmation, never starts by itself) and "Use these settings" per history row; "How did it go?" (Success / Partial / Fail + note) on
+    the ended run and an outcome control in the Runs list, both writing the Runs page's sidecar; "Results so far" per model and flap
+    (`runs.model_tally`, built with the catalog, not per poll) on the script card and on the Runs page filtered to a model. Lag check:
+    polled requests answer in 1-6 ms (`/api/runs` 3.8 s only when its 30 s cache refreshes): nothing to fix. The confirmation click for a
+    moving run stays.
+  - Tests: full suite by the lead **1416 passed, 68 skipped** (was 1301). NOT tested: a copy onto `/`; a real-target run with remembered
+    settings; a rating of a real run from the page; Models-page line per model (not built).
+  - 2026-11-17 archives DELETED on the operator's word ("if the model is already unpacked, delete the model"): the four model `.tar` in
+    `~/Downloads` (new_mocap_flaps_norm, new_mocap_flaps_segmented_rebel_lid_eef, rebel_front_5ep_wp_eef, wp_by_rounds_v21_eef), after
+    every file in each was compared by sha256 with the unpacked model on the drive (all the same, incl. the script and instruction text of
+    new_mocap_flaps_norm under `guides/`). `/` went from 4.1 GB to 51 GB free, so the System SSD can now take model copies too.
+  - 2026-11-17 (afternoon, lead, small) pages hung for minutes: the catalog rescans the drive every 30 s under its lock and the drive was
+    saturated by other sessions (a `find /` walking the whole drive, bag analyses). Fix `Catalog._get` (`vla_hub/catalog.py`): an expired
+    state is handed out at once while ONE background thread rescans; only the first read and the read after `refresh()` / `invalidate()`
+    wait (so an import's last step or a rating can still wait on a busy drive). Test `test/test_catalog_stale.py`; suite 1422 passed,
+    66 skipped (run in two parts: the first full run stalled on the busy drive and was stopped). Hub restarted (same address).
+    On the operator's word the terminal-started `groot-server` (wp_by_rounds_v21_eef) was stopped; new archive
+    `~/Downloads/wp_fast_flaps_rebel_eef.tar` is the operator's first own try of "Add a model" (another thread unpacks the same
+    archive by hand to `/media/farhan/FE7A74E27A7498DB/gr00t_models`: not the hub's, the hub does not see it).
+  - 2026-11-17 (evening, builder; lead reviewed + 290 tests re-run) "Add a model" has "Where to keep it": drive only (default) or drive +
+    a copy on a `local_model_copies` location; field `local_copy` of `import_model`, checked before unpacking; after the import the copy
+    of the highest step is started through `ModelServer.copy_start` (all its refusals apply; a refusal leaves the import done and says
+    so). Brief `scan_results/vla_hub_groot_20261114/BRIEF_IMPORT_COPY.md`, shots `shots_import_copy/`, tests
+    `test/test_model_import_copy.py`, `test/test_frontend_import_copy.py`; builder's full run 1451 passed, 68 skipped. Hub restarted.
+    REAL test 2026-11-18 (lead, operator's request): `wp_fast_flaps_rebel_eef.tar` imported, Runs like new_mocap_flaps_norm (page:
+    steps spaced differently, 0..15 step 1 vs 0..30 step 2: CHECK before a robot run), copy on ssd2: unpack ~3 min, copy 159 s, step
+    4000 `valid`. Its bundled gr00t_real_infer.py is a newer version with flap_monitor + flap_reference_wp_fast.npz (kept for reference,
+    not run). Another session keeps a hand copy in `/media/farhan/FE7A74E27A7498DB/gr00t_models` and serves it from a terminal.
+  - 2026-11-18 (builder; lead reviewed + 231 tests re-run; builder full run 1493 passed, 68 skipped) opt-in LAN access on the
+    operator's word ("do the code change", after being told: plain HTTP, token visible on the network, real-robot script start
+    possible): `--lan IFACE|ADDR` (+ `--lan-net`), listens on 127.0.0.1 + that address only, clients outside its subnet 403 before
+    routing, Host/Origin accept that address, `~/.cache/vla_hub/url_lan`. Brief `BRIEF_LAN_ACCESS.md`, `vla_hub/lan.py`,
+    `test/test_lan_access.py`. The hub unit now runs with `--lan wlo1` (192.168.50.46). ufw is ACTIVE: the rule
+    `sudo ufw allow from 192.168.50.0/24 to any port 8097 proto tcp` is NOT added yet (sudo prompt not answered). Note: the Wi-Fi
+    network also holds the robot controller's Wi-Fi address (192.168.50.133); never use `--lan enp4s0` (wired robot network).
+    Start command now: `systemd-run --user --unit=vla-hub --collect --working-directory=<repo> <repo>/tools/vla_hub/run_vla_hub.sh --no-open --lan wlo1`.
+  - 2026-11-18 (builder; lead reviewed + 355 related tests re-run; builder full run 1545 passed, 68 skipped) Robot page card "Real robot
+    driver" on the operator's word ("its okay we can run it since the local is only lab network, so the button just run the terminal
+    command"): start / stop `ros2 launch rebel_dual_table_description dual_table.launch.py hardware_protocol:=rebel` as systemd user unit
+    `vla-real-stack` (wrapper `tools/vla_hub/run_real_stack.sh`), domain / localhost fields prefilled from the last values used on `real`
+    (else config: 11), confirmation for start and stop, refused while any real ros2_control_node runs (one stack per cell) or any node on
+    the chosen domain. A driver started in a terminal is shown, never stopped. Brief `BRIEF_REAL_STACK_BUTTON.md`, shots
+    `shots_real_stack/`. NOT tested with the real launch (never by an agent). allow_motion unchanged (false).
+  - 2026-11-18 (builder; lead reviewed + 237 related tests re-run; builder full run 1585 passed, 68 skipped, 1 timing test failed once,
+    passes alone) script card finds the five robot names (joint states topic, arm prefix, head / wrist camera topic, controller) on the
+    chosen domain: one read-only rclpy child (`vla_hub/robot/name_detect_child.py`, list topics + one JointState message, 8 s cap),
+    tags found / choose one / not on the robot, typed values win, never blocks a run. INCIDENT: the builder's test hub auto-filled
+    domain 15 from the operator's running real stack and made one ~5 s read-only look there (subscribed /joint_states); reported.
+    NOT tested on the real robot graph.
+  - 2026-11-19 (builder; lead reviewed + 235 related tests re-run) the script card's arm prefix may be EMPTY (robot with plain
+    joint1..joint6, single-arm launch): sent as `--arm-prefix ""`, detected (`""` found when it is the only set; a side match wins),
+    the only FollowJointTrajectory server is proposed when the prefix is empty; hint "Empty = no prefix". Lead fixed the test
+    `test_an_imported_profile_naming_a_missing_script...` (read caplog; it failed under pytest's log capture). `test_token_file.py::
+    test_two_runs...` fails only while the HDD is saturated (the first catalog build reads dataset parquet files; IO pressure ~14 %).
+    The operator's hub `vla-hub` was found STOPPED (clean stop 2026-11-18 19:25, before the 21:12 reboot); restarted 11-19 with --lan wlo1.
+  - 2026-11-19 UI declutter (operator: "too much text"): Sol (gpt-6.2-sol) 5/10 and Fable 4.5/10 rated the pages
+    (`scan_results/vla_hub_groot_20261114/REVIEW_UI_ANSWERS.md`); two builders in parallel (Robot page / other pages, briefs
+    `BRIEF_UI_DECLUTTER_*.md`). New shared helpers `VH.fold` (details with remembered state) and `VH.help` ((?) tooltip) in
+    common.js; Robot page: status strip, "Inference server" card, tabs (terminal script / hub client / replay), checks: only
+    non-ok inline + "N checks ok" fold, command behind "Show command" (full in the confirmation); `script_note` check no longer
+    "ok" (non-blocking); Runs: 6 columns + "More columns", 25 per page; model page: one run history (5 + show all), folds.
+    Page heights (real data, 1440 px): runs 16772 -> 1708 px, robot 3968 -> 1870, GR00T model 5771 -> 2062
+    (`shots_ui_review/` before, `shots_ui_after/` after). Nothing removed. Not exercised: a real-target run with the new layout.
+    Note: another session deleted the TurboVLA runs on the drive (operator request there) and moved this week's GR00T
+    checkpoints to /home/farhan/gr00t_models with symlinks left on the drive; the hub lists 10 GR00T models, 0 TurboVLA.
+    Round 2 rating 7/7 -> round-3 builder fixes (`BRIEF_UI_ROUND3.md`: scoped replay warning, note_mock not ok, shared mock
+    stack row, "Set up run ›", nowrap key columns, empty states once, job identity, VH.help disclosure) -> round 3: Sol 8
+    (Robot 7), Fable 8 (Robot 8) (`REVIEW_UI_ANSWERS_3.md`). Full suite 1635 passed (test_live_catalog deselected: it still
+    expects >= 4 TurboVLA models). OPEN (both reviewers): a page-level REAL cue for the Terminal script's real target (strip
+    item + realFlags), replay tab label "mock only (real: plan)", guard "Names checked on domain undefined" (script_run.js:293);
+    Fable: Models row height, duplicate offline tile, sticky-th band in More-columns tables.
+    Rounds 4-5 (builder, `BRIEF_UI_ROUND4.md`, `_ROUND5.md`): page-level REAL cue for the Terminal script target (strip item,
+    badge "TERMINAL TARGET: REAL", sticky red domain line, "Review real arm motion" / "Start real arm motion"); preview
+    sequencing + server-checked `spec_digest` (`script_run.py` `spec_digest`, `start(expect_digest)`, 409 on mismatch,
+    required for moving/confirmed/real starts); names-not-checked note; model_server status never builds the catalog on the
+    request thread (`catalog.peek_models`; fresh hub status 0.2 s instead of > 60 s). Lead: test_token_file start_hub now
+    isolates every data root (the two subprocess-hub tests read the real drive before). Full suite 1669 passed.
+    Round 5 scores: Sol 8 (Robot 7.5), Fable 8.5 (Robot 8.5) (`REVIEW_UI_ANSWERS_5.md`). OPEN, found by BOTH: the confirm
+    card is keyed to the spec, not the digest: a same-key preview in flight when the card opens can swap ui.pv (new
+    command/digest) under a ticked box and doStart sends the new digest (script_run.js ~:216-225, :555, :606) -> bind ack
+    and Start to the digest captured when the card opened. Also open: server checkpoint identity not in the digest (Sol M,
+    Fable S); sticky cue overlaps the confirm heading; :992 sets ui.pv without pvSpec/previewKey; stale "checks ok" while
+    updating; tools/vla_hub is untracked (not versioned); no real-hub screenshot of the real-target flow yet.
+    FIXED 11-19 (lead, operator "implement the fable fix"): the card captures `ui.confirmDigest`/`confirmSpec` when it opens
+    (`openConfirm`), closes when `ui.pv.spec_digest` changes, `doStart` sends the captured spec + digest (taken before any
+    await), a 409 asks for a fresh preview; :992 now sets pvSpec/previewKey. Test R5 in `test/frontend_round5.js` (fails on
+    the old code, passes now); full suite 1671 passed. Still open: checkpoint identity in the digest, the small UI items above.
+    11-19 lead: Models "Last change" back as a default column (MM-DD, full date in title; declutter had hidden it).
+    Round 6 (operator "review the ui and ux of all pages" + "okay start it"): UI/UX review with UX_FEATURE_STEPS.md (95
+    features) -> Sol UI 8 / UX 7, Fable UI 8 / UX 7.5 (REVIEW_UI_ANSWERS_6.md). Builder (BRIEF_UI_ROUND6.md) did: real
+    card names the resolved arm (was always "right"), lists the notes, shows the server line; the preview's `server` block
+    (backend, model, checkpoint, step, stub, outside, port, instance unit/pid/started_epoch) is IN spec_digest, so a
+    same-port server replacement after the confirmation is a 409; cue overlap, "checks: updating…"; Models status as a dot
+    (date column fits); Runs default columns Time/Model/Instruction/Duration/End/Outcome + "N runs not rated" chip, run
+    page rating saves at once; Robot model picker on the plain page, another model's failed server worded as such, outside
+    driver domain labelled apart; LAN line one line. Lead polish: date header wraps, driver section one line. Full suite
+    1696 passed. NOT done (later): Reports index, replay click count, Software stop placeholder, dataset-link placement.
+    Round 7 (11-20, operator "fix the item that needed first then rate"; builder, BRIEF_UI_ROUND7.md): Software stop always
+    in the top bar (grey/disabled when idle) + state line (sent / ended / standstill), Reports index (filter, count, folds,
+    10 rows + Show all), mock replay auto-Plan from an entry query + merged "Confirm and start replay (mock)" (page sends
+    the first Confirm itself, mock only), model page "Link datasets" row (`?link=1`), dataset page order, Models name
+    filter. Full suite 1716 passed. Re-rating: Sol and Fable both UI 8.5 / UX 8 (REVIEW_UI_ANSWERS_7.md).
+    FIXED 11-20 (operator "okay fix it"; builder, BRIEF_UI_STOPLINE.md): the stop state line is tied to the run actually
+    stopped (stop response `stopped_run_id`/`stopped_real`, `script_run_id`/`script_real`; summary `cancel_confirmed`;
+    standstill/cancel read only from the job with that run_id), "Cancel NOT confirmed" shown, three "Stop sent" wordings,
+    bad and real-"unknown: check the arm" (warn) lines never auto-clear (× dismiss), line in an overlay strip (no top-bar
+    height). Lead checked: the stale-job test fails on the old app.js, passes now; full suite 1730 passed; hub restarted.
+    OPEN (operator 11-20 "leave it as it is for now"): replay auto-confirm not bound to the Start response's job id (robot.js:861/:1215) and has
+    no expiry while planning; digest: outside server by pid only, checkpoint by path only; small polish (Runs End status,
+    Reports cap 100 / video-only, Models filter vs charts, dataset link wall). `names_on_robot` stays a non-blocking note
+    (operator decision 11-20, Fable had suggested blocking or a second tick).
+    11-25 operator "setup the new mocap_fb_gr00t" (~/Downloads/mocap_fb_gr00t-20261124T122545Z-1-001.zip, colleague's
+    thor_flaps_48ep, GR00T N1.7, right arm, front OR back flap, 3 cameras head / wrist_right / knife_left, guide THOR_FLAPS.md):
+    the archive holds the DATASET and the run scripts, NOT the checkpoint (checkpoint-3000/-6000 are on nano4). Lead unpacked
+    the dataset to <drive>/datasets/thor_flaps_segmented (48 ep, 30 fps; the hub catalog lists it) and the scripts to
+    <drive>/groot/guides/thor_flaps_48ep/run_as_received/ (gr00t_real_infer.py = nov15 sha 2f1f7e10, rebel_fk.py = 3f1c625e,
+    flap_monitor.py = the colleague's REAL one ce27ab4e, gr00t_real_infer_thor_flaps.py 85b3f0ce). NOT done: checkpoint
+    (operator fetches it from nano4 as .tar/.tgz into ~/Downloads, then "Add a model"); hub script-run support (script_run.py
+    requires --model-type and knows two camera topics; the thor script takes --flap front|back and --knife-left-topic, and its
+    knife_left default topic is unconfirmed on the real cell); nov15's placeholder flap_monitor.py left unchanged.
+    CORRECTION (operator): the model IS on this PC: ~/gr00t_models/mocap_fb_gr00t/mocap_flaps_eef/thor_flaps_48ep_eef_config/
+    checkpoint-10000 (Gr00tN1d7, 12 GB; .tar next to it, 11-25 16:43), set up 11-24 for terminal runs there (run_thor.sh,
+    thor_run.py = 4:3 centre crop, go_start_pose.py, RUN.txt; cell topics: head /camera/color/image_raw/compressed, wrist_right
+    /arm_right/gripper_camera/image_raw/compressed, knife_left /arm_left/wrist_camera/color/image_raw/compressed). That folder
+    belongs to the other session's area: read only. Not in the hub yet (no import, no script-run support).
+    11-25 operator "have it in the same script, running it also runs the server and the inference" (builder, lead checked
+    the diff): run_thor.sh there now starts or reuses a LOCAL server (unit groot-thor, 127.0.0.1:5557, checkpoint-10000;
+    refuses another checkpoint or a foreign server on the port; `server` / `status` / `stop`; REMOTE=1 = old nano4 path),
+    then runs the inference unchanged; the server stays up. Original kept as run_thor.sh.orig_20261125; RUN.txt updated.
+    Tested with a test unit on 5558: load 33 s, reuse 0.08 s, one real inference from episode 0 frame 0 returned a chunk
+    near the front start pose, refuse cases, dry chain on domain 189 stops at the camera wait; GPU freed. NOT run on the robot.
+  - DONE 2026-11-26 hub (builders, UNCOMMITTED; briefs BRIEF_OTHER_MODELS.md, BRIEF_BUTTON_FEEDBACK.md):
+    (a) Add a model takes .zip too and the kinds groot / lerobot (ACT...) / dit, others refused; non-GR00T go to `models_home`
+    (<drive>/models/<id>), listed with runnable:false (no hub run, model server refuses, hidden from the Robot model pick).
+    Every model has an image fit (crop | stretch | unknown; asked on import, editable on the model page, <store>/model_image_fit.yaml);
+    info only, nothing in the run path reads it. thor_act was trained on thor_all = the stretched dataset_v2 sets, but its
+    run_thor_act.sh crops: check before real runs. (b) every button: spinner / aria-busy / disabled while its request runs,
+    double press swallowed, stop / cancel controls never disabled, activity bar after 400 ms, wording ("Cancelling..."...).
+    Full suite 1787 passed; test_live_catalog (known) and test_job_env_is_exactly_the_target_env (timing flake under load,
+    passes alone and in its file twice) failed. The hub was not running; not restarted.
+  - DONE 2026-11-26 hub trim (builder, BRIEF_HUB_TRIM.md): measured on the real catalog, every warm GET <= 31 ms; the lag was the
+    first page after a start (drive scan, 1-12 s) -> Catalog.warm() in a thread at start; episode_series double jsonable removed
+    (35-43 -> 25-31 ms); unused imports/locals + validate_script_args + 2 CSS rules removed; safety files (guard, lease, hwcheck,
+    script_run, replay/policy_job) left as they are. JSON of 20 GETs byte-identical. Suite 1790 passed, only test_live_catalog failed.
+    Left for the operator: pyarrow preload (-1.1 s first episode, +78 MB), Downloads listing per import-page poll (15 ms).
+  - DONE 2026-11-26 (operator "78 mb is fine ... ask fable ... apply it"): pyarrow preload in Catalog.warm (datasets.warm_reader,
+    one meta/tasks.parquet read; lead). Fable review applied by builder: versioned static files long-cached (fonts 1 day),
+    background catalog rebuild outside the lock with a generation counter, build-time log, other-model walk memoised,
+    memo_ttl_s 30 -> 90 (terminal runs show up within 90 s or on Refresh), ros_check once per /api/robot poll, gzip only with --lan.
+    Fable advised against payload trimming / JS lazy-loading (not worth it on localhost). Suite 1795 passed, test_live_catalog failed.
+  - DONE 2026-12-02 (operator "after the previous pc clean it causing the server to broke"; lead): the 12-01 offload
+    (~/HDD_offload_2026-12-01.log) left HDD checkpoints/new_mocap_flaps_norm/checkpoint-6000 and .../new_mocap_flaps_segmented_rebel_lid_eef/
+    checkpoint-12000 as link LOOPS (HDD -> ~/gr00t_models/<m> -> HDD); DirEntry.is_dir raised ELOOP and every catalog page answered 500.
+    Fix: util.scandir_safe returns SafeEntry (is_dir/is_file never raise); find_groot_models warns per unreadable link and skips it.
+    Test test_models.py::test_link_loops_and_dead_links_do_not_break_the_catalog; suite 1795 passed (test_live_catalog deselected).
+    Hub restarted (vla-hub, --lan wlo1), all pages 200. THE TWO MODELS' WEIGHTS ARE GONE LOCALLY: the offload verified against the HDD
+    "backup", which was only a symlink to the SSD copy, then rm -rf'd the SSD copy. wp_by_rounds_v21_eef's SSD target was already missing.
+    Dead links left in place (deleting them needs the operator's OK). Recovery = the original archives (colleague / training box).
+  - DONE 2026-12-04 (operator "why i cant import ... rightfix_aug400.tar, adjust it and also import it parallel"; builder, lead review): "Add a model" now accepts a GR00T package whose weights are in a folder named plain `checkpoint` (only as the single checkpoint; step from trainer_state global_step, else conf.yaml max_steps; extracted as `checkpoint-<step>`), and runs up to `model_import_max_parallel` (default 2, 1..4) imports at once (jobs `model_import:<id>`, per-import progress/cancel; same archive / same id refused; free-space check subtracts running imports). Imported `wp3cams_BFRL_rightfix_aug400` (checkpoint-20000, right eef, from seq_BFRL_aug400 ckpt 80000, same I/O) WITHOUT run settings (no template: the same-kind models have none); weight SHA256 OK vs the package. Suite 1848 passed. UNCOMMITTED. Client folder ~/gr00t_models/wp3cams_BFRL_rightfix_aug400 (operator OK 12-04): aug400 client files copied unchanged + the new model's small config files (identity for the run record; NO weights there, server loads them from the drive via the hub), run_cell.sh header/echo updated; its 23 copied client tests pass. Off-track reference still the _aug one.
+  - DONE 2026-12-04 (operator "import all the log run that has been recorded" with their labels; builder, brief BRIEF_RECORDED_RUNS.md,
+    UNCOMMITTED): config recorded_run_roots (default ~/gr00t_models; <root>/*/real_infer_logs and */*/real_infer_logs, read-only):
+    565 runs (jsonl + paired <ts>_rec recorder folder = one run; recorder-only ACT folders = kind `recorded`), model link by folder
+    name. Trial labels from <model>/trials/<session>/trials.jsonl (189/189 matched, aug400): outcome = hub rating, else derived
+    (success only when EVERY flap of the trial opened (lead fix 12-04: 4-flap chains that stopped early were "success"), some opened/partial -> partial, else fail; unsafe = fail; nothing attempted -> unknown; rule applied after the memo), derived
+    on read, never written to the sidecar; runs filter by session. Recorder media via /media/run_rec (only files the scan listed);
+    MPEG-4 Part 2 videos get an on-demand H.264 copy in <store>/cache/rec_video (vla_hub/rec_video.py, one ffmpeg at a time,
+    cap rec_video_cache_gb 5). Live: 727 runs, first video 0.3 s, cached 0.002 s. Cold catalog build after hub start 10 s (was ~6 s).
+    Suite 1827 passed (test_live_catalog deselected, known). Live: 60 success, 31 partial, 94 fail, 4 unknown.
+  - Open for the operator: the 26 terminal runs of 11-16 are unrated (20 + 6); whether to move the server environment off the drive.
+- DONE 2026-11-16 (late evening) hub "run a model" workflow review + six improvements (builder + lead; UNCOMMITTED). Operator:
+  "Yes add that too [stop button], evaluate all the workflow and if we can improve it improve it". Facts behind the choices: 26 real
+  runs that day were all from a terminal, none from the hub; a bag was recorded by hand (4 bags, 17 GB, once without the drive-status
+  topic); switching models needed a terminal; the drive is NTFS over fuse (a load = about 11 min).
+  - A `stop_outside_server {backend, pid}` (`vla_hub/model_server.py` `stop_outside`): the hub may now stop a server it did not
+    start, ONLY by this explicit action after the page's confirmation. Refused unless: state `foreign`, the unit's fresh MainPID
+    equals `pid`, no hub load / script run / robot job is active, and no terminal client of this user runs (read-only /proc scan for
+    `gr00t_real_infer.py` / `groot_ros_rollout.py`, never signalled). Page: "Stop this server" and "Switch to this model" (stop or
+    unload, then load).
+  - B `record_bag` on a script run: `ros2 bag record -o <run_dir>/bag` of joint states, both camera topics and the arm's
+    `hardware_state_topic`, started just before the script and stopped on every end path; best effort (never blocks or stops the
+    run). Page default: ticked for a moving run on a real target.
+  - C Runs page: hub script runs (exact model from `command.json`) and the terminal logs under `groot/guides/**/real_infer_logs`
+    (model from the folder name; the `--model-type` guess is no longer used for goal-onehot logs or under `guides/`). The 26 runs of
+    the day are listed with the right model.
+  - D `#/robot?model=<id>`: heading "Run a model", order = server card, script card, then the hub's own mock client as its own card.
+    E ROS domain: warning when no detected stack has the run's values, fill-in when exactly one non-mock stack runs (not when another
+    session's mock stack is up too; then the "Use" button). F tab title says when a load finished.
+  - Checked by the lead: full suite 1301 passed, 68 skipped; hub restarted 18:51 and again after two wording edits; live: a stop with
+    a wrong pid is refused and `groot-server` kept its pid; previews with the bag; the Runs API. The builder stopped a DUMMY unit
+    through the real `systemctl` path and recorded a real bag on domain 187. NOT run: stopping or switching the real server, a script
+    run from the page on the mock or the real robot, a bag on the real domain.
+  - Not built (operator decisions): a local copy of the checkpoints on the internal disk (would cut the load from about 11 min to
+    roughly the 3 min of a warm reload, but needs about 12 GB per model and / has 23 GB free with 37 GB of archives in `~/Downloads`);
+    keeping the hub's address the same across restarts; a button for an archive's script (stays a deliberate edit of
+    `script_runs.yaml`). Evidence `scan_results/vla_hub_groot_20261114/{BRIEF_WORKFLOW.md, shots_workflow/}`.
+- DONE 2026-11-16 (evening) hub script-run card matches what the operator ran in the terminal (builder + lead; UNCOMMITTED).
+  Operator: "you can see this [inference thread] to see the parameter that can be set to run so adjust it on the ui too".
+  - What the operator did by hand that day (20 real runs of the colleague's script with `new_mocap_flaps_norm`, logs in
+    `<drive>/groot/guides/new_mocap_flaps_norm/run_as_received/real_infer_logs/`): flap Back 12 / Front 6 / Right 2, speed 0.5 or 1.0,
+    `--go-start` on 18 / off 2, `--max-steps` 1500 or 3000, `--step` 3 times. The inference thread made the folder `run_as_received/`
+    (colleague's 15 Nov script unchanged, `rebel_fk.py`, and a PLACEHOLDER `flap_monitor.py` written by that thread on the operator's
+    "just use the james code": the off-track monitor is off). At 16:38 that thread switched `groot-server` to `wp_by_rounds_v21_eef`.
+  - `config/script_runs.yaml` new shape: `python`, `default_script`, `scripts.<name>` (`path`, `sha256`, `files` = every imported file
+    pinned, `features`, `note`), `models.<id>.script`. `nov09` = the 9 Nov file (four older models), `nov15` = `run_as_received/`
+    (`new_mocap_flaps_norm`, args `--model-type segmented --goal-onehot`). The file is re-read per preview / start. When the
+    colleague's real `flap_monitor.py` arrives: copy it there, replace its hash, delete the `note` (the yaml header says how).
+  - New run options (server-side validated, `vla_hub/robot/script_run.py`): `go_start` (off removes `--go-start`), `max_steps`
+    1..20000 (replaces the profile's value, never doubled), `start_pose` (6 numbers inside the ReBeL joint limits, passed as ONE
+    token `--start-pose=...`; checked against the real script's parser: the space form fails for a negative first value). Preview
+    returns `last_end_pose` (last logged `q` of the newest finished moving hub run of that model and target; it is the pose at the
+    start of the last round, not the exact end). Page: checkbox, step limit with a time estimate, six pose fields + "Use the end of
+    the last run", first-motion sentence on the confirmation card, "Use" next to a detected ROS stack, options in the history table.
+  - Model server truth (`vla_hub/model_server.py`): a unit that is active with another MainPID than the recorded one is no longer
+    reported as the hub's ready server (it was: the hub said `new_mocap_flaps_norm` for 80 min while `wp_by_rounds_v21_eef` ran). A
+    server started outside the hub now shows what it runs (model, step, answers ping; cached per MainPID). The script run accepts
+    such a server when its checkpoint is verified to be this model's; the hub still never stops it (terminal:
+    `systemctl --user stop groot-server`) and the hub's own model run keeps its rule.
+  - Checked by the lead: full suite 1249 passed, 67 skipped; hub restarted 17:50 (idle; new token); live previews: the
+    `wp_by_rounds_v21_eef` command equals the terminal command of the thread and its server check passes (started outside the hub,
+    verified); `new_mocap_flaps_norm` gives `... --goal-onehot ... --goal-sequence LidBack --execute --speed-scale 0.5 [--max-steps 600]
+    [--start-pose=...]` and is refused while the other model is loaded; a start pose of 10.47 rad is refused. NOT run: no script run
+    was started from the page with the new options (mock or real); the builder's page checks used a fake script and a stub server.
+    Evidence `scan_results/vla_hub_groot_20261114/{BRIEF_SCRIPT_PARAMS.md, shots_script_params/}`.
+  - Not exposed on purpose: the script's own safety thresholds (`--max-start-dev`, `--max-step-rad`), flap-done / monitor tuning.
+    Open: a "stop the server started outside the hub" button (today a terminal command); past script runs on the Runs page.
+- DONE 2026-11-16 new GR00T model `new_mocap_flaps_norm` + hub page "Add a model" (lead + builder; UNCOMMITTED). Operator: "this is
+  the new model add to the ui, and for the next model how to add it to the ui so i dont need to call you everytime".
+  - Model (lead): archive `~/Downloads/new_mocap_flaps_norm.tar` (training name `flaps_k16_norm`, checkpoint-6000, RIGHT arm, EEF)
+    unpacked to `<drive>/groot/checkpoints/new_mocap_flaps_norm/checkpoint-6000`. NEW KIND: state also has `goal_onehot` (4 numbers,
+    flap order front / back / right / left). Unified client: `groot_ros_rollout.py` got the optional block
+    `model.goal_onehot {state_key, instructions}` (one-hot = index of the run's instruction; any other instruction is refused at
+    config check; `compare_modality` knows the key); config `rollout_config_right_new_mocap_norm_eef.yaml` (= the new segmented
+    config + that block + this checkpoint's training range, much narrower on joints 4, 5, 6); seed catalog entry + link; README
+    paragraph. `test_groot_unified.py` + `james_client`: 156 passed.
+  - Checked against the real server (hub load 667 s; 7316 MiB GPU in use with it): `offline_check.py` on `mocap_right_31oct_clean_v1`
+    (foreign set, plumbing only), n 347: no modality problem, ratio to hold-still 1.04, cosine 0.61, gate pass 82.1 % (52
+    training_range + 30 state_in_training_range of the fails: narrow range), EEF gap median 0.41 cm, latency 118 ms. Evidence
+    `scan_results/vla_hub_groot_20261114/newmodels_20261116/`.
+  - The archive also held a NEWER `gr00t_real_infer.py` (sha256 `2f1f7e10...`, 563 lines: `--goal-onehot`, flap-done stop, off-track
+    monitor, `--start-pose`) and `inference_instruction.txt` (`--model-type segmented --goal-onehot --execute --speed-scale 0.5`);
+    both kept in `<drive>/groot/guides/new_mocap_flaps_norm/`. That script imports `flap_monitor.py`, which was NOT in the archive
+    and is not on this PC or the drive: it cannot run until the colleague sends `flap_monitor.py` (+ `flap_reference.npz`). The hub's
+    script run still starts only the 9 Nov file, which has no `--goal-onehot`: NO script-run profile for this model. Multi-script
+    support in `script_runs.yaml` is NOT built.
+  - Operator 14:26: "for now can we test inference it without the ui, send it to the inference thread": handed to the T3 thread "Run
+    GR00T Inference on igus Robot" (full brief sent there; it works with the operator from the terminal). The model server (unit
+    `groot-server`, port 5555) was left loaded with this model for it.
+  - "Add a model" (builder; lead read `model_import.py`, ran the tests, fixed the date column (was UTC) and made the two hub-death
+    tests skip when a real `groot-server` is loaded): Models page -> Add a model (`#/models/add`). Lists `.tar/.tar.gz/.tgz` in
+    `model_inbox_dirs` (default `~/Downloads`), "Look inside" (one pass, nothing extracted; refuses unsafe names, links, missing
+    weight files), form Name / Runs like / Instruction, copy as job `model_import` into `checkpoints/.import-<id>-<time>` then rename
+    to `<id>` (never overwrites; the ONE place outside the store the hub writes), then run settings in the store:
+    `<store>/imported_models.yaml`, `<store>/rollout_configs/rollout_config_<id>.yaml` (the "runs like" model's config with the new
+    training range + instruction), script-run profile copied, sidecar note. No hub restart. A model of an unknown kind is still
+    unpacked and listed, with a sentence on what differs; "Already on the drive, without run settings" offers the settings step alone.
+    README section "Adding a model from the page". Hub suite: 1205 passed, 67 skipped (2 of them the hub-death tests while a real
+    server is loaded). Screenshots `scan_results/vla_hub_groot_20261114/shots_add_model/`, brief `BRIEF_ADD_MODEL.md`.
+  - NOT automatic, by design: a new kind of model (new inputs / cameras) and a new version of the colleague's script.
+- DONE 2026-11-15 ~10:50 hub "script run": the colleague's tested terminal script started from the Robot page (builder; lead read
+  `script_run.py` and the backend diffs, ran the tests, fixed two test bugs; UNCOMMITTED). Operator 2026-11-15: "for running the robot
+  we can use the james script like before that we already test and work on the robot ... the ui should just act like the same like
+  we run it on the terminal ... no need to type the command just click". Brief `scan_results/vla_hub_groot_20261114/BRIEF_SCRIPT_RUN.md`,
+  summary `SUMMARY_SCRIPT_RUN.txt`, backup `before_script_run.tar.gz`, shots `shots_script_run/`.
+  - WHAT: card "Run with the terminal script (gr00t_real_infer.py)" on `#/robot?model=<id>`. The hub launches the UNCHANGED file on
+    the drive `groot/inference_code_20261109/rebel_flap_gr00t/gr00t_real_infer.py` (the 9 Nov real-run script = the file in the 15 Nov
+    guide; refused when its sha256 or `rebel_fk.py`'s differs) with `~/venvs/gr00t_client/bin/python3`, own session, pty. Modes = the
+    guide's steps (`config/script_runs.yaml`): Test (`--snapshot`, no motion), Step by step half speed, Continuous half speed, Full
+    speed. Buttons: Enter, n (next flap, segmented models), q, Stop now (Ctrl+C = SIGINT to the group, then SIGTERM after 5 s,
+    SIGKILL after 3 s more). Profiles for wp_by_rounds_v21_eef (guide args), model B, model A, new segmented.
+  - GATES the hub adds (nothing else: NONE of the replay guards are in this path): tested file hash; the hub's model server must be
+    ready for THIS model; one run at a time and not together with a hub robot job; a run that moves needs target key
+    `allow_script_runs` + the confirmation click (checkbox "I am at the robot with the E-stop within reach") + the controlling page;
+    it gets Ctrl+C when that page is silent > 5 s (leaving the Robot page stops it), when control moves, on the top-bar Software stop,
+    and when the hub shuts down or dies (PR_SET_PDEATHSIG).
+  - `config/targets.yaml`: NEW key `allow_script_runs: true` on `mock` AND `real` (set because of the operator's request above);
+    `real.allow_motion` is STILL false (the hub's own replay engine). ROS env of a run = the target's; on `real` editable in the form
+    (file says 11 / 1; the real dual stack of 15 Nov ran on domain 15 with localhost-only 0; the card lists the `ros2_control_node`
+    environments it finds as a hint).
+  - Record: `<drive>/vla_hub/script_runs/<time>/{command.json,console.log,real_infer_logs/,snap/}`; past runs are a table on the card,
+    NOT on the Runs page.
+  - VERIFIED by the lead: 166 launcher / page tests; end to end with the REAL script on domain 188 localhost-only against a fake
+    robot node + stub server (`VLA_HUB_SCRIPT_E2E=1`, ROS sourced): 3 passed (Test wrote both snapshots; step_half Enter, Enter, q:
+    start move + one chunk, exit 0; Stop during a trajectory: cancel reached the action server); full hub suite 1086 passed, 65
+    skipped; real hub preview shows the guide's command with the cell's names. Lead fixes: a race in the media test; the hub-death
+    test started a hub that overwrote and removed `~/.cache/vla_hub/url` (now `VLA_HUB_URL_FILE` in the test); the mock-target note.
+  - NOT TESTED: the real robot (nobody ran it); the mock target end to end. KNOWN: (1) on the mock target a script run has NO camera
+    images (the camera player is only started for a hub model run), so the script stops with "not everything arrived"; (2) on Ctrl+C
+    the script itself prints "Failed to cancel the trajectory ... press the E-stop" + an rclpy traceback although the cancel reached
+    the fake action server (rclpy's SIGINT handler shuts the context first; same in a terminal); (3) the 9 Nov runs with this script:
+    6 of 8 ended with right joint 2 drive disabled, and it has no drive monitor / stall stop (the patched copy
+    `tools/groot_inference/james_client/` has them but was never run on the real arm and is not used here).
+- DONE 2026-11-15 two new GR00T EEF checkpoints added to the hub (lead, no subagent; UNCOMMITTED). Archives from the operator in
+  `~/Downloads` (`wp_by_rounds_v21_eef.tar`, `new_mocap_flaps_segmented_rebel_lid_eef.tar`, 12.6 GB each, left in place) unpacked
+  to `<drive>/igus_nvidia/groot/checkpoints/`: `wp_by_rounds_v21_eef/checkpoint-6000` and
+  `new_mocap_flaps_segmented_rebel_lid_eef/checkpoint-12000` (top folder in the tar was `..._config`, renamed to the tar's name).
+  Both: GR00T N1.7, RIGHT arm, video head + wrist_right, state/action eef_9d + single_arm, hub shows `variant: eef`.
+  - `new_mocap_flaps_segmented_rebel_lid_eef` (training set `new_mocap_flaps_segmented`, on the colleague's cluster): same layout
+    as model A (action delta 0..30 step 2). NEW `tools/groot_inference/rollout_config_right_new_mocap_eef_segmented.yaml` = model
+    A's config with ONLY `training_range` replaced by this checkpoint's `statistics.json` action/single_arm min/max rounded inward
+    (min `[-0.4252,-0.5107,0.2487,-3.0294,-1.5561,-1.6964]`, max `[1.3688,1.6556,2.343,2.101,1.546,3.0434]`; wider than A on
+    joint 1 max and joint 5 min, narrower on 4 and 6); new test in `test_groot_unified.py` keeps the two files equal apart from
+    the range. ASSUMED, NOT CONFIRMED: task texts = A's four flap sentences, step time 1/15 s, start pose = A's (none of them is
+    in a checkpoint). Seed: `models.<id>` + `links.rollout_config_models`. Verified here: loaded through the hub (ready 642 s
+    from the USB drive, 6318 MiB, identity = this checkpoint, no modality problem), `offline_check.py` on
+    `mocap_right_31oct_clean_v1` (NOT its training set; config instruction, stride 90, n 347): MAE ratio to hold-still 1.13,
+    cosine median 0.55, gate pass 95.1 %, EEF gap median 0.44 cm (p95 1.45), latency median 163 ms
+    (`scan_results/vla_hub_groot_20261114/newmodels_20261115/`). Server unloaded afterwards. No mock run made yet.
+  - `wp_by_rounds_v21_eef` (training set `waypoint_by_rounds_v21_eef`): action delta 0..15 (consecutive frames), relative
+    action per step about 5x smaller than the mocap models, state range quite different (e.g. joint 4 -1.98..0.69).
+    The operator handed over the colleague's guide the same day (`wp_by_rounds_v21_inference_guide.tar.gz`, unpacked in
+    `scan_results/vla_hub_groot_20261114/wp_guide_20261115/src/`: `Guide_EN.html`, `run_infer.sh`, `start_server.sh`, reference
+    photos; its `gr00t_real_infer.py` is BYTE-IDENTICAL to the 9 Nov client on the drive and its `rebel_fk.py` to ours). From it:
+    ONE run opens the front, back and right flap in that order, instruction "open the front, back and right flaps of the
+    cardboard box" (the only sentence), `--model-type clean --max-steps 3500`, fps 15 (photo frame numbers vs times = 15 frames/s),
+    `--go-start` to `[0,0,1.047,0,0.873,0]` (at the edge of the checkpoint's range: confirms it is the episode start), images
+    stretched to 640x480, the model never stops by itself, known weakness: repeats a flap or stops after one. The guide's
+    topics (`/dual_arm/gemini336L/rgb/image_raw`, `/dual_arm/wrist_right/rgb/image_raw`) are the colleague's; our config keeps
+    the cell's. NEW `tools/groot_inference/rollout_config_right_wp_by_rounds_eef.yaml` = model B's config with its own
+    instruction, `training_range` (min `[-0.6693,-0.013,0.8638,-1.9807,-1.6002,-0.6258]`, max
+    `[0.7314,1.1506,2.338,0.6888,0.8784,1.8537]`) and `execution.max_steps` 3500 (was 1500); gates as model B's (stricter than the
+    guide's client: 0.1 / 0.05 rad, 0.1 rad/s). Test in `test_groot_unified.py`; seed link + notes. Verified here: loaded through the hub
+    (ready 668 s, 6318 MiB, identity = this checkpoint, no modality problem); `offline_check.py` on `mocap_right_31oct_clean_v1`
+    (a FOREIGN set with another task: plumbing only; n 347): EEF gap median 0.74 cm, latency median 121 ms, first-step median
+    0.005 rad, gate pass 32.6 % because 232 samples have a state outside this model's much narrower training range, cosine median
+    0.03 (its motion has nothing to do with that set). Server unloaded afterwards. No mock run made yet.
+  - `tools/vla_hub/README.md` has "Adding a new GR00T checkpoint". Hub restarted 09:09 (unit `vla-hub`, new token in
+    `~/.cache/vla_hub/url`). Tests after everything: groot_inference 151 passed; hub suite 1005 passed, 61 skipped.
+  - Models list: sortable "Last change" column (date of the newest checkpoint file; first click = newest first; `models.js`,
+    `common.js` `firstDir`, one page test; checked in a headless browser at 2560 px).
+    Screenshots `scan_results/vla_hub_groot_20261114/shots_newmodels_20261115/`.
+- DONE 2026-11-14 ~09:50 hub readability, second pass (builder; lead compared with the backup `before_read2_static_tests.tar.gz`,
+  ran the tests, checked fresh screenshots at 2560x1340, `scan_results/vla_hub_groot_20261114/shots_read_final/`, brief
+  `BRIEF_HUB_READ2.md`, report `SUMMARY_HUB_READ2.txt`). Operator: "Improve the readability of the ui". Cause found: the operator's
+  monitor is 2560x1440 at 27 inch, OS scale 1.0, so 15px text was small and every line / table / tile ran across 2300 px. Now:
+  all sizes in rem, root `calc(clamp(15px, 11px + 0.3125vw, 19px) * var(--text-scale, 1))` (15px up to a 1280 window, 19px at
+  2560); "A-" / "A+" in the top bar (steps 0.85 / 1 / 1.15 / 1.3 / 1.5, `localStorage` key `vla_hub_text_scale`); running text at
+  most 75ch; content column 110rem except on pages with a data table; tables as wide as their content; tiles 20rem, model cards
+  22rem; stronger section / label hierarchy; the "Link guessed automatically" sentence on model cards is a "link guessed" chip
+  (sentence in its title). Lead's own edit: `td.clip` in list tables may break inside a word (the 13-column Runs table hid its
+  Outcome column at 2560). Only `static/{style.css,common.js,index.html,datasets.js}`, the two frontend smoke test files and one
+  README paragraph changed. Known: at text scale 0.85 the smallest labels fall below 12px (the operator's own choice of a smaller size).
+- The hub runs again on this PC since 2026-11-14 09:13: systemd user unit `vla-hub`, port 8097, token URL in `~/.cache/vla_hub/url`
+  (stop: `systemctl --user stop vla-hub`).
+- Domain note: the real stack above is on ROS domain 15, not 11. Treat 11 AND 15 as real.
+
+## 2026-11-13 vla_hub: connected dataset -> model -> run flow, model loading, model runs on the MOCK robot (builders + lead; MOCK ONLY, UNCOMMITTED)
+
+Operator (2026-11-13): the pages "feel disconnected"; wanted: dataset -> models trained on it -> pick a model -> Run ("run means load
+and we can move to the robot to actually inference it") -> statistics per model (run outcomes, tracking error, time, error, trajectory,
+video). Picked the design "Dataset page" and the colours "Rerun greys with cards" ("lets try this first"), menu on the side, one Software stop.
+I took this as the go-ahead to BUILD phase 5 in mock (my reading). Evidence, briefs and builder reports: `scan_results/vla_hub_flow_20261113/`
+(`BRIEF.md`, `PHASE5_STAGE1_BRIEF.md`, `PHASE5_STAGE2_BRIEF.md`, `SUMMARY*.txt`, `shots*/`, `final/`, `diag_mocap31/`, backups `before_*.tar.gz`).
+
+- Shell: side menu (rail below 1100 px), top bar `#212121` with the page path, neutral greys from Rerun's theme, ONE Software stop (top bar;
+  the Robot page reports its job to the top bar in the same update, so there is no 5 s gap any more). The job card has no stop button.
+- Dataset page (`#/dataset/<id>?model=<id>`): cards of the models trained on the dataset (Run / Statistics), tiles (runs and how they ended,
+  marked outcomes, tracking error, inference time, offline error) and the runs of the selected model; a row opens trajectory + video in place.
+  Numbers that the data does not hold read "not recorded". Datasets list has a "Models" column next to the name.
+- Model loading (`vla_hub/model_server.py`, `GET /api/model_server`, actions `load_model` / `unload_model`): one server at a time through the
+  existing start scripts / units (`turbovla-server`, `groot-server`) or a stub child (mock tests). The hub records what it started, adopts it after
+  a restart, and never stops a server it did not start (shown as "foreign" with the terminal command). Verified for real with TurboVLA
+  `mocap31-10k`: ready after 203 s, sha matched the profile pin, 2082 MiB, adoption after hub restart, unload in 1.1 s. GR00T load NOT tried.
+- Model runs (`vla_hub/robot/policy_job.py`, `policy_core.py`, `dataset_camera_player.py`, page `static/policy.js`): modes observe / execute,
+  MOCK TARGET ONLY (the manager refuses every non-mock target first; the guard files, `replay_job.py`, `pathcheck.py`, `targets.yaml` are byte
+  identical to before). Every policy segment goes through the replay engine's `Runner.run_goal` (live pose prepended, what is checked is what is
+  sent), gates from the rollout config (never loosened), envelope (60 deg from the start pose, time limit, segment cap), holds on stale / frozen
+  camera, slow inference, old observation (> 0.5 s at send). Observe creates no action client and has no approach step.
+  Mock cameras = a played-back dataset episode whose frame follows the ARM's position (state-synced; the first version played in wall-clock
+  time and made the real model jump: every run was refused by `first_step`; diagnosis in `diag_mocap31/`).
+  Lead's own check through the HTTP API (real `mocap31-10k`, mock, episode 0, 40 s): 86 queries, 86 segments sent, 0 dropped, ended by the
+  time limit, inference median 27.6 ms (server 19 ms), tracking RMS 0.009 deg, 9.1 deg from the start pose. A Software stop after 8 s: stopped.
+  This proves the plumbing, NOT the task: the mock arm follows commands exactly, there is no carton, and in 60 s the arm advanced only about
+  5 to 7 s of episode time (0.1 rad/s cap, stop-and-go).
+- Records: `kind: "policy"` (`outcome`, `inference`, `tracking`, `envelope`, `holds`, `source_episode`, `queries.jsonl`, `joints.csv`);
+  status completed (time limit) / stopped / refused (gate) / failed. Stub runs are listed, never counted. Old rollout logs now give a tracking
+  error from `exec.max_tracking_err`. `CACHE_VERSION` 4 (parsing changed; stores re-parse once).
+- Tests: `cd tools/vla_hub && python3 -m pytest -p no:anyio -p no:cacheprovider test -q` -> 954 passed, 52 skipped (was 808 / 46 this morning).
+  Mock end to end for model runs: `VLA_HUB_MOCK_E2E=1` (builder: 5 passed).
+- Advisors on the execute design: advisor-fable agreed with "segments through run_goal" and added the observation-age rule, the prepended
+  live pose and the per-segment deadline (all built); it warns that on the REAL path a segment costs about 1 to 1.5 s (lease release needs a
+  holding controller) and that the acquire must wait for `free`. Astra (answer arrived after the build) also picks "segments through
+  run_goal" for mock development and says it does NOT establish readiness for real execution. Its additions, NONE built yet, all are
+  requirements for the real path (stage 4): (1) an explicit policy-run state machine with a bounded, interruptible barrier "previous lease
+  ended successfully" between segments (no fixed sleep, no blind retry of an uncertain acquire); (2) a cap on the duration of ONE segment
+  (if supervision disappears the controller finishes that segment), a bound on cumulative travel / oscillation, and the 60 deg / 180 s / 1 s
+  numbers need task-specific evidence; (3) a stale input DURING a segment needs a defined cancel-and-verify, and after a hold the ensemble
+  state must be discarded; (4) late, duplicated or out-of-order model answers must not survive a stop / restart / model change (run
+  generation id); (5) the mock tests must run through `GuardHooks` (simulated real), today mock model runs use no guard; (6) TurboVLA
+  "chunk" mode is labelled diagnostic in `groot_ros_rollout.py` (no temporal ensembling), so it is not a free way around the per-segment
+  lease cost: with ensembling (one point per segment) the real path would be about 1 Hz. Both advisors: no observe on the real domain now.
+- NOT done / open:
+  - Real target: model runs are refused outright; no simulated-real test with the guard yet (stage 4 of the plan). `real` keeps
+    `allow_motion: false`. Before any real model run: per-segment lease behaviour with the guard, a collision check per segment (the mock has
+    no collision block, so that code ran in unit tests only), standstill proof for a stop BETWEEN segments (today the record says nothing then).
+  - Observe on the real cameras (would put a subscriber on the real domain): not built, operator decision.
+  - GR00T backend: load and run only unit-tested / stub; the EEF models of `james_client` are not runnable from the hub.
+  - Videos: the mock target records none; the recorder hook is the phase 4 one (untested on the real cameras).
+  - Gate limits of `rollout_config_turbovla_mocap31.yaml` (0.15 / 0.10 rad) were not changed; matched frames give a first step of about
+    0.012 rad (max 0.028), so they are not the limiting factor.
+  - Browser: the first two passes (ui-tester) covered the flow; the last fix rounds (state-synced cameras, status wording, standstill line,
+    observe without approach) were checked by tests, by API runs and by screenshots of the result pages, not by a full click-through.
+  - Small: the load log tail can start with lines of an older server; the head camera frame is sometimes > 0.5 s old under CPU load
+    (segments dropped and recorded); a real-model unload race was fixed; the Overview page does not exist (never did).
+
+## 2026-11-13 vla_hub UI restyle (builder + ui-tester + lead; visual only, MOCK ONLY, UNCOMMITTED)
+- Operator: "make our ui look professional and more aligned with other robotics / hardware UIs" (design skill ui-ux-pro-max installed).
+  Done for `tools/vla_hub` only; `src/dual_cut_ui` NOT touched (another session edits it): same tokens can be applied there later.
+- Look: neutral graphite surfaces, colour only for state, one blue accent, 4-6 px radii, Inter + JetBrains Mono vendored in
+  `static/fonts/` (OFL licences beside them; the page makes no external request), 14 px base, dense tables (sticky first column, long
+  cells cut with an ellipsis at 28rem, multi-link cells wrap), one-row header with icon nav tabs, bottom status bar (`#chips` moved into
+  `<footer class="statusbar">`), stepper for the three confirmations, check lines with icons. While Software stop or the REAL ROBOT badge
+  is shown, job text + caption + stop button get their own band under the header; real-robot mode adds a yellow / black hazard stripe
+  (`body:has(#real-badge:not([hidden]))`, no JS). Needs a browser with `:has()` and `color-mix()`.
+- Files: `static/style.css` (rewritten around `:root` tokens), `index.html`, `plot.js` (`VH.tok`, colours from tokens, left margin 72),
+  `models.js` / `runs.js` (chart colours), `robot.js` (3 display-only edits: step tag class `run` while approaching / replaying,
+  "exited (code 0)" tag neutral instead of red, `num` class on two arms-table headers). No text, id, request or safety logic changed.
+- Checked: 808 passed / 46 skipped (unchanged counts); two ui-tester passes in the Orca browser incl. a full mock replay through the page
+  (plan -> confirm -> hold approach -> hold replay -> completed), 1440 / 1024 / 768 / 375 px (no sideways page scroll). Evidence:
+  `scan_results/vla_hub_ui_restyle_20261113/` (BRIEF.md, SUMMARY.txt, shots/, shots2/, final/, `before_restyle.tar.gz` = rollback).
+- Left as is: duplicate id `path-check`, header pill wording while step 1 waits, the Datasets and Runs lists still scroll sideways inside
+  their panel at 1440 px (first column stays in view), stat tiles CSS exists but no page uses it.
+
+## 2026-11-13 MAIN INSTALL REBUILT (lead; operator: "rebuild everything on the main install if it can"; real arms not moved)
+- Built into `build/` + `install/` (`--symlink-install`, sequential, `-j4`, nice 19), two passes: 05:44 the 20 packages nothing had loaded
+  (a real right-arm driver + gripper cameras on domain 11 and another session's mock test on domain 207 were running from the main install);
+  06:03 the other five (igus_rebel, igus_rebel_msgs, dual_cut_msgs, usb_cam, rebel_cameras) after both real launches had been stopped with
+  Ctrl+C in their terminals at 05:54 (NOT by the lead). Those five were already up to date: same sha256 before and after.
+- New in the main install: executor `bed9bc72...` (was 10-31 `47d910ba...`) = carton height from the snapshot, 11-06 left reverse patch,
+  11-10 left cut gate trim, all uncommitted executor work; coordinator node `9db66148...` (11-06 source); `dual_cut_ui` is now ALSO in the
+  main install (with the "Cut | VLA" link and the other session's inspection page); `install_ui` rebuilt as well (same content; build it with
+  `source install/setup.bash` and `--base-paths src/dual_cut_ui`, it needs dual_cut_msgs). Python packages are COPIES in the install even
+  with `--symlink-install`: a Python edit needs a rebuild of that package.
+- NOT built (never were in the main install): rebel_mocap_follower, compal_cut_task_msgs (in `install_bt`), rebel_medicine_grasp_*.
+  Left in `install/` although removed from `src`: rebel_tcp_gui, side_tape_diag, srdf_collisions. Overlays `install_gate`, `install_patch`,
+  `install_vision` are now redundant. Deleting any of these needs the operator's OK.
+- Backup of the old binaries + old `install_ui`: `~/igus_backups/main_install_before_rebuild_20261113/` (SHA256SUMS).
+- Tests from the main build: igus_rebel_moveit_config 204, dual_cut_coordinator 209, dual_cut_bringup 12, side_cut_vision 98 pass;
+  dual_cut_ui 661 of 662: `test_placement_advisor.py::test_runtime_of_a_full_advice_search` (limit 1.0 s) took 1.08 s under load, alone it
+  passed 2 of 3 repeats = a runtime limit, not a functional failure (not changed).
+- Mock from the rebuilt main install (domain 226, localhost only, `mock_components/GenericSystem` confirmed): t054203 sequence plan 81.317 s,
+  executed 83.6 s; `old` pose plan 80.208 s (both identical to 11-10); the 11-10 `live` pose (needs the gate trim) plans through the fallback
+  order (2/4 and 3/4 in two runs, as before) and executed 79.4 s. The first t054203 attempt left no record: the test runner timed out on the
+  right executor's `set_parameters` 77 s after its start (cause not found, the repeat and all later calls worked).
+  Evidence: `scan_results/main_install_rebuild_20261113/` (install_main.sh, build logs, tests_main.txt, mock/).
+- NOT DONE ON THE REAL CELL: nothing was launched on domain 11. The next real launch runs the new executor / coordinator: plan-only first,
+  then a slow execute, both with operator approval.
+
+## 2026-11-11 VLA hub UI: datasets, models, runs, robot replay (builders + lead review; MOCK ONLY, UNCOMMITTED)
+- New `tools/vla_hub` (Tornado + plain JS like dual_cut_ui, port 8097, localhost + token; start `tools/vla_hub/run_vla_hub.sh`, README there).
+  Pages: datasets (episodes, video + joint viewer, quality check, "Open in Rerun"), models (TurboVLA + GR00T, offline numbers, linked runs),
+  runs (rollout logs, saved images, outcome label + notes), reports, robot. Reads the drive read-only; writes only `<drive>/vla_hub`
+  (sidecar `catalog.yaml` for notes / outcome labels / dataset links, caches, replay run records). Seed links: `config/catalog.seed.yaml`
+  (GR00T checkpoint -> dataset and run -> model links are GUESSES from config names; correct them in the UI).
+- Robot replay (`#/robot`): replays a dataset episode or a past inference / replay run as one FollowJointTrajectory goal through the checks of
+  `tools/mocap_dataset/replay_episode.py` (new optional `confirm` / `on_event` / `pre_goal` hooks and `prepare_series`; CLI behaviour unchanged,
+  still TTY + typed yes). Plan -> Confirm -> hold Start approach -> hold Start replay; Software stop (cancel job + cancel-all, not an e-stop).
+  Targets in `config/targets.yaml`: `mock` (domain 143, expected hardware `mock_components/GenericSystem`, UI can start/stop the dual-table
+  mock stack) and `real` (domain 11, `Igus/Rebel`, `allow_motion: false`: loader + manager refuse; plan-only works offline). Fail closed before
+  any goal: env domain, hardware `class_type` of the arm's components, action server, fresh joint states.
+- Verified in mock only (`scan_results/vla_hub_mock_replay_20261111/`): dataset replay both arms, inference-run replay measured + commanded,
+  stop / abort / refusals; browser tests of all pages and of the robot page (Orca browser, ui-tester). Tests: `cd tools/vla_hub &&
+  python3 -m pytest -p no:anyio -p no:cacheprovider test` (296 pass, 10 skipped = mock e2e, enable with `VLA_HUB_MOCK_E2E=1`).
+- Also changed: `rerun_view.py --connect URL`; `quality_report.py` video frame check now compares a shared mp4 with the rows of all its
+  episodes (was a false "review" on v3.0 sets); dual_cut_ui header "Cut | VLA" link (`url_link.py`, display only, `core.py` untouched;
+  built into the main install and `install_ui` 2026-11-13).
+- Astra review 2026-11-11 (read-only, no files changed): "do not enable real replay yet". Lead confirmed in the code: (1) a stop signal that
+  arrives between goal send and acceptance is absorbed (`Runner.run_goal`: `seen = self.sigint` after acceptance); (2) a goal whose acceptance
+  answer takes > 5 s is abandoned without a cancel (no handle); (3) no pose re-check after the step-3 confirmation (the wait can be 10 min);
+  (4) the manager does not cancel the goal when the job process dies, the agent quits on EOF without cancelling; (5) `hwcheck` falls back to
+  "all components" when no component owns the arm's joints; (6) replay allows 0.55 rad/s^2 while controller.yaml says planned accel <= 0.4.
+  (1), (2), (3), (6) are in `replay_episode.py` itself, so they also apply to the TERMINAL replay on the real arm today. Also raised, not
+  re-checked by the lead: inference-run reconstruction (overlapping chunks, 5 s gaps, guessed arm), cancel-all hits both arms / other clients,
+  "stopped" reported without verified standstill, takeover does not revoke pending confirmations, duplicated tab shares the page id.
+  Required before real motion per Astra: stop latch + goal-UUID tracking, a motion lease that outlives job/server, re-validation before each
+  goal, complete joint-ownership check, bounded start-pose distance or collision-checked approach, one motion authority shared with the
+  cutting stack.
+- Review fixes 2026-11-11 in `replay_episode.py` (builder, 3 rounds + 1 small pass, Astra re-checked after each round; MOCK + unit tests
+  only, nothing run on a real arm): stop latch never re-based (no goal sent once latched; a stop during acceptance cancels first); goal UUID
+  chosen by the client, "acceptance unknown" -> cancel by id for 15 s + exit FAILED with an E-STOP message (a later acceptance can still
+  run: bounded recovery, not prevention); cancel confirmed only by a decoded result status 4/5/6, unconfirmed stop exits 3 (job: `failed`);
+  after EVERY confirmation one observation window right before the send: two fresh sets of all six joints, within 0.1 deg (standstill),
+  at the expected pose, plus driver health from `/<driver node>/hardware_state` (connected, activated, not latched, status_fresh,
+  status_sequence advancing, no move_joint active, no disabled drive), also watched while the goal runs (silence > 0.5 s, sequence stuck
+  > 0.4 s). That health check is REQUIRED unless `--mock-hardware` is passed AND the controller manager shows mock hardware (vla_hub passes
+  the flag for the mock target only); the terminal user on the real arm never passes it. Default `--max-acc` 0.55 -> 0.40 (approach checked
+  too): recorded episodes now need about `--speed 0.89-0.92` (the refusal prints the speed). New module `tools/mocap_dataset/hw_owner.py`;
+  vla_hub `hwcheck` no longer falls back to "all components". Tests: mocap_dataset replay 169, vla_hub 322 (+14 e2e, passed in mock; re-run 11:35 on the FINAL code after the small pass: 14/14, evidence `scan_results/vla_hub_mock_replay_20261111/final_small_pass/`).
+  Astra's final judgement: the four original findings are addressed for supervised terminal use. TO VALIDATE ON THE REAL ARM in a first
+  short, slow, unobstructed run (cannot be settled in mock): the `component` name match of hardware_state, encoder noise vs the 0.1 deg
+  standstill bound, hardware_state delivery jitter vs 0.3 / 0.4 / 0.5 s, cancel-by-id and real cancel deceleration. Still open for the UI
+  real target (not built): motion lease outliving job/server, collision-checked or bounded approach, shared motion authority with the
+  cutting stack, verified standstill after stop, takeover revoking confirmations, inference-run reconstruction.
+- PHASE 4 (real replay from the UI) IN PROGRESS, 2026-11-11 evening. Operator said "okay lets do phase 4" (build approved; moving the real
+  arm is NOT, `config/targets.yaml` `real` keeps `allow_motion: false`; nothing has run on a real arm). NOT READY: every independent review
+  so far ended "not ready". State:
+  - Design (after Astra + advisor-fable design reviews): first version = dual stack only (`dual_table.launch.py hardware_protocol:=rebel`,
+    controllers activated by the operator, plus `rebel_dual_table_moveit_config move_group.launch.py ... allow_trajectory_execution:=false`
+    for `/check_state_validity`); STRICT EXCLUSION of other command sources (refused while the coordinator, teleop, a rollout client, any
+    other send_goal client or joint_trajectory publisher exists; no change to the cutting stack); a separate GUARD process holds a motion
+    lease (Unix socket to the job, heartbeat from the engine's own loop, cancel by goal UUID, verified standstill); collision check of approach
+    AND replay path against the live other arm with a canary state; three layers before motion (config flag, hold-to-enable switch with
+    epoch + auto-off, Confirm / hold Start approach / hold Start replay; two confirmations when no approach is needed = accepted rule).
+  - Built (builder agents, all uncommitted): engine hooks + plan-deviation watchdog + verified standstill in `replay_episode.py`
+    (a topic message on `<controller>/joint_trajectory` REPLACES the trajectory while the goal stays active or ends SUCCEEDED: confirmed in
+    mock, now detected); `tools/vla_hub/vla_hub/robot/{guard,lease,authority,guard_client,pathcheck,linewriter}.py` new, manager / replay_job /
+    targets / run_source extended; API + page (`robot_api.py`, `server.py`, `static/robot.js`: server-issued page id, enable panel, page-silence
+    watchdog 5 s, STOP NOT CONFIRMED block); tests incl. `test/robot/test_simreal_e2e.py` (real code path on mock, domain 143) and
+    `test_movegroup_e2e.py` (path check against a real move_group in mock).
+  - Reviews: Astra code review 1 (6 defects) -> fix round 1; review 2 (5 defects) -> fix round 2; reviews 3A + 3B (10 + 9 defects, files read
+    completely) -> FIX ROUND 3 (items F1-F12, G1-G10) was INTERRUPTED: the local builder was stopped at ~22:11 after editing most files.
+    On that tree (lead run): mocap_dataset 237 passed, vla_hub 681 passed without the e2e files; the e2e files have NOT passed on it and
+    nobody verified that every round-3 item is implemented. Lead re-runs before round 3: simreal 22/23 then 23/24 (one timing-dependent
+    scenario each), old mock e2e 14/14, movegroup 5/5.
+  - OFFLOADED to hucenrotia-ai (operator request; this PC was restarted): T3 thread "hucenrotia-ai: finish vla_hub phase-4 fix round 3 and
+    run all mock tests" (environment c83d531b-5176-4f98-b1dd-7c212bb13f65, thread
+    mcp:launch:d76ae7aac58320a3d91a58590e9c69f3d4fc535d8954b5debd66ec11aa28f458, Codex gpt-6.1-sol because the Claude CLI is not installed
+    there). It works in `~/vla_hub_phase4/` there (ws/ = src + tools, data/ = datasets without videos, docker image `vlahub-p4:latest`,
+    containers `vlahub-p4-*`, always `--network none`), audits + completes round 3, runs both unit suites and the three e2e files (simreal
+    twice), then asks gpt-6-astra for reviews 4A/4B (read-only, no fixes). RESULTS on that machine: `~/vla_hub_phase4/out/`
+    (`REPORT_round3.md`, `FETCH.txt` with URL + md5, `result_round3.tar.gz` incl. `round3_remote.diff`, `REVIEW_4A.md`, `REVIEW_4B.md`),
+    served on the LAN for 24 h.
+  - 2026-11-12 00:25: the remote run STOPPED at 23:33 on the Codex usage limit (resets 01:38); a one-time T3 scheduled task at 01:45
+    resumes it (needs this PC and T3 running). State when it stopped: container + workspace built; round-3 audit done with extra product
+    fixes by the GPT worker (guard sends `granted` only after the lease record is durable, per-lease status-delivery proof, a late
+    `progress` cannot clear a pending confirmation, control-lock tightening, missing-joint-name bypass for inference runs, bounded guard
+    stdin read, enable-attempt counter covering the whole attempt); unit suites on its tree: mocap_dataset 237 passed, vla_hub 692 passed
+    44 skipped; test_mock_e2e 14/14 (on an earlier tree); test_simreal_e2e one complete run 23/24 (G10 fixture), the next run on the
+    latest code was near its end with G10 passing; NOT done: second simreal repeat, test_movegroup_e2e, mock rerun on the final tree,
+    packaging (`~/vla_hub_phase4/out/` may still be empty), LAN server, Astra reviews 4A/4B. No ssh access from this PC to that machine:
+    only a Codex child there can fetch or run things.
+  - 2026-11-12 18:40: the remote run FINISHED at 02:11 (resumed 01:45). Its numbers (not re-run here yet): mocap_dataset 237 passed,
+    vla_hub 692 passed 44 skipped, mock e2e 14, movegroup 5, simreal 24 passed in one run but the REPEAT had 17 passed / 7 failed /
+    1 teardown error (cause open). Both Astra reviews (4A guard/lease/pathcheck, 4B manager/API/page) say blockers remain. Fetched,
+    md5 OK, to `scan_results/vla_hub_phase4_20261111/remote_round3b_fetch/` (`result_round3b.tar.gz`, `REPORT_round3.md`,
+    `REVIEW_4A.md`, `REVIEW_4B.md`). Operator asked for UI screenshots, then said "you can fix the feature on the background":
+    FIX ROUND 4 delegated 18:40 to a Claude Sonnet child (T3 delegate_task, shared checkout): merge the remote tree (backup in
+    `.../round4/local_before_merge.tar.gz`), UI findings U1-U6, review items 4B then 4A, simreal flake, all mock tests; evidence in
+    `scan_results/vla_hub_phase4_20261111/round4/`. While it runs: do not edit `tools/vla_hub` / `tools/mocap_dataset`, keep domain 143
+    free. AFTER it returns (lead): read the diff, re-run the tests, then Astra + advisor-fable review of the result (the GPT-written
+    round-3 changes have had no Claude review yet).
+  - Browser pass 2026-11-12 (T3 preview, interrupted local round-3 tree, scratch config with a `simreal` target = copy of `real` on
+    domain 143 + test fakes): screenshots in `scan_results/vla_hub_phase4_20261111/ui_screenshots_20261112/` (21 files). Mock replay and
+    simulated-real replay (enable, 3 confirmations, path check 502 states, guard) both completed. Findings: U1 confirmation card of a
+    real-kind job says "There is NO collision check" and "Path check: not reported" although the await event carries the passed path
+    check; U2 chip "<target>: planning only" while motion is enabled; U3 heading pill "real motion needs enabling" next to the
+    "MOTION IS ENABLED" banner; U4 a refused stack start shows no message; U5 job card ~3000 px down the page; hold buttons need a
+    visible tab (requestAnimationFrame; fails safe). To repeat such a pass: start the stack through the page API BEFORE the first
+    `/api/robot` poll (the poll starts the simreal guard and then the mock domain is "not free"), and keep the preview tab visible.
+  - 2026-11-12 21:10, FIX ROUND 4 DONE (Claude Sonnet child, report `scan_results/vla_hub_phase4_20261111/round4/SUMMARY.txt`, changes
+    `round4/round4_vs_remote_round3.diff`): remote tree merged (18 files, backup `round4/local_before_merge.tar.gz`); U1-U5 fixed;
+    every 4A/4B item coded with a regression test except two documented limits (status evidence before the first goal of a controller
+    generation rests on graph facts; `service_is_ready()` still on the guard loop). Lock + lease-record directory is now
+    `/tmp/vla_hub-<uid>` (records per PHYSICAL arm, `lease-<left|right>.state`). Lead read the product diff (1,566 lines) and re-ran
+    everything (`round4/lead_rerun/status.txt`): mocap_dataset 348 passed, vla_hub 776 passed 43 skipped, mock e2e 14/14, movegroup 5/5,
+    simreal 23/24 then 24/24. The one failure is a HARNESS flake (`test_b_foreign_motion...e3`: the intruder's one-shot topic trajectory
+    never took effect, the joint log shows the right arm did not move, so the product check had nothing to detect).
+    FINAL REVIEWS (advisor-fable + Astra, read-only, rule: sort into A = blocks a first supervised run / B = documented residual /
+    C = clean-up): BOTH found NO class-A finding. Astra's first attempt died on the Codex usage limit, the retry worked. Smaller points
+    taken into round 5: standstill proof applies its gap rule to the whole still run (likely cause of the "restored guard stays
+    settling" flake seen on hucenrotia-ai, not proven); a restored lease forgets that its goal was accepted; run.json patches can be
+    lost on a write error; residuals for the README.
+    CLOSING ROUND 5 DONE 2026-11-12 23:30 (Claude Sonnet child; brief `scan_results/vla_hub_phase4_20261111/round5/BRIEF.md`, report
+    `round5/SUMMARY.txt`, changes `round5/round5_vs_round4.diff`, backup `round5/before_round5.tar.gz`): standstill proof applies the
+    sample-count and gap rules to the trailing 0.5 s of the still run (`replay_episode.py` `standstill_eval`, ALSO used by the terminal
+    replay; lead added: the time from the window start to its first sample counts as a gap); settle facts in the guard's `unresolved`
+    detail; a restored lease needs a delivered status array; run.json patches are retried and a failed save is shown on the job card;
+    README residual risks (a)-(h) + "How to clear a guard that stays settling"; intruder test scenario made deterministic (why the
+    one-shot message was lost in the lead's earlier run is NOT proven; no product defect found); CAMERA VIDEO RECORDER
+    `vla_hub/robot/camera_recorder.py` (one H.264 mp4 + json per camera in the run folder, `recorder_summary.json`, warnings for a
+    camera without video, Runs page shows videos + a "Cameras of this run" table; `real.recorder` = scene + both gripper cameras at
+    15 fps; `mock` has none; the recorder stops itself when its job dies; the job waits up to 8 s for it before the approach question).
+    Lead read the product diff (942 lines) and re-ran everything on the final code (`round5/lead_rerun/status.txt`): mocap_dataset 355
+    passed, vla_hub 808 passed 46 skipped, recorder ROS tests 18, recorder replay e2e 1, mock e2e 14/14, movegroup 5/5, simreal 24/24
+    twice. Browser pass on the final code (T3 preview, scratch `simreal` target + fake world + two fake cameras, screenshots in
+    `scan_results/vla_hub_phase4_20261111/ui_screenshots_20261112/round5/`, 10 files): refusal card (approach too long), the three
+    confirmation cards with "Path check: OK, 502 states", approaching / replaying, result "completed", run record with two playing
+    videos and the "NO VIDEO" row for the silent camera, mock confirmation card (says "NO collision check", correct for mock). The
+    confirmations were sent through the page API because the preview tab was not visible (hold buttons need a visible tab; they were
+    exercised in the first pass). Cosmetic, not fixed: header pill reads "REAL ROBOT - MOVING" while step 1 still waits; the id
+    `path-check` exists twice (plan card and job card); video tiles are full width.
+    NOT VERIFIED ANYWHERE: the recorder against the real cameras and its CPU cost (estimate: about one core for the 1080p scene camera
+    at nice 19) on the PC that also runs the real driver. Stopping rule told to the operator: no further open-ended review rounds;
+    what the reviews still list is documented residual risk (README). PHASE 4 CODE IS COMPLETE IN MOCK; next is the operator's
+    decision about `allow_motion: true` and a first short, slow, unobstructed real run (checklist in REVIEW_4B section 5).
+    NOTE: another session works in `tools/cut_inspection` and runs a real `hardware_protocol:=rebel` stack + cameras on this PC.
+  - TO RESUME (the numbered list below is the OLD plan; steps 1-5 are done, see the notes above; left: step 6 = operator decision.
+    Still open besides that: phase 5 (live inference from the UI) was BUILT IN MOCK 2026-11-13 (section at the top), the `install_ui` / main rebuild was done 2026-11-13
+    (section at the top), nothing committed): (1) read the remote thread / fetch `result_round3.tar.gz`; (2) review every product-code change in `round3_remote.diff`
+    (written by a GPT model: also get an advisor-fable review, Astra alone is the same model family); (3) merge into this tree: until then
+    DO NOT edit `tools/vla_hub` or `tools/mocap_dataset` here (the remote copy is the newer one); (4) triage reviews 4A/4B and run the next
+    fix round; (5) browser test of the real-target page (Orca, simreal fakes): NOT done yet; (6) only after a review pass without blockers:
+    operator decides about `allow_motion: true` and a first short, slow, unobstructed real run.
+  - DECIDED 2026-11-14 (operator: "i think its okay for the replay gap" = accepted residual). Was: OPEN OPERATOR DECISION: Astra does not accept the remaining send race (a job paused between its last check and the send call still
+    transmits the goal; guard + engine then cancel it within ~1 s) and wants a lease enforced inside a modified joint trajectory controller.
+    Lead view: acceptable residual for supervised runs; a lease-aware controller would be a separate project that also sits under the cutting stack.
+  - Operator checklist items software cannot check: no other program connected to the robot controllers (CRI tools on port 3920, a second
+    driver), pendant / iRC not in use.
+- Not done (operator decisions 2026-11-11, see plan): real replay from the UI with enable switch + hold-to-confirm (phase 4, wants an Astra
+  review first; real target arm names in targets.yaml are the dual-arm names and untested; stop time on the real arm unknown), live inference
+  from the UI (phase 5; built in mock 2026-11-13, see the top section), camera video per run (recorder hook exists, tested with a dummy command only), transfers between PCs stay manual.
+
+## 2026-11-13 JXC61 gripper I/O, ROS side verified on BOTH REAL grippers (branch fani8j/dio-gripper commit 89b8e6ba, pushed to github; builder x2 + lead; advisor-fable reviewed)
+- Operator-confirmed wiring (both arms): DOut21 IN0, 22 IN1, 23 SETUP, 24 DRIVE, 25 RESET (new), 26 SVON; DIn21 SETON, 22 INP,
+  23 SVRE, 24 *ALARM (ON = healthy). BUSY NOT wired. Steps: 0 = close (pushing), 1 = open. Hardware sequence was already proven on the iRC.
+- Code (worktree /home/farhan/orca/workspaces/igus_rebel_ros2/dio-gripper, src/rebel_gripper_io, untracked; 54 pytest): pins updated,
+  `~/reset_alarm`, AUTOMATIC alarm reset (param auto_reset_alarm, default true; >3 resets in 60 s or one failed reset disables it until a
+  manual reset_alarm / node restart; never moves, never sets SVON), `~/status` JSON. move_step without BUSY: INP staying ON after DRIVE
+  is accepted (operator 11-13) and reported as "start of the move not seen" - a jammed gripper with INP ON would count as success.
+  The worktree install is NOT symlinked: rebuild rebel_gripper_io there after edits (the stale 11-08 copy had SVON on 25 = now RESET).
+- Real test 11-13 (domain 12, LOCALHOST_ONLY=1; units gripper-io-left/right = rebel.launch.py from the worktree overlay on main install,
+  gripper-node-left/right; all stopped afterwards): I/O topic + offset OK both; reset_alarm refused with no alarm; manual reset OK
+  (ALARM back in 26 ms, SVRE back ~0.2 s later by itself because SVON stays ON; SETON kept -> no re-home); servo_on, home (~1 s),
+  open, grip all OK on both. A grip ALWAYS raises a JXC alarm ~30-50 ms after INP (operator: normal); auto reset cleared it in
+  ~0.35-0.4 s on both arms. The alarm comes from the grip, not DRIVE off (right empty close: no alarm).
+- Open: RIGHT empty close reports "step 0 reached" (jaws push on each other -> INP), so ROS cannot tell grip from empty on the right
+  (left empty close correctly times out "no part gripped"): fix in the right JXC step 0 data. Wire BUSY to DIn25 to remove the INP
+  guesswork. Left iRC base reports LowVoltErr=DIO (0x04) since 07:59:49 (before any ROS command); right base NoError. DOut11 is ON on
+  the left (unknown, not ours). Fable findings fixed in f802f492 (pushed): own DIO callback group + 4 executor threads, dio_allowed_outputs default 21-27 (knife opt-in), unseen-start minimum wait 2.0 s + JxcMoveStep.start_seen, auto-reset SVRE wait no longer blocks release_all/servo_off. gtest OldStopRequestIsNotSentBehindTheNextMoveJoint failed once in 5 full runs (37 s, nice 19) - watch it. Fixes NOT yet run on the real grippers. Not merged. (Superseded 2026-12-10: run on both grippers and merged 56b2f34c.)
+  2026-11-14 LEFT re-test with f802f492 (domain 12, operator-approved, units stopped after): open (step 1) does NOT open (jaws move slightly, INP drops and never returns in 15 s); steps 0/3 report reached in <0.7 s with little/no motion. ROS output sequence is identical to 11-13 (DOut21 IN0 confirmed ON in dout_on). Operator: steps are absolute. Suspect IN0 not reaching the JXC (wire/terminal/common) - NOT verified, check IN0 on the JXC monitor with DOut21 on. `home` skips when SETON is already ON; a raw SETUP pulse re-homes. Known gap: start_seen=true when INP was already OFF before DRIVE.
+  2026-12-10: operator re-ran the LEFT gripper test (same setup: single-arm driver 192.168.3.11 + jxc_gripper_node from the worktree install, domain 12) and reports it working. What fixed the 11-14 failure is not recorded.
+  Same day, Claude ran the services on the operator's stack (domain 15, LOCALHOST_ONLY=0, operator-approved, gripper only): both arms: close/grip OK; grip = close ~4.2-4.3 s + JXC alarm 30-60 ms after INP (auto-reset), empty close = ~2.3-2.4 s, no alarm; RIGHT blind test (operator put the fixer in at random) 3/3 correct. The node still answers 'step 0 reached' for both (no grip check yet). Open (step 1): INP never drops (start_seen=false) and the JXC alarms 2.1-2.6 s after DRIVE on (left 6/6, right 1/4), cause unknown (step 1 data?). Right servo_on needs the arm enabled (fails with drives disabled); SVRE took 2.1 s (timeout 3 s). Re-home when SETON is already ON = raw SETUP pulse (node `home` skips). One right open aborted 'digital_io went stale' (one-off). servo_on_timeout_s default raised 3.0 -> 5.0 in the dio-gripper worktree (uncommitted; 55+7 tests pass; worktree install rebuilt); re-test domain 12 localhost: servo off/on x2 both arms OK, SVRE 0.22-0.25 s after SVON, SETON kept (the 2.1 s was the first servo on after enabling the right arm). Committed b2b260f5; MERGED into hcut-path-consistency as 56b2f34c (operator, 2026-12-10); main install rebuilt (igus_rebel_msgs, igus_rebel, rebel_gripper_io); igus_rebel gtests 230/230 (incl. test_rebel_driver 161), rebel_gripper_io 62/62; uncrustify 4 style failures (2 in files the merge did not touch). Dual-arm real test (dual_table.launch.py hardware_protocol:=rebel, domain 12 localhost, controllers inactive, both arms reset_and_enable, gripper nodes arm:=left/right): simultaneous open + close OK on both (DRIVE within 3 ms, empty close 2.25-2.32 s, no alarm; left open alarmed + auto reset, right not), then servo_off both OK; stack stopped. 08:12 left open alarm held (auto reset off) for the operator to read with the JXC software; JXC alarm = 'position not reached' (step 1 open position beyond reach); operator LOWERED the left step 1 open position; 08:15 re-test left, auto reset off: close/open x2, NO alarm on either open (watched >= 10 s), empty close 2.34-2.36 s; INP still stays ON during the open (start_seen=false). Gripper node back on defaults (auto reset on). 08:19-08:21 dual-arm 10x simultaneous open/close (auto reset on): both arms 10/10 opens + 10/10 closes executed, 0 alarms, empty close 2.33-2.38 s; 38/40 replies success: cycle 7 close reported 'aborted: digital_io went stale/invalid' on BOTH arms at the same moment (08:20:15.4, the jaws still closed normally) -> a >0.3 s gap in both arms' digital_io from the single dual ros2_control_node (also seen once single-arm right 07:47). Cause not investigated; stale_s is 0.3 s. 08:40 gripper INIT ON START (builder + lead review, UNCOMMITTED): rebel_gripper_io JxcInit (init_on_start default true, retry 5 s, timeout 120 s: servo_on only if SVRE off, home only if SETON off, never move/RESET/servo off, cancelled by any operator service call, status field `init`); rebel.launch.py + dual_table.launch.py arg run_gripper (auto = on with hardware_protocol:=rebel) + gripper_init_on_start; README Commands section. Tests 65 + 8 pass. Real dual test (domain 12): restart with servos off -> 'servo switched on (0.4 s); already homed' both arms; restart again -> 'nothing sent' both. TODO: right JXC step 1 likely needs the same lower open position (its open alarmed once, 07:41, after homing).
+
+## 2026-11-12 After-cut inspection dataset tool `tools/cut_inspection/` (builder x5 + Astra x4; MOCK ONLY, UNCOMMITTED)
+- Professor/operator: the in-cut tape checker is wrong on real cuts -> photograph the 3 tape lines (top seam, left/right end face) from
+  box-relative inspection poses BEFORE and AFTER the cut, operator records physical truth, annotate 2 classes (cut / uncut) in Label Studio.
+- `capture.py` (one arm at a time, other at home; dual move_group plans, direct FollowJointTrajectory goals; typed MOVE + empty-line per move;
+  coordinator/HardwareState/other-arm guards; STOP UNCONFIRMED -> exit 4), `truth.py`, `annotate/` (Label Studio 1.23.2 venv on the drive,
+  YOLO-seg export, label vs truth check). Cameras via `--camera-domain 11 --camera-localhost-only 0` (stack on 12). 202 pytest; mock evidence
+  `scan_results/cut_inspection_20261112/RESULTS.md` (rounds 1-5).
+- Astra round 4: OK for ONE supervised real trial `--views left_face --arms left --scale 0.10` (e-stop, idle cell, coordinator not executing,
+  no other command source). Not run on the real cell yet. Unverified: end-face tape-line position, right camera mount (nominal = left seed),
+  real HardwareState/cancel/stamps, no cell-wide lock.
+- 2026-11-13 UI integration (builder; mock + lead browser test in T3 preview, stub backend): dual_cut_ui Inspection tab (separate
+  'Enable inspection motion' switch, hold-to-confirm per move, STOP = SIGINT to capture.py, truth form, cut/enable refused while inspecting,
+  inspection refused while any coordinator gate is on; --real only with inspection_real:=true). capture.py `--events` (additive). dual_cut_ui
+  648 pytest, cut_inspection 217. Evidence scan_results/cut_inspection_ui_20261112/. UI control-path review by advisor-fable
+  (operator's choice 11-13; Astra was at its Codex usage limit): no motion-without-operator path; 5 should-fix (STOP outcome truth,
+  stuck-STOP E-STOP alarm after 5 s, enable/inspection race lock, orphan marker + exact-PGID stop after a UI restart, retained plan
+  stale after an execute inspection) + 3 nits fixed by builder; also fixed the pre-existing Software-stop message race in
+  _terminate_job. 662 pytest pass. Mock end-to-end NOT re-run after the fixes (drive_ui.py still passes recording_dir=/tmp/none,
+  now rejected). UI exclusion is UI-local: the BT server or a terminal can still arm the coordinator.
+
+## 2026-11-11 Left knife-camera (Gemini 305) hand-eye redo, REAL left arm (lead; operator on e-stop, each motion approved)
+- Holder/305 was remounted after 2026-10-13, so that calibration is stale. Single-arm left stack on domain 11 (user units lh-cameras,
+  lh-driver, lh-left; tools/left_arm_single/left_arm.launch.py with table + parked right arm). Board at (0.37, -0.15, +0.11) m, tilted 2.6 deg.
+- New `tools/wrist_handeye/goto_previous.py` (uncommitted): collision-checked move to a previous calibration pose / a fresh first view / `--home`
+  (all 13-Oct poses were unsafe with today's board: knife 5-20 cm into board/stand). The calibration tool refuses non-TTY confirmation; run via `script`.
+- Results (`scan_results/left_approach_20261111/real_handeye/`): run 1 15/18 samples FAIL; run_trim (worst 4 dropped) WARN xyz (23.6, 88.2, 4.7) mm
+  rpy (2.01, -34.11, -178.05) deg, LOO 4.7 mm / 1.6 deg; run 2 stopped after 6 samples (3 detour refusals) WARN, 4.1 mm / 4.4 deg from run_trim;
+  both runs together FAIL -> suspect a loose camera/holder or board support. vs 13 Oct: 13.5 mm / 4.7 deg.
+- IN USE FOR NOW (operator): run_trim/result.yaml (WARN). Probe: `--left-calib scan_results/left_approach_20261111/real_handeye/run_trim/result.yaml`.
+  Expect ~5-7 mm calibration uncertainty at the 100-150 mm working distance. Redo after checking the mount and fixing the board flat.
+
 ## 2026-11-11 Behaviour tree for the cutting (friend's py_trees_ros example + our HCut server; MOCK ONLY, UNCOMMITTED)
 - Imported from /home/farhan/Downloads/ros_BT: `tools/task_tree/` (tree `h_cut/h_cut_tree.py`, mock servers, tape check `cut_check_code/`) and
   `src/compal_cut_task_msgs` (HCut.action, CheckCut.action; built only into `install_bt`). Friend's files are unmodified.
@@ -21,7 +854,7 @@
 - Not done: real tape check (analyzer tuned on 10-20/10-22 wrist videos with the old tool, wrist cameras now off by default), re-cut is a
   full second cut (hint ignored), no UI entry, nothing on the real cell.
 
-## 2026-11-10 Left cut gate trim (builder + lead fix + Astra review; MOCK ONLY, UNCOMMITTED, NOT in the main install)
+## 2026-11-10 Left cut gate trim (builder + lead fix + Astra review; MOCK ONLY, UNCOMMITTED; in the main install since 2026-11-13)
 - Problem: new box pose (live picture 05:35, `scan_results/cleanup_mock_20261110/variants/live.json`) was refused: final collision gate found
   `detected_carton / knife_c_handpiece` at waypoint 129/136 of the left side cut, between two search stations near the front end.
 - Change (`box_h_cut_executor.cpp`, new `left_cut_gate_trim.hpp` + gtest, YAML): on a gate contact inside the forward left cut stroke the cut is
@@ -43,7 +876,7 @@
   5a903da9 tools, 4502ff07 docs, 3327f6f5 merge of main (carton height from snapshot `support_depth_below_top_m`, `carton_height_from_snapshot`
   default true), 38bc29bf rebel_mocap_follower (+ `input_smoothing_tau_s`, default 0 = off, mock only, Astra review still open) and arm
   diagnostics tools from jtc-tracking. UNCOMMITTED: removal of src/rebel_tcp_gui and src/side_tape_diag, CLAUDE.md, tcp_calibration_tutorial.html.
-- MAIN install NOT rebuilt: driver = source; executor and coordinator binaries are 10-31 (no carton-height code, no 11-06 left patch); dual_cut_ui only
+- (SUPERSEDED 2026-11-13: main install rebuilt, see the top.) MAIN install NOT rebuilt: driver = source; executor and coordinator binaries are 10-31 (no carton-height code, no 11-06 left patch); dual_cut_ui only
   in install_ui (10-24 copy). A rebuild changes the carton collision box on the real robot: do it with the stack down, mock test first.
 - Deleted: 23 build_*/install_* overlay pairs + log_ovl_rec (kept install_ui, install_vision, install_patch and their build dirs), 471 old colcon
   log dirs, caches. 23.2 -> 29.6 GB free. List: scan_results/cleanup_mock_20261110/logs/overlay_delete_list.txt.
@@ -61,6 +894,7 @@
 ## 2026-11-09 GR00T mocap EEF models (james's gr00t_real_infer.py): real runs by operator
 - Model B (clean): flap raised in 6/8 recorded runs; 6/8 ended with right joint 2 drive disabled (mask 2, kin 99, not latched), cause open. Model A (segmented): arm folds at joint 5, never reaches the box.
 - Report `~/groot/share/groot_report_20261109.md`; results `~/groot/share/groot_rollout_results_20261109_model{A,B}/`; script `~/groot/inference_code_20261109/rebel_flap_gr00t`. Script has known safety gaps (see report).
+- 11-09 runs fed STRETCHED images (16:9 cameras `cv2.resize`d to the 640x480 training size). 11-11: patched copy per james's GR00T_INFERENCE_CHECKLIST in `tools/groot_inference/james_client/` (builder; original untouched): `--image-fit refuse|crop|stretch` (default refuse), drive/kinstate/latch stop from `/igus_rebel/hardware_state` (~50 Hz during execution), j2 <= 1.55, training-range clamp/stop, stall 3 s/0.02 rad, per-stage + total step limits, stale joints, NaN, fail-closed URDF limits, `--i-understand-this-moves-the-real-robot`, one flap per run unless `--allow-multi-flap-without-done`. 57 unit tests + isolated mock demos pass; NOT run on the real arm or against the real driver's hardware_state yet. Crop answered 11-11: the 31 Oct mocap head frames (same recorder/start pose) match the CENTRE 4:3 crop of the live 1920x1080 head (SIFT affine, equal x/y scale 0.745, x offset 82 px; only 7-8 inliers, 2 episodes); wrist not verifiable (moving camera), assumed the same. Operator chose camera fix only first: `james_client/gr00t_real_infer_camfix.py` = james's original + centre crop, nothing else. 3flaps real test 11-10: 0/8 flaps opened, results `~/groot/share/groot_3flaps_results_20261110.zip`.
 
 ## 2026-11-06 GR00T right-arm checkpoint real_right_3flaps_35ep_15fps: config + offline check (no real run yet)
 - `~/Downloads/real_right_3flaps.tar.gz` -> `~/groot/checkpoints/real_right_3flaps/real_right_3flaps_35ep_15fps/checkpoint-3200`. Same
@@ -845,6 +1679,34 @@ shutdown bug).
   - the LOOK record recovered the hidden offset (8, −6, 3 mm, 2°) as (8.29, −5.88, 3.00, 1.83°);
   - `left_vision.mp4` is in time with `wrist.mp4`;
   - probe CPU ~30–40 % of a core while live, ~15 % idle.
+- 2026-11-15 side-view path (built into the main `install/` 11:15 with the side-first + fold-guard changes; the probe must be restarted to use it). At the left single-arm approach stop (10:08 real LOOK `~/left_arm_single_probe/side_cut_vision_20261115/side_cut_vision/left_01_100822`) the 305 looks straight at the side face, so the top-plane chain failed.
+  - New `side_cut_vision/sideview.py` is a fallback when the top chain fails: face plane, top edge as the face-plane boundary, vertical corner, plus `tip_vs_carton` (standoff / below edge / from corner, measured vs model).
+  - Replay of the real frame: ok; across +0.5, normal +3.7, yaw +3.2 deg, along +10.9 mm (corner); tip standoff 12.7 mm (model 8.5), below edge 12.7 (7.5).
+  - The edge is the lower border of the exposed flap-end corrugation, so normal may be biased by a few mm. There is no ruler truth yet.
+  - New opt-in probe flag `--save-live-frames-s N` saves RGB-D records while live. pytest 118 pass.
+  - Evidence: `scan_results/side_cut_camera_align_20261021/sideview_20261115/`.
+  - Deploy = `colcon build --packages-select side_cut_vision` + probe restart (operator approval; the operator's probe on domain 15 was running).
+  - Distortion: side_cut_vision always used all 8 coefficients (no truncation; not a cause of the 10:08 failure). `CameraModel.project` now NaNs points beyond the rational-model fold (r ~ 1.41), so far points can't wrap into the image. pytest 120.
+  - 2026-11-15 later, ruler truth at the 10:50 hold (blade 16.5 below top, standoff 18.5-21.5; plan 7.5/8.5):
+    - Side chain now runs first at view angle >= 80 deg (`sv_side_first_view_angle_deg`): hold frames 149/149 ok (was ~30 %), along 133/149.
+    - The tip crosshair (URDF TCP via hand-eye) is ~40 px / 9 mm off the visible blade apex (908, 410). The camera-frame apex at depth ~130 mm reproduces both ruler values, so the TCP point is the error, not the carton measurement.
+    - Proposed: blade-apex tip in the probe; TCP re-calibration (robot motion, operator) for the cut itself.
+  - 2026-11-15 ~11:40, real-blade tip (built into install): `--left-blade-tip scan_results/side_cut_camera_align_20261021/blade_tip_20261115/left_blade_tip.yaml`.
+    - Calibration: apex px (904.4, 411.1), sd 1.5 px; depth 127.2 mm, solved from the ruler standoff 20 mm (18.5/21.5 give 128.9/125.6). Blade check ok on 317/317 hold frames.
+    - OPEN: height does not validate. At standoff 20 the visible apex is level with the face top boundary (about 4 mm below the top surface); the ruler says about 16.5 below the top. My earlier "12-13.6 mm matches the ruler" came from a bad plane fit (tilted 11 deg) and is withdrawn.
+    - Needs a ruler reading at the visible blade apex (height below the top surface + gap to the face).
+  - 11:48 contact check: the ruler blade calib is wrong (standoff 8 while touching). Re-calibrated from contact: `blade_tip_contact_20261115/left_blade_tip.yaml` (depth 135.6 mm, about the TCP depth). It gives contact standoff 0.2 and, at 10:50, standoff 12.2 / about 8 below the top, against the ruler's 20 / 16.5 (ruler suspect). The edge is biased about 3.5 mm into the face at contact (dent, occlusion).
+  - 12:00 cross-check: the probe at the approach (standoff 11.6, 4.6 below the face edge) predicts the operator's real corrective move (12.8 toward, 7.2 up, via FK) to within 1.2 / 0.3 mm.
+  - 12:05 operator: the correction/contact pose was deliberately deeper (the cut needs contact). So the 10:50 'ruler truth' was the wanted cut position, not a plan error, and is not a probe conflict. Probe plan error at the approach: about 3 mm further out, about 1 mm lower, corner -4 mm.
+  - Missing probe topics on domain 15: the domain-15 `ros2` daemon (started 09:45) has ROS_LOCALHOST_ONLY=1 while the probe runs with 0; check with `ros2 topic list --no-daemon`.
+  - 2026-11-16/17 stability + speed (worktree `side-cut-stability`, NOT committed; built into the main `install/`, operator OK 11-17):
+    - Side view: ramp refinement, vertical corner and tape-seam search are all opt-in, OFF by default (`sv_ramp_enabled`, `sv_corner_enabled`, `sv_seam_enabled`; replay `--sv-ramp/--sv-corner/--sv-seam`). `height_reference: face_edge` is in every side-view JSON and jsonl line. Exact speedups (batched scanlines, blocked RANSAC scoring): 74 -> 37 ms per frame, tip numbers bit-identical on 104 real frames.
+    - Probe defaults: `live_rate_hz` 10 (was 3), new `overlay_rate_hz` 5 (JSON every frame, JPEG at most 5 Hz).
+    - `rebel_cameras`: the wrist 305 drivers get `config/fastdds_large_images.xml` (64 MB SHM + UDPv4; launch arg `wrist_shm`, default true; scene camera unchanged). Bench: default DDS delivered ~4/15 colour fps -> probe 0.4 Hz; with it 15/15 -> 11.4 Hz. NOT yet verified on the real cell (takes effect at the next camera launch); if wrist topics misbehave, relaunch with `wrist_shm:=false`.
+    - `probe_shift.py` (scan_results, git-ignored) refuses unless >= 5 clean blade_calib side-view frames of one snapshot, sd <= 0.3 mm, no frame > 2 mm off, FK still. Backup of the old one next to it.
+    - Evidence: `scan_results/side_cut_camera_align_20261021/sideview_20261115/NOTES.md`, `perf_20261116/`. Dual Arm thread told about the field/rate changes. Still prep-only: yaw end-out (4) and right blade-tip calibration (6).
+    - 2026-11-19 (main install, operator asked): `box_seam_detection.launch.py` also starts the side-cut probe (`run_side_cut_probe` true; `robot_domain_id` auto = 12 from a domain-11 shell | same | N); probe `left_blade_tip` defaults to the contact calibration (also for the dual stack's own probe include); single-instance guard (a second probe in the same robot domain exits); `probe_setup:=left_single` (arms left, always live, base_link, no prefix, out ~/left_arm_single_probe) for the single-arm air pass. Isolated checks 188/189 OK. Real cell not yet run.
+    - 2026-11-17..19, built into the main `install/` 2026-11-19 (operator OK; non-symlink, as before; backup in the session scratchpad `main_backup_20261119`; takes effect at the next probe start; Dual Arm thread told): compressed colour/depth topic support (launch args `color_topic`/`depth_topic`, default raw; identical numbers on 779 frames); exact face-plane speedup (identical); face-plane warm start from the previous frame (operator's call, default on in the live probe; 0 ok/reason changes, <= 0.62 mm height diff on 771 frames; JSON `face.plane_start`). measure() ~25 -> ~17 ms. Evidence `perf_20261116/fastplane_20261118/RESULTS.md`. pytest 153 in main.
 - Real-cell use: see `src/side_cut_vision/README.md`. Cameras must run with `wrist:=true right_wrist:=true` (currently false).
 - Open items:
   - the ROS_LOCALHOST_ONLY 0/1 mix (probe vs cameras) is unverified;
@@ -966,3 +1828,263 @@ The box-size sweeps are running on hucenrotia-ai in ~/box_sizes_20261107. The bo
 - The reach model, with each arm's tool set separately, says: if the LEFT holder is mirrored (wrist ahead of the tip, toward the base) and the right holder stays as today, the current box covers about -40..+40 deg (box 1 about -20..+20). Mirroring the RIGHT holder is bad, which is consistent with the old v4-R result. This is model only: the left near-end/base collisions of a mirrored holder are not modelled. Next step: mirrored-left URDF + mock sweep.
 - Animation of the cut modes: scratchpad knife_modes.html (not in the repo).
 - 2026-11-08 MOCK RESULT (scan_results/mirror_left_20261108/remote/README.md): a mirrored left holder SHIFTS the window rather than widening it. Template -30..+20 vs today -20..+30, box 1 -30..+20 vs -10..+30; -30 is marginal (2 fallback cells). New limits: left holder/link6 vs table/base on the near side, the right arm's near end, and the left top seam (80-85 % median). Today's real window is -20..+30 once the box is shifted 12-24 cm toward the right arm (earlier baselines never sampled that). Not recommended as a hardware change.
+
+## Option 3 (reverse, about_edge) vs forward: MoveIt mock, 2026-11-13
+`scan_results/option3_20261113/README.md` (left face only, plan-only, local domains 171-173, overlay build in that dir; src/build/install untouched). Option 3 with today's tool: 0/18 cells (joint limits, mainly joint 5; it needs a URDF limit of about 110-125 deg, and the controller allows 95). Diagnostic j5 ±125: plans -30..+20 at (-80,0) and -40..+10 at (-120,-160). Diagnostic 0-deg-lean (approximate: TCP moved 58 mm) reverse: -20..+20 and -40..+10. Forward today: -20..+40 and -30..+10. Neither variant widens the window; both shift it. Not a candidate for the real arm without a new holder design.
+
+## Knife lean-angle sweep (2026-11-13, mock, plan only)
+`scan_results/lean_sweep_20261113/` (README "Merged result"): left knife lean -40..+40 deg (approx: holder pivots about tool0), forward + reverse(about_edge), yaw -40..+40, two placements; half run on hucenrotia-ai (Humble docker). With direction chosen per box, lean -10..-20 gives 13/18 cells >= 85 % kept vs today's +30 = 9/18. Not actionable yet: needs a real holder design (keep the tip position) + executor/advisor picking the direction per box.
+
+## Knife lean sweep v2, detected box spread (2026-11-14, mock, plan only, hucenrotia-ai)
+`scan_results/lean_sweep_v2_20261114/README.md`: 2 boxes (T275, LIVE 307 mm edge) x 3x3 centre grid over the real detected spread +40 mm x turn -40..+40 x fwd/rev x lean -25..+30, 3888 cells.
+Over all turns leans 0/-10/-25 tie (76-77/162 vs today 68). For |turn|<=10 (what detections show) lean -20/-25 REVERSE-only is best (41-43/90 vs 29 today; turn 0: 16/18 vs 9/18).
+Lean model is approximate (tip moves ~100 mm at -25); next step is a real holder design at ~-20 that keeps the tip, then re-sweep. Below -25 untested.
+
+## Tip-preserving knife lean sweep (2026-11-14, mock, plan only; local + hucenrotia-ai)
+`scan_results/lean_tip_20261114/README.md` "Merged sweep result": knife rotated about the blade tip (tip fixed; clamp+handpiece+blade tilt, flange plate + wrist camera stay).
+Reverse-only plateau at lean -25..-40: 101-105/162 cells >= 85 % (today +30 fwd: 68), |turn|<=10: 49-51/90 (today 29), straight box 17-18/18 (today 9). Loses +30/+40 turns.
+Recommended design target ~-30 (middle of plateau), always cut the left face in reverse. Next: CAD holder at -30 + exact collision model, coordinator contact_link_suffixes += knife_c_clamp, dual-arm mock run.
+
+## Knife lean: "simple module turn" (2026-11-15)
+The operator rejected the tip-kept -30 holder CAD (`cad/holder_m30_20261115`, variant A: long bridge, 127 g, J5 1.992, tip 2.8x springier) as "weird". They asked to simply change the angle of the modular knife holder.
+- **Geometry finding:** turning only the knife pocket hits the Gemini 305. The module has to turn with its camera, and with a pivot at (-40,0,0) mm in igus_tool0 the tip moves about 105 mm.
+- **Sweep:** `scan_results/lean_simple_20261115` (mock, plan only, split across this PC and hucenrotia-ai) gives 60-73 of 162 cells, against 68 today and 103 tip-kept. The tip sits 50 mm closer to the flange, so the flange part and link6 hit the carton.
+- **Status:** no design is chosen yet. One open option is the simple turn plus about 50 mm of spacer along the knife axis to restore the tip distance, which costs J5 leverage.
+- **Slot mode (12:30):** today's knife slot turned to -30 and moved x +30 mm (candidate B), with the camera and the tab unchanged. It scores 98/162 (bridge 103, today 68) and 49/90 for abs(turn) <= 10, the same as the bridge. Next: CAD of B as one printed piece (slot + tab, about 18 mm join), then J5/FEA checks.
+- 14:00: searched ATTACHED slot positions (fused to today's tab, no web) at leans -20..-40, in 10 mm steps: none clear the Gemini bracket, the SMC body and the flange adapter (best gap < 0.4 mm). Closest buildable option is slot A (4.5 mm gap to the tab, filled solid; sweep 89/162). Waiting for the operator's decision.
+- 2026-11-18: option views `cad/holder_m30_20261115/simple/options_views.png` (options_views.py). Findings: slot A's "4.5 mm gap" touches the tab only at one corner — the solid fill is ~10x6x6 mm (0.1 cm3) at z 15..21, so option 1 is a tiny neck, not a real attachment. Camera-moved option: best attached -30 slot with only a camera clash is d=(100,0,-50), tip only 55 mm out (cut performance needs ~105) and 4.3 mm from the flange. Waiting for the operator.
+- 2026-11-18 (operator): the Gemini bracket is screwed to the knife holder, so it may move with the slot; FOR TOMORROW keep today's +30 holder. attach_search_cam.py (+ .log/.json, cam_attached_views.png): with the camera moving, attached one-piece positions exist (accepted -20:15, -25:8, -30:4, -35:6, -40:8; joints 1000-1600 mm2 vs today 3357), but the tip is at most 65 mm out (-20) / 55 mm (-30) vs 105 today, tip at x +58..98. Not swept; only link6 checked (slot reaches z -115, link5 not checked); camera view turns 60 deg -> hand-eye + side-probe views change.
+- 2026-11-19: operator corrected the model: holder_knife + knife + cover + camera is ONE rigid module that slides onto the flange adapter arm (the tab/slot split was wrong). simple/module_search.py (+ .log/.json): whole module turned about the tip + translated, clear of SMC/fingers/link6 >= 3 mm: max tip out -20: 95, -25/-30: 85, -35: 75, -40: 65 mm (today 105), tip x +28..+118. All need dx +70..+160 mm, so the module only grazes the adapter: contact 63-138 mm2 vs 1560 mm2 today -> a mount needs a new/extended adapter arm. 3D viewer viz/parts3d.html (gen_parts3d.py, module_presets.json, sliders). Today's +30 holder stays for the next real tests.
+- 2026-11-19: swept the whole-module candidate (-20, d=(70,0,-10), camera moves, tip 95 mm out) in mock: 82/162 best-of (today 68), |yaw|<=10 44/90 (29), yaw 0 15/18 (9). Details scan_results/lean_simple_20261115/README.md "mod70". Needs a new/extended adapter arm to mount. Today's holder stays for the real tests.
+- 2026-11-19: small-lean whole-module sweeps (mock): -5/x+50 86/162, -10/x+70 85 (yaw 0 17/18, 7 mm clearance), -15/x+80 83; -20/x+70 82; today 68. Plateau ~85 for "whole module, turn + shift" (README "Small-lean"). lean_enable_pairs.json got -5/-10/-15 entries (backups .bak_20261119).
+- 2026-11-19 ~01:50: operator: "make the design" for m10x70 (whole module -10 deg, x+70). Design = NEW flange adapter "holder_flange_m10" (knife module parts unchanged, receiving interface moved by T, connector to the kept flange body). Delegated to a Sonnet builder on hucenrotia-ai (~/holder_m10); inputs m10_inputs.tgz sha 742e6e34... served from this PC by unit m10-inputs-share (port 8781, client .252 only, stops itself after 3 h). Waiting for the result.
+- 2026-11-19: holder_flange_m10 DESIGN DONE (cad/holder_m10_20261119/README.md; builder Sonnet on hucenrotia-ai, lead check passed): 79 g, J5 1.946/2.0, SFs 2.29/2.42/2.37, tip deflection better than today; jaw/finger gaps 8.2/9.4 mm. Not printed; operator decides. Shares stopped/expire (holder-m10-out-share on the remote, RuntimeMaxSec 1 h).
+
+## 2026-11-20 holder_flange_m10 SUPERSEDED
+Operator: never change the main flange; put the angle in the knife holder (swappable per angle). Sonnet builder on hucenrotia-ai building holder_knife_m10 (+ parametric build_holder.py, -5/-15 variants) in ~/holder_m10k. Do not print cad/holder_m10_20261119.
+
+## 2026-11-20 holder_knife_m10 DESIGN DONE (not printed)
+cad/holder_knife_m10_20261120: new knife holder on TODAY's flange, -10 deg x+70, camera moves with it; 94.7 g, J5 1.942, holder SF 2.01 (coarse), tip x 2.58 mm (today 2.26). Parametric build_holder.py; -5/-15 variants geometry-only. Lead check passed. Open: bench test, row-A key with gripper fitted, MoveIt model, hand-eye, reverse-cut auto choice.
+
+## 2026-11-20 auto blade angle from box top slope (mock, running)
+Curved cartons (flaps below side wall). Left arm: auto down-angle + pitch from detection, cap 30 deg. Sonnet builder on hucenrotia-ai ~/top_slope_20261120; data copy on "/media/farhan/My Passport/igus_nvidia/top_slope_20261120/". Share unit slope-share (this PC, port 8782, stops after 2 h).
+
+## 2026-11-21 auto blade angle study DONE (mock)
+scan_results/top_slope_20261120 (README). Patch not applied. Scene-camera drop measurement is at noise level; rule wants 34 deg median (above caps). Next: caliper measure the real step; consider knife-camera measurement; pitch off.
+
+## 2026-11-21 P2 (turned box) left-cut reach study — DONE (mock, hucenrotia-ai)
+- scan_results/p2_reach_20261121/README.md. Cause = arm reach (wrist centre beyond 541 mm at the tape band), not joint limits. No safe setting plans P2 (0/21). Fix = placement: box square (yaw >= ~177) or >= 40 mm (better 60) toward the arm. Structural: holder_knife_m10 + reverse about_edge 21/21 in mock (not printed). inward 5 mm plans 21/21 but was too shallow on real cuts. Nothing physical done.
+
+## 2026-11-21 Blade-angle sweep 0-55 deg (mock) — DONE (mock55 build: executor bounds 45->55 in sweep builds only)
+- Spec: scan_results/angle_sweep_20261121/SPEC.md. 48 snapshots x down 0..55/5 x pitch -10..10/5, caps 55 in mock only (repo YAML unchanged). Shards: hucenrotia-ai ~/angle_sweep_20261121 (idx%4==0, 1 stack; remote swap full) + local ~/angle_sweep_20261121 (36 snapshots, 3 stacks, domains 181-183). Results to merge here.
+- DONE: 2880 plans merged (`merged_runs.csv`, page `sweep55.html`, README "Merged result"). Both patches = same 5 bounds; sanity matched. P1 square plans at ~all requests, achieved down saturates ~28-33 deg above req 35, longest kept at req 40. P2 turned plans only at req 0 and 35-55, and EVERY P2 plan tilts the blade plane > 30 deg (median 45) along the cut: the 30 deg operator limit cannot cut turned boxes from this placement. Next (user decision): real trial sheet, RGB check whether P2 boxes really stood turned; placement is NOT a lever (operator 11-23: demo = any box position) -> holder_knife_m10 or a real 40-45 deg blade-plane trial; no YAML change.
+
+## 2026-11-25 Real blade-angle trial — DRAFT table (nothing run)
+`scan_results/real_angle_trial_20261125/` (PROTOCOL.md, configs.csv, cut_log.csv): 2 boxes (flat/curved) x 3 positions (nominal, 40 mm toward arm, 40 mm sideways) x 3 rotations (-8/0/+8) = 18 configs, flat box first then curved, each box nominal -> sideways -> toward arm (rotations shuffled within); mock pre-screen per snapshot, then real ladder 25..45 deg (caps = down target = level, pitch 0) stopping at the first full cut + one repeat. ~40-55 cuts. Positions/rotations are defaults awaiting operator confirmation. Real motion only with approval.
+- 11-25 mock pre-screen DONE on hucenrotia-ai (Sonnet delegate, 2 stacks, 27 min; synthetic move/turn of 6 real P1 scans, 324 plans): table in `scan_results/real_angle_trial_20261125/mock_per_config.csv` + configs.csv start levels (from the delegate's report). -8 deg turn: nominal needs 35, sideways 45, toward arm plans at 25; +8 and 0 plan at today's settings everywhere. Synthetic -8 on bases 0/24 keeps 23-50 mm more than real P2 (optimistic). Raw out.tgz NOT fetched: hucenrotia-ai is off the 192.168.50 LAN (only 140.113.x public now); ~/real_trial_mock_20261125/out/out.tgz sha256 66f7c050...83b9, staged in ~/rtm_share (not served). Fetch when LAN is back.
+- 11-25 operator: trial with the default knife; side cut = 100 mm window centred on the seam crossing. Builder (Sonnet, local) adding opt-in planning param `left_cut_tape_window_m` (default 0 = bit-identical), evidence -> scan_results/tape_window_20261125/. Real stack not running; nothing physical yet.
+- 11-25 `left_cut_tape_window_m` DONE in main install (builder Sonnet, lead check: diff read, test_left_varying_chain 23/23 + test_left_blade_cap 19/19 run by lead; package 243/0). Default 0 = unchanged (scratch revert build gives the same 273.5 mm on idx0; 244.2 was the 11-20 source). Window 0.10: idx0 100 mm centred, idx3 (turned) PLANS at today's caps (80 mm, back 20 mm trimmed; min length = 0.5 x min(nominal, window)). Mock execute OK. Evidence scan_results/tape_window_20261125/. Re-mock of the 18 trial configs with the window running locally (builder) -> real_angle_trial_20261125/mock_window/.
+- 11-25 re-mock of the 18 trial configs WITH the 100 mm window (builder Sonnet, local main install, 3 stacks, 10 min; lead recount 312/324): every config plans 3/3 at level 25 (and today) except sideways -8 (F-S-m8, C-S-m8): 0/3 today/25, 80 mm at 30, 100 mm from 35. configs.csv start levels updated. Trial now tests cut quality per angle, not reach. scan_results/real_angle_trial_20261125/mock_window/.
+- 11-25 operator: step-by-step left cut + "replan from this pose", CLI only (left_cut.py), knife auto ON at entry / OFF after lift and on any stop/failure. Builder (Sonnet, local) implementing: executor ~/execute_next_planned_step + hover-pose replan fix (wrist gate must not loosen) + left_cut.py plan --level --window / step / replan / status / stop / knife off. Evidence -> scan_results/step_exec_20261125/. Astra review planned before any real use. Real trial waits for it.
+- 11-25 step execution + replan-from-pose (builder Sonnet, local, MOCK only, NOT run on the real cell): executor `~/execute_next_planned_step`, `~/abort_planned_step`, latched `~/step_status` JSON (`step_exec.hpp`, gtest 8), `step_start_tolerance_rad` 0.005 / `step_session_max_snapshot_age_s` 900 (read-only); `plan_h_cut` at the hover pose now skips the first transit (wrist gate unchanged; was the 2026-10-13 OPEN item) and `left_only` planning refuses a tip inside the carton box; CLI `left_cut.py plan --full --level --window / step / replan / status / stop / knife off`, `retract --clear-carton`; knife ON at ENTRY, OFF after FINISH, OFF on stop/failure/Ctrl+C. Evidence + README: `scan_results/step_exec_20261125/`; docs: `tools/left_arm_single/README.md`, `CONTEXT.md` "Step-by-step execution". OPEN: Astra review before real use; real cancel behaviour and real DOUT untested; idx3 does not plan at level 25/35 on the left stack.
+- 11-25 Astra review of step execution: BLOCK for real use (9 findings: abort before send, uncertain cancel treated as stopped, CLI dispatch timeout skips cancel, pose not re-checked at send / receipt-time freshness, confirmation not bound to plan+step, knife ON not supervised/readback, retract --clear-carton unsafe, 0.02 vs 0.005 tolerance strands knife, hover-skip predicate). Lead confirmed 1+2 in code. Same builder fixing all; rebuild waits for the left-stack pre-screen. No real use until fixed + re-reviewed.
+- 11-25 left-stack re-prescreen DONE (builder Sonnet, left_arm.launch.py mock, 432 plans, lead recount): with the 100 mm window, 14 configs plan 3/3 at 25 (and today); N-m8 needs 35 (F 1/3 at 30), S-m8 needs 45 (2/3 at 40). Earlier mock_window prescreen (plain single-arm harness) was optimistic for -8 deg; configs.csv now uses mock_left_stack. Without the window, today: N-m8/S-m8 0/3 too.
+- 11-25 operator wants a real try now: approach-only path (left_debug_stop_at_approach, proven 11-15) from a FROZEN copy tools/left_arm_single_frozen_20261125 (FROZEN_SHA256.txt; 56/1 pytest) with --set left_cut_tape_window_m=0.10 left_parallel_target_down_deg=25. No knife, no cut. Step builder told: no main build while real runs (build_step/install_step only).
+- 11-25 Astra review of step execution: findings 1-9 fixed in code (builder Sonnet): bound confirmation (`igus_step_msgs/ExecuteStep`: session, digest, index), abort-before-send gate, UNRESOLVED-motion latch, dispatch classification, settled-pose proof, knife supervisor (systemd --user unit, bounded ON, heartbeat, OFF on abort/done/lost), `retract --clear-carton` mock only, end error > step_start_tolerance_rad = recovery (knife OFF), hover-skip predicate. Mock table `scan_results/step_exec_20261125/README.md` (R-cases). DOUT readback NOT available (driver exports no STATUS DOUT): operator watches the knife, hand on its power switch. The built main install holds these changes; the operator's frozen copy of tools/left_arm_single does NOT.
+- 11-25 step-exec round 2 (builder): all 9 Astra findings addressed in code; new pkg igus_step_msgs (ExecuteStep.srv); knife_supervisor.py systemd unit; NO DOUT readback in the driver (service result only). Lead reran test_step_exec 13/13, left_arm_single pytest 58. NOTE: round-2 executor + igus_step_msgs were built into the MAIN install (before the lead's stop message). Astra re-review running; builder mock-checking the frozen CLI (approach-only) against the new install before the operator's real approach run.
+- 11-25 frozen CLI vs new main install: mock OK (builder): approach-only plan/execute/disarm unchanged; stop pose tip 8.5 mm in front, 7.5 mm below top, -50 mm along the edge from the crossing; retract 30 mm refused by the wrist limit at this pose, 20 mm OK. Operator may run the real approach-only path.
+- 11-25 REAL approach-only run done by operator (domain 15). Probe (lead, single-arm settings) LOOK left_01_064056: TCP model standoff 8.4 / below 7.5 vs measured 18.6 / 10.8, across -7.8, yaw 4.3; seam not found; blade check unreadable. Knife apex in the wrist image moved ~50 px up vs the 11-15 blade calibration (handpiece shifted in the holder / blade changed): blade_tip_1115_vs_1125.jpg. Blade-tip calib apex finder finds 0 frames. Before any cut: re-seat or re-calibrate (TCP pivot + blade-tip calib with ruler). Probe stopped.
+- 11-25 operator: camera probably shifted, skip the side probe. Wants the approach-only run to stop at the CUT START instead. Builder adding `left_debug_stop_at_cut_start` (retain transit+dwell+entry of the verified full plan; debug execute path, not step mode) + `left_cut.py plan --stop-at cut-start`; frozen copy will be tools/left_arm_single_frozen_20261125b. Knife manual (knife_dout.py interactive). Step mode still blocked (Astra round 2: B1-B5).
+- 11-25 `left_debug_stop_at_cut_start` + `left_cut.py plan --stop-at cut-start` (builder Sonnet; built into build_step/install_step only because the operator's real stack ran): mock idx0 level 25 window 0.10: plan, execute (joint error 0.00086 rad, tip -8.0 mm inside the face), retract 20 mm ok; approach-only and full plan messages byte-identical to before. Evidence `scan_results/step_exec_20261125/stop_at_cut_start/`; frozen CLI copy `tools/left_arm_single_frozen_20261125b/`. NOT in the main install yet. Contact allowance stays active after the stop (decision documented in CONTEXT.md).
+- 11-25 stop-at-cut-start DONE (builder): `left_debug_stop_at_cut_start` (retains hover transit + 1 s dwell + entry; contact allowance stays active after the stop until next plan/clear_plan, needed for retract). Built ONLY in build_step/install_step (main install lacks it). Mock: stop 8.0 mm inside the face, 7.5 below top, 50 mm before the crossing; retract 20 mm OK; approach and full plans byte-identical. Operator copy tools/left_arm_single_frozen_20261125b (lead blocked step/replan/plan --full in it). Real use: relaunch the planning stack with install_step sourced on top.
+- 11-25 operator: top approach + diagonal entry for the left cut (diagonal follows the blade tilt, hover 20 mm above the top edge). Builder adding opt-in `left_entry_mode lateral|diagonal` + `left_entry_hover_height_m` (default lateral = unchanged), CLI `plan --entry diagonal`; built into build_step2/install_step2; frozen copy will be tools/left_arm_single_frozen_20261125c (step mode stays blocked).
+- 11-25 diagonal entry (`left_entry_mode diagonal`, `plan --entry diagonal`): built into build_step2/install_step2 only. Mock idx0 level 25 window 0.10: approach hover 20.0 mm above the top edge, entry 79.3 mm at 20.3 deg; cut-start executed (joint error 0.0006 rad), retract 20 mm ok; lateral cut-start byte-identical. Not tested: levels 35/45, turned box, diagonal full plan (operator tests on the real robot). Frozen CLI `tools/left_arm_single_frozen_20261125c/` (step mode blocked).
+- 11-25 diagonal entry DONE (builder, reduced test per operator): left_entry_mode diagonal + left_entry_hover_height_m 0.020 in build_step2/install_step2 only; mock idx0 L25: hover 20.0 mm above top, 66.3 mm out, entry 79.3 mm at 20.3 deg (start-station down-angle), in-plane; cut-start execute OK, retract OK; lateral byte-identical. Diagonal-only heuristic: hover branch tolerance 0.2 -> 0.8 rad (stroke still replayed + gated). Operator copy tools/left_arm_single_frozen_20261125c (step mode blocked; lead pytest 62).
+- 11-25 operator: diagonal hover too far back (66 mm). Wants the ORIGINAL lateral hover raised 20 mm, straight entry from there to the cut start. Builder adding `left_entry_mode raised` (quick pass), frozen copy -> tools/left_arm_single_frozen_20261125d.
+- 11-25 `left_entry_mode raised` / `plan --entry raised` (build_step3/install_step3, mock only): hover 12.5 mm above the top edge, 8.5 mm in front of the face, entry 25.9 mm at 50.5 deg, crosses the face plane 2.2 mm above the top edge; cut-start executed (0.00086 rad); lateral byte-identical. Frozen CLI `tools/left_arm_single_frozen_20261125d/`.
+- 11-25 raised entry DONE (builder, quick pass): left_entry_mode raised in build_step3/install_step3 (operator ran install_step2). Mock idx0 L25: hover 8.5 mm in front, 12.5 mm above the top edge, entry 25.9 mm at 50.5 deg, crosses the face plane 2.2 mm ABOVE the top edge; cut-start execute OK; lateral byte-identical; normal 0.2 rad branch tolerance. Operator copy tools/left_arm_single_frozen_20261125d.
+- 11-25 teach offset: scan_results/real_angle_trial_20261125/teach_offset.py (TF read-only: mark planned / mark taught / compute) -> left_cut_offset_toward_m / left_cut_offset_up_m for the next plan (existing operator offsets; along + rotation only reported).
+- 11-25 operator asked for keyboard teleop on the left single-arm stack (for teach_offset). Main install's keyboard teleop is Servo-based; left_arm.launch has no Servo. Builder adding opt-in run_teleop:=true (servo_node + start_servo.py, same model/scene) to left_arm.launch; frozen copy -> tools/left_arm_single_frozen_20261125e. Launch-file change only.
+- 11-25 left stack keyboard teleop: `left_arm.launch.py run_teleop:=true` (servo_node + start_servo.py; operator runs `ros2 run igus_rebel_moveit_config rebel_servo_teleop_keyboard`); mock-verified +x/-x at the cut start; teleop_collision_check default false (true blocks all motion near/in the carton). Frozen CLI `tools/left_arm_single_frozen_20261125e/`.
+- 11-25 left-stack teleop DONE (builder): tools/left_arm_single_frozen_20261125e/left_arm.launch.py run_teleop:=true (servo_node + start_servo.py, same model/scene; Servo collision check OFF by default because it blocks all motion near the carton). Mock: ~6 mm/s realised, retract after teleop OK. Operator was given the plain move_group.launch run_teleop alternative meanwhile (no right-arm/table objects).
+- 11-25 REAL: knife relay verified (lead pulses 3/5/5 s, controller log DOut31 TRUE/FALSE; operator's earlier presses were 0.2 s interactive Enter pulses). Real full plan (raised, offset up 3.7, L25) matched mock. Operator wants levels up to 50: real install_step3 bounds are 45; builder making build_step4/install_step4 with the five angle bounds 45->55 (operator decision 11-25).
+- 11-25 angle bounds raised to 55 (operator 2026-11-25, for the real angle trial): ONLY left_parallel_max_tilt_deg [0,55], left_parallel_target_down_deg [0,55], left_varying_max_theta_p_deg [5,55], left_varying_end_max_theta_p_deg [max_theta_p,55] and validateStartCap <=55 (test_left_blade_cap 55.1 expectation); max_yaw stays 45, no gate changed, kMaxVaryingCandidates unchanged. This is now in the SOURCE tree (every future build has it); built into build_step4/install_step4. Raise order via param set: end cap first, then band cap, then target (band cap above the current end cap is refused). Mock idx0 window 0.10 raised, level 50: kept 100 mm, achieved 44.8/48.8/50.0 deg, max theta_p 50.00, stroke 6.5 s, executed to home. Evidence scan_results/step_exec_20261125/angle55/.
+- 11-25 operator: inspect pose after each cut. tools/cut_inspection is dual-stack only. Builder adding to left_cut.py: inspect teach (box-relative tool pose from a jogged view) / inspect go (MoveIt, gated, typed yes, knife off) / inspect capture (wrist + scene frames to scan_results/real_angle_trial_20261125/inspect/<run>/) / home. Frozen copy -> tools/left_arm_single_frozen_20261125f.
+- 11-25 `left_cut.py inspect teach|go|capture` + `home` (mock: teach/home/go within 0.51 mm, capture without cameras = "no image"; image saving unit-tested only). Frozen CLI `tools/left_arm_single_frozen_20261125f/`.
+- 11-25 inspect commands DONE (builder): left_cut.py inspect teach/go/capture + home in tools/left_arm_single_frozen_20261125f (lead: sha OK, guard present, pytest 67). Mock: go returns to taught pose within 0.5 mm; capture saw no mock images (untested with real images). go needs the carton in the scene -> run `plan --stop-at approach` on the new snapshot first.
+- 11-25 lead: inspect pose `cut_view` taught from the operator's current real pose (tools/left_arm_single_frozen_20261125f/inspect_poses/cut_view.json; tool 70 mm out, 92 mm below top, -11 mm along). Run script scan_results/real_angle_trial_20261125/run_trial_cut.sh <level> <run_id> [nohome]: set_trial_params + plan -> typed 'cut' (knife manual) -> execute -> wait_motion.py -> knife off prompt -> result prompts -> plan --stop-at approach + inspect go + capture -> optional home -> run_log.csv.
+- 11-25 run04 attempt: run_trial_cut.sh hung on `ros2 param set execution_enabled true` (ros2 CLI/daemon hang), nothing sent; operator stopped it; execution_enabled confirmed False. Scripts fixed: output streamed (tee), every ros2 call with timeout (daemon call 15 s, then --no-daemon --spin-time 3 fallback), enable failure aborts before execute; plan check only on the Trigger_Response.
+- 11-25 inspect go refused on a moved+turned box (54 mm, +11 deg vs the teach box): IK 0.89 rad from the taught joints > 0.6. Lead added `inspect go --max-joint-delta` (default 0.6, clamp 1.6) + per-joint print in the frozen f copy (pytest 69); run_trial_cut.sh uses 1.2. Collision-checked plan, joint6 <= pi and jump checks unchanged.
+- 11-25 run_trial_cut.sh rewritten per operator: ONE approval ('cut') then cut (nohome forced) -> knife OFF automatic (knife_dout off, OFF only) -> inspect go (--max-joint-delta 1.2, 'yes' piped) -> capture -> home ('yes' piped) -> questions -> run_log.csv (+inspect column). Inspect refused -> no move, photos later by hand.
+- 11-25 run07 (L35): cut + knife off + home OK, inspect refused (CLI only trusted the carton of its own plan record; the script plans via the service). Lead added `inspect go --planned-snapshot-sha` (accepted only if the snapshot file is still byte-identical) to frozen f (pytest 69); run_trial_cut.sh passes the sha of the snapshot it planned from.
+- 11-25 operator: inspect = FIXED robot pose. Box-relative inspect go failed (no collision-free IK, -31, on the moved/turned box). Lead added `inspect go --same-joints` (taught joints, MoveIt plan vs the current scene, no snapshot checks) to frozen f (pytest 69); run_trial_cut.sh uses it.
+- 11-25 REAL trial so far (run_log.csv, left arm, raised entry, 100 mm window, offsets -0.4/+3.7): run05 L45 full, run06 L25 full, run06 L30 full, run07 L35 full, run08 L40 full, run09 L25 kept 80 mm (down 14-25) full, run10 L30 (down 14-30) partial ("half_end"). Boxes pushed by the cut in most runs. Inspect photos for run04-06, 08-10 (inspect/<run>/, contact sheet inspect_contact_sheet.jpg). Excel: real_angle_trial.xlsx (Setups / Cut log / Summary). Config ids per run not recorded yet.
+- 11-25 run11 (L35, full): capture refused right after the inspect move (arm still settling; real jitter is only 0.00017 rad). Lead: `inspect capture` now waits up to --settle-timeout 15 s for standstill (frozen f, pytest 69); script retries the capture once after 3 s.
+
+## 2026-11-26 Knife module out along flange +z: reach sweep (MOCK, plan-only, hucenrotia-ai)
+Operator question (via cable-organizer thread): move the knife "forward". Option (a) = whole module along igus_tool0 +z. Sweep by a Sonnet agent on hucenrotia-ai (~/lean_simple_study_reach, results ~/reach_ext_20261126, tarball sha256 c017af29...78f4, NOT fetched: LAN down). 162 cells, >= 85 % kept best of fwd/rev:
+today +30 (slot, camera not moved): dz 0/10/20/30/40 -> 66/66/67/68/68 (noise ~1-2). m10x70 (simple, pivot per dz): 87/84/79/81/79.
+Result: no gain on today's holder, a loss on m10. Also J5 limit allows only ~+15 mm. Decision: do NOT extend. 3D viewer of the shift: scratchpad reach3d/knife_reach_3d.html (not kept).
+
+## 2026-11-30 Left cut: blade-crossing hold (REAL first success) + side probe recal
+- After the knife-camera re-mount the taught up offset 3.7 mm cut nothing (run21, too high); up 1.7 mm cuts (run22, run23 full).
+- Box rotated about -7 deg at the far spot: the varying search cannot hold the down-angle (handpiece vs carton), the blade goes flat and the cut lands LOW (run24, none). Offline: the height where the knife axis crosses the face plane explains run21/22/23/24 (scan_results/blade_crossing_20261130/).
+- Fix (Sonnet builder on hucenrotia-ai, mock + lead build/review): opt-in `left_cut_hold_crossing_enabled` (+ `left_cut_crossing_max_lift_m` 0.005), default off = plans identical. Patch scan_results/crossing_hold_20261130/x/crossing_20261130/crossing_hold.patch, APPLIED to src 2026-11-30 (operator: make it the default; default still false in the executor/YAML, the trial scripts set it true); built into build_step5/install_step5, main install NOT rebuilt (tests crossing 12/12, blade cap 19/19 here). REAL run26 (similar -7 deg box, hold ON, lift 1.4-4.4 mm, AUTO_LEVEL=0, up 1.7): FULL cut. One run only.
+- run_trial_cut.sh: auto level (AUTO_LEVEL=1 default re-plans +5 deg up to 45 when min angle < level-5, offset compensated by 7.6 mm*(tan new - tan req)); AUTO_LEVEL=0 skips the check. At the -7 deg far spot no level 30-45 held the angle.
+- Side probe: no-contact blade tip recal at the L30 lateral stop (scan_results/side_cut_camera_align_20261021/blade_tip_standoff_20261130/), overlay install_sideprobe_20261130 with view_mode side; detector must run from the MAIN install. Hand-eye redo pending (then blade tip again).
+- Cell PC hard-froze 3x today (camera hub 2-3 resets seen; mock load at first); move the Gemini 305 off the hub.
+- Trial defaults since 2026-11-30 (operator): set_trial_params.sh sets left_cut_hold_crossing_enabled true (HOLD_CROSSING=0 = off) and up 0.0017 by default; run_trial_cut.sh AUTO_LEVEL default 0. The planning terminal must source install_step5 (install_step4 refuses the param -> script stops, nothing moves). The executor code default stays false because a plan with target down-angle 0 is refused with the hold on (dual stack / 0-deg plans).
+- 11-30 later: run27 (hold ON, up 1.7, angle 19/25/30) FULL. Operator: enough testing, hold accepted as the trial default (runs 26+27 full; operator reports all recent cuts full). set_trial_params.sh now dumps the executor params once and sets only changed ones (back-to-back cut: 0 set, ~1.4 s; stub-tested).
+- 11-30 07:00 wrist hand-eye redone (tools/wrist_handeye, lead ran it with operator OK): scan_results/wrist_handeye_20261130/run3_drop4/result.yaml PASS (reproj 5.1 px, LOO 3.5 mm, span 85 deg; pose 4 outlier dropped). Tool fix: no interim re-IK from a degenerate/unobservable solve or one that drops > half the poses (wrist_handeye.py). Camera layout now: Gemini 336 on its own port (2-2), wrist 305 alone on the hub (2-1.4).
+- Blade tip with the new hand-eye NOT adopted (blade_tip_standoff_20261130b/c: apex ~10 px left of the visible blade, height check -6.4 mm vs plan +0.2); handed to the side-probe thread for offline analysis. Probe correction unused; cutting unaffected.
+- 11-30 dual stack: arm_left_executor_overrides.yaml = trial left settings (30 deg, raised, window 0.10, up 1.7, crossing hold); main install igus_rebel_moveit_config rebuilt. dual_cut_system.launch.py auto-activates the controllers with the checked dual_arm_recover.py activate (activate_controllers:=auto). Coordinator debug stop (debug_stop_at none|approach|cut_start set BEFORE plan, phase A prefixes only, ~/debug_return = exact reverse; debug_start_tolerance_rad 0.003; debug_return_max_age_s 600; lock-free STOP intent): builder Sonnet + 3 Astra reviews (findings fixed) + lead fixes (return must validate; zero-velocity end accelerations zeroed before validation); mock dbgstop4 on hucenrotia-ai: approach/cut_start/return/mode refusals/STOP/full run all PASS. NOT yet run on the real cell. Nothing committed.
+- 11-30 RIGHT single-arm tool tools/right_arm_single_20261130/ (builder Sonnet; old tools/right_arm_single untouched, its install_right is gone): main-install executor + arm_right_executor_overrides (minus the dual-only plan_export/snapshot-frame keys; right_snapshot.py converts), blade/table/left_arm_parked, right_cut.py plan face|top [--stop-at approach|cut-start, --entry lateral|raised, face only], execute (IP .12 gate, typed yes), retract, home, disarm, status. Mock on hucenrotia-ai: approach/cut-start (lateral+raised)/full face/full top/IP gate PASS; single == dual right planner (0.00 mm). Lead applied the 2 mock fixes (plan top resets the face debug flags; home when already home). Open: imported left wording ('left_cut.py'), contact allowance stays after a cut-start stop (retract before home), plain plan top only 15 % on the run27 position (use --start-fraction 0.773 for the dual split part). NOT run on the real right arm yet.
+- 11-30 RIGHT single-arm: tools/right_arm_single_20261130/right_angled_overrides.yaml = right overrides + left angle-trial settings (30 deg caps/target, raised entry, tape window 0.10, crossing hold; no left offsets); right_cut.py --entry default raised (top unaffected), 50 tests pass. NOT mocked, NOT run on the real arm; dual arm_right overrides unchanged.
+- 11-30 RIGHT: right_cut.py inspect teach|go|capture (left code, /arm_right/wrist_camera topics, poses tools/right_arm_single_20261130/inspect_poses, out scan_results/real_angle_trial_right_20261130/inspect); run script scan_results/real_angle_trial_right_20261130/run_right_cut.sh <run_id> (toward 0.011 up 0.0024 default, knife by hand). Tests 50 pass; script NOT run yet.
+- 11-30 RIGHT real: cut-start taught -> offsets toward 0.011 / up 0.0024; full face cut with them CUT THE TAPE (operator). Offsets now in right_angled_overrides.yaml (single-arm). Dual arm_right overrides still unchanged.
+- 11-30 run_trial_cut.sh (left) + run_right_cut.sh (right): video via tools/cut_recorder --now from 'cut' to after the inspect capture, mp4 per camera in <script dir>/video/<run>_<time>/ (RECORD_VIDEO=0 off). Recorder test 6 s OK (scene 68 frames); right wrist camera was not publishing at test time.
+- 12-01 00:15 dual stack = the 11-30 single-arm trial settings on BOTH arms (lead): arm_right_executor_overrides.yaml + block (30 deg caps/target, raised entry, window 0.10, crossing hold, toward 0.011 / up 0.0042 = r06-r09; backup .bak_20261201); arm_left unchanged (already trial settings). Both YAMLs are symlinked into the main install (no rebuild); main executor build 11-30 07:26 has the crossing hold. dual_cut_ui RE-APPLIES ~/.cache/dual_cut_ui/side_cut_offsets.json when an executor appears: it held old values (left 7.5/2.5, back_up 2.5; right 10/3.1, back_up 1.5) -> set to left toward -0.4 up 1.7, right 11.0 / 4.2, back_up 0 both (end_out 0, top_across unchanged 1.0/5.0; backup .bak_20261201). Change offsets at runtime with the UI card or `ros2 param set /arm_<arm>/box_h_cut_executor left_cut_offset_{toward,up}_m <m>` then re-plan. Mock check on hucenrotia-ai (Sonnet child, ~/dualcheck_20261201 there): dual plans on 4 real 11-30 snapshots, single == dual, runtime offset change, UI restore.
+- 12-01 mock check (Sonnet child on hucenrotia-ai, ~/dualcheck_20261201/results.tgz there): single == dual side face 0.000 mm on 4 real 11-30 snapshots x 2 arms; runtime ros2 param set moves the start by the change; depth cap refusals OK. FAIL found: dual_cut_ui re-applied the saved file WITHOUT down_deg -> blade angle 0 on both arms -> every plan refused (crossing hold needs > 0); UI down_deg range was 0-25 so 30 could not be set. Fixed (lead): bridge.py down_deg range 0-30, index.html max 30, tests updated (test_offsets + frontend 96 pass), dual_cut_ui rebuilt in the main install (backups *.bak_20261201); saved file now has down_deg 30 both arms. Reset on the offsets card still sets the angle to 0 (plans then refused): do not press Reset. Other mock findings (unchanged, pre-existing): full coordinator plan fails for the right-arm box spots r06/r09 (top-seam planning, also with the old settings) and left run26 only via the phases_top_first fallback (UI won't Cut a fallback); debug_stop_at stops the right arm at its TOP cut, not its face; dual right face ends with a move home; UI pulses knives ON for the whole run. Read-only morning check: scan_results/dual_settings_20261201/preflight_params.sh.
+
+## 2026-12-03 — dual top tilt -15 -> -20 (operator approved), real arm untested
+- `middle_cut_tilt_deg: -20.0` appended to both `src/dual_cut_bringup/config/arm_{left,right}_executor_overrides.yaml`
+  (backups `.bak_20261203`); preflight_params.sh expects -20 on both. Why: at -15 the right top half can't start where the left reach ends
+  (joint5; r06 61 mm, r09 83 mm short), mock: -20 plans r06/r09/run27 direct, run26 fallback only (page https://claude.ai/artifact/8vuUGTvWmdXAoNpiYDVxzu).
+- Running stacks keep -15 until restart (or `ros2 param set` on both executors).
+- Open: yaw -30..+10 check at -20 running on hucenrotia-ai (~/top_tilt20_20261203); right top half was 0.015 rad from the joint6 limit at yaw 0 with -15.
+- NOT applied: left_lateral_standoff_m 0.022 (run26 corner hit; 17 mm already lost yaw -5 on 0749 in the 10-18 sweep).
+- 12-03 result (Sonnet on hucenrotia-ai, ~/top_tilt20_20261203, mock plan-only, sequence mode, 2-8 repeats/cell, yaw offset -30..+10 from each capture):
+  -20 has NO regression vs -15 and removes the right-top start shortfall (-15: 52-91 mm short in most cells); 10 cells gained, 4 direct.
+  But no offset plans all 4 boxes directly; all 4 plan (incl. phases_top_first fallback) only at offsets 0..+10. r06/r09 at offset 0 are
+  direct only 5/6 and 5/8 (the 12-02 "2/2" was luck). Remaining failures = left side face infeasible (negative offsets, tilt-independent);
+  fallbacks = left face->top transit blade-in-carton corner (not fixed by tilt). Worst right top joint6 2.802 rad (0.305 to limit, 0.34 to pi gate), random branch.
+- 12-03 standoff scan (Sonnet, hucenrotia-ai ~/standoff_yaw_20261203, tilt -20, standoff on both executors): transit corner collision
+  70/98 refusals at 16.5 mm -> 8/74 at 19 (all r09 -15) -> 0/74 at 22. All 4 boxes direct at offsets 0 and +5 with 19 or 22 (none at 16.5).
+  No regressions; the 19 failing cells (negative offsets, left face infeasible) unchanged. CATCH: left face blade down-angle drops in some
+  gained cells (min/median deg: run27 -5 0/10, r06 -5 0/3 at 19 and 22; run26 0 at 22 = 14/22, at 19 = 0/2; r06 0 at 22 = 19/24 vs 24/28).
+  NOT applied; check the angle at the tape crossing before adopting 22 mm.
+- 12-03 crossing-angle check (Sonnet, hucenrotia-ai ~/crossing_angle_20261203, 45 re-plans): the tape window = the whole side stroke.
+  At 22 mm the near-flat blade IS at the tape in 2 cells, both offset -5 and both fallback-only at 16.5: r06 -5 (2.7 deg at crossing, <5 deg over 57/90 mm),
+  run27 -5 (8.4 at crossing). Offsets 0..+10 at 22 mm: >= 14.1 deg everywhere (run26 0: 20.2/14.1, better than 19 mm's 0.1). Right arm face 30 deg unchanged.
+  Crossing hold does NOT hold the angle: it lifts the TCP so the crossing HEIGHT matches a 30 deg blade (left_crossing_hold.hpp:1-22); 0 deg needs 4.39 mm < 5 mm cap, so flat blades pass.
+  Right arm modelled crossing 3.05 mm ABOVE the top edge (not assessed). 22 mm still NOT applied (operator decision).
+- 12-03 APPLIED (operator): `left_lateral_standoff_m: 0.022` in both dual arm override YAMLs (backups `.bak_20261203b`; install = symlinks),
+  preflight expects it; per_arm_planning loader verified: both arms 0.022 / tilt -20 / offsets unchanged. Needs a dual stack restart.
+  Real arm untested. Side-probe baseline must be re-recorded at 22 mm (old 16.5 baselines not comparable); single-arm tools stay at 16.5.
+- 12-03 morning prep for side detection (lead, offline; nothing run on the cell): `scan_results/side_probe_morning_20261203/` README (13 steps:
+  single-arm blade check -> contact hold on the flat face -> contact_calib.sh -> ruler check within 1 mm -> dual measure_only cuts), probe_start.sh
+  single|dual (overlay install_sideprobe_20261130, view_mode side, left only, hand-eye run3_drop4; tested in isolated domains 197/198, clean stop),
+  probe_stop.sh (recorded PGID only), contact_calib.sh (worktree finder fix; reproduces the 11-15 contact file from its frames: depth 135.7 vs 135.6).
+  preflight_params.sh now also checks the coordinator: side_probe_mode_left measure_only / right off / on_fail original (PROBE_MODE=off to expect off).
+  Known gap: the dual coordinator reads at the RAISED waiting point; side view there is unproven on real frames, and its up rule is not valid there.
+- 12-03 REAL (operator, single-arm stack, cameras on domain 15): blade check at the stop = camera shifted ~10 px since 11-30 ("moved", NCC 0.95).
+  Contact calibration on the flat face: attempt 1 (torn edge, ruler 7 mm) depth 137.1; attempt 2 (clean edge, ruler 10 mm below top, hold 11:57:09-11:59:18)
+  = scan_results/side_probe_morning_20261203/blade_tip_contact/left_blade_tip.yaml: apex (930.3, 422.5) sd 2.3/1.9 px, depth 136.4 mm sd 0.22, camera height 9.1 mm
+  below the face edge vs ruler 10 below top (agrees if the clean fold is ~1 mm; the script's flap 4 mm assumption gives a nominal FAIL). Attempts agree 0.7 mm / 1.6 px.
+  Probe with it at the touch: ok true, standoff -0.11 mm, 8.99 below edge (snapshot model said 2.92 mm away). probe_start.sh fixed (env -i: pre-sourced shells ran the MAIN probe).
+- 12-03 ~12:30 REAL: an over-travel teleop (blade ~10 mm into the face, knife off) knocked the knife CAMERA on its holder (~40 px, 12:27-12:32);
+  re-seated by the operator at 12:37 -> 4-5 px from the 12:00 calibration (handpiece/screw alike). Operator decision: keep the 12:00 contact file.
+  Distance scale check (arm FK travel vs probe standoff change, before the knock): probe changes ~0.91 mm per mm (stop->touch 12.9 vs 14.3 mm;
+  approach slope 0.92). Cause unknown (camera_info identical to 11-15/11-30). Until explained: measure-only; probe distances ~9 % short at 10-15 mm.
+- 12-03 ~13:45 operator: top-cut tilt -20 UNDONE (both dual arm overrides; backups .bak_20261203c; preflight expects -15 again). Gap 22 mm stays.
+  Expect the r06/r09-type right-top joint5 shortfall on the dual stack again (mock: fails at -15).
+
+## 2026-12-04 Robot controller check (read-only, nothing changed)
+- Live (single-arm stack, domain 15): CM 100 Hz, /joint_states 100 Hz (stamps std 0.1 ms), JTC velocity interface p 3 / ff 0.6 / i=d=0 all joints,
+  jog_velocity_scale 1.65; dual controllers.yaml identical. controller_state 38-40 Hz vs 50 configured = Humble JTC publish quantisation (20/30 ms), harmless.
+  The "23 Hz new data" figure was measured with the arm idle; while moving the bags show ~37-50 Hz new positions (STATUS ~27 ms).
+- Lag 130-160 ms = designed steady ramp lag (1/K - ff)/p = (1.01-0.6)/3 = 137 ms. Final-stop overshoot small in 82 bags (cut_videos, 11-25..12-02).
+- Overshoot cause: positions-only, piecewise-linear FollowJointTrajectory goals (controller_state reference accelerations == 0, e.g. 11-25 16:50-17:09
+  bags, j5 swings ~3 deg past a reversal at the robot's ~0.55 rad/s^2 slew), and a 3-7 deg start-state jump in 0.1 s on some 11-26/11-27/12-02 runs
+  (ref vel 0.59 rad/s, ref acc 0.71 > 0.4 cap). Astra + Gemini 4 Neon agree: keep gains; do NOT raise ff (Neon sim: ff 0.85-0.9 -> +65-78 % overshoot)
+  or extrapolate STATUS; fix the senders (continuous velocities, <= 0.4 rad/s^2, first point = current state). Senders not yet identified.
+  Evidence/scripts: /tmp/claude-1000/ctrl_live/ (scratch). Candidate positions-only senders: tools/groot_inference/groot_ros_rollout.py,
+  james_client/gr00t_real_infer.py, tools/lid_open_friend/scripts/lid_open/{lid_common,gr00t_rollout}.py (vla_hub policy_core.py already smooths).
+- 12-04 follow-up (offline only, nothing run on ROS/robot):
+  - Corner sender = DiT client ~/gr00t_models/dit_real_deploy_20261123/dit_real_deploy/dit_real_rollout{,_cell}.py (positions-only 8-step chunks).
+    Patched (backups *.bak_20261204): hub-style smoothing via new traj_smooth.py next to them (= tools/groot_inference/traj_smooth.py):
+    live pose at t=0, central-difference velocities, v=0 at end, timing stretched to --max-joint-vel and --max-joint-acc (default 0.4);
+    --no-smooth = old goal (repr-identical); tracking monitor follows the same Hermite; hold() v=0. Same in tools/groot_inference/groot_ros_rollout.py
+    terminal path (_run_goal/_goal/send_goal; hub API unchanged; test_groot_unified 99 passed). Not changed: james_client (hash-checked),
+    lid_open_friend (positions-only: publish_plan.py:321, lid_common.py:792 follow_joint_path, gr00t_rollout.py:175), the many other
+    ~/gr00t_models copies (dit_deploy_*, gr00t_real_infer families, SLA cell, go_start_pose).
+  - Plant sim on 196 real 11-25 chunks: overshoot p95 2.62 -> 0.51 deg, tracking err median 2.7 -> 0.67 deg, BUT chunk time x2.40 at amax 0.4
+    (x2.08 at 0.55, x1.79 at 0.8 with p95 0.62 deg). Needs a mock JTC check (cell busy -> hucenrotia-ai) and a real A/B with operator approval.
+  - Start-jump sender = RViz "Plan and Execute" home moves (CHOMP): start pose flagged in collision (knife_c_wrist_camera vs link4), MoveIt
+    FixStartStateCollision jiggles the start (0.18-0.27) and prepends the real start un-retimed -> 3-7 deg reference jump in ~0.1 s.
+    Not fixed (SRDF/ACM or adapter change = decision for the operator).
+- 12-04 later: mock (hucenrotia-ai, JTC 2.54.1) PASS 16/16 for the smoothed DiT send/hold (reference = Hermite within 8e-5 rad; positions-only =
+  linear). New supervised real A/B tool tools/overshoot_ab_test.py (+ tools/test_overshoot_ab_test.py, 13 pass): one-joint 8-knot reversal,
+  pwl vs smooth 0.4 vs smooth 0.8, results -> scan_results/overshoot_ab_20261204/results.csv. Mock found + fixed: smooth velocities shifted by
+  one row (would have left a 0.5-0.8 deg offset on hardware), NaN velocity passed the still check, 2nd Ctrl-C could skip the hold, hold
+  rejection not reported, joint-limit margin (5 deg) added (home pose j5 93.4 deg is 0.6 deg from the limit). DiT clients: spin thread joined
+  at exit (was "terminate called" abort). NOT RUN ON THE REAL ARM yet (stack was down 12-04 03:xx).
+  Collision check: at the parking pose (j5 93.4 deg, same pose 11-26/11-27/12-02) knife_c_wrist_camera vs link4 touches in CAD too
+  (visual gap <0.3 mm from j5 >= 92 deg, 7 mm at 88, 14 mm at 85) -> real, not a model artifact: do NOT add an ACM entry; park with j5 <= ~85 deg.
+- 12-04 03:31 REAL A/B (operator approved, at E-stop, knife off; left arm at home, joint5 +5 deg reversal, tools/overshoot_ab_test.py,
+  results scan_results/overshoot_ab_20261204/results.csv + real_ab_j5.png): old positions-only goal: arm peaks 5.81 deg (0.8 deg past the
+  turning point), 5.8 deg tracking error, settles 1.2 s after the plan ends; smooth 0.4: 0 overshoot, 0.48 deg error, settle 0.1 s (3.74 s);
+  smooth 0.8: 0 overshoot, 0.75 deg error, settle 0.1 s (2.64 s). Driver was started as user unit rebel-left-driver-ab and stopped after.
+- 12-04 operator: DiT clients (dit_real_rollout{,_cell}.py) default --max-joint-acc 0.4 -> 0.8 (real A/B: 0 overshoot at both). groot_ros_rollout.py terminal tool and the VLA hub stay at 0.4.
+- 12-04 operator: run30 and run32 (executed 12-03, not logged) were FULL -> added to run_log.csv (up 1.0 mm inferred from the crossing depth; backup .bak_20261204). run31/33/34 stay none. Yesterday: run28,29,30,32,36,37 full; run31,33,34 none; run35 partial (half_back). Crossing depth below the top edge 1.4 (up 1.7) -> 3.0 (1.0) -> 3.3 (0.7) -> 3.6 (0.4) -> 4.3 mm (up -0.3).
+- 12-04 planning speed: ~6 s of each ~8 s real plan = two 3.0 s waits creating a NEW GetPlanningScene helper node per probe fetch
+  (DDS discovery on the cell). Fix in src box_h_cut_executor.cpp addMonitoredWorldObjects: one persistent helper node + client
+  (lazy, own local executor, never on the main executor; reset after a timeout; no parameter services), INFO line
+  "<probe>: get_planning_scene fetched in N ms". Built ONLY into build_step6/install_step6 (= install_step5 source + this; main install
+  and install_step5 untouched; 276 gtests pass). Mock hucenrotia-ai (~/scene_fetch_20261204): all retained plans bit-identical old vs new
+  (36 plans + run28), error paths (move_group stopped / frozen > 10 s) refuse cleanly and recover. Diff: scan_results/scene_fetch_20261204/.
+  NOT YET RUN ON THE CELL: use `source install_step6/local_setup.bash` instead of install_step5 for the single-arm stack; the first fetch
+  after a launch still pays discovery once. Same per-call node pattern left in startStateOverrideScene (~/plan_h_cut_from_state only).
+- 12-04 05:52 scene-fetch fix ALSO IN THE MAIN install (operator: "put it on the main too"; lead, no stack running). Proof that nothing
+  else changed: the pre-fix source (scan_results/scene_fetch_20261204/box_h_cut_executor.cpp.before) compiled with the main build's exact
+  flags gives an object BIT-IDENTICAL to the main 11-30 07:26 object (md5 b26bdfaf...), and no other igus_rebel_moveit_config file is newer
+  than that build -> the main rebuild = old main + the fix only (crossing hold was already in main since 11-30). colcon --symlink-install
+  --packages-select igus_rebel_moveit_config (Release, 40 s), 276 gtests pass. Old binary + object: scan_results/scene_fetch_20261204/main_before/
+  (MD5SUMS; restore = copy back to build/igus_rebel_moveit_config/). Dual stack: helper node /arm_<arm>/box_h_cut_executor_probe_scene,
+  same /arm_<arm>/get_planning_scene service as before; the coordinator already had its own persistent scene client. Takes effect at the
+  next stack start. install_step6 = same code (single-arm overlay); real-cell timing still unmeasured.
+- 12-04 (in progress) scene-fetch v2: startStateOverrideScene (~/plan_h_cut_from_state, used by the dual coordinator for every job)
+  now uses the same persistent helper (shared fetchMoveGroupScene); log "start state override: get_planning_scene fetched in N ms".
+  In src; built ONLY into build_step7/install_step7 (276 gtests). Main install still = v1. Mock A/B on hucenrotia-ai running
+  (~/scene_fetch_v2_20261204 there). Patch: scan_results/scene_fetch_20261204/scene_fetch_v2.patch.
+- 12-04 (in progress) rotated box flat blade: root cause = reach at the tape-band start (needs yaw ~+36, knife_c_handpiece hits
+  the carton from ~+22..25 box-relative) -> planner pitches the blade, the shared theta_p cap then forces down ~0; length-first
+  chain ranking keeps the flat start (evidence + offline model: session scratchpad rotbox/). Operator chose levers "2 and 3":
+  opt-in params left_parallel_max_theta_p_deg / left_parallel_max_pitch_deg / left_varying_rank_band_angle_first and
+  left_varying_start_shallower_m (all default off) by builder (Sonnet); in src, built ONLY into build_step8/install_step8
+  (283 gtests). Patch + .orig: scan_results/rotated_box_levers_20261204/. Mock re-plans of 12-03 runs 28-37 on hucenrotia-ai
+  running (~/levers_20261204 there). NOT RUN ON THE CELL.
+- 12-04 scene-fetch v2.1 IN THE MAIN install (lead; no stack running): v2 (startStateOverrideScene / ~/plan_h_cut_from_state also
+  on the persistent helper) + reset of the helper after "not available" too. Mock hucenrotia-ai (~/scene_fetch_v2_20261204 there):
+  single from_state/plan_h_cut 48 calls max diff 0.0; dual coordinator sequence plans same (<= 1.1e-4 rad = run-to-run noise);
+  stopped/frozen move_group refuse cleanly; one helper node per executor; param list OK. Finding: after a SIGSTOP freeze of
+  move_group > ~20 s the executor could keep saying "not available" until move_group restarts (OLD 26 %, v2 50 % of trials;
+  DDS rediscovery, mock-only scenario) -> v2.1 recreates the helper after "not available" as the old per-call node did (not
+  re-mocked; error path only). Main built from .before + scene_fetch_v2_1.patch ONLY (the lever files were swapped out for the
+  build and restored; binary has no lever params), 276 gtests. Binaries: main_before/box_h_cut_executor (11-30), .v1 (05:52).
+- 12-04 rotated box levers, mock CALIBRATED (hucenrotia-ai ~/levers_20261204/diff_cell/): the 12-03 single-arm launch loads
+  src/dual_cut_bringup/config/arm_left_executor_overrides.yaml -> left_lateral_standoff_m 0.022 (+ toward -2.0 mm on runs 30-37,
+  not in run_log.csv). With that, the unchanged executor reproduces all 16 run31 plan lines and runs 28-37 kept/angles 10/10.
+  The 22 mm hover standoff leaves only the (tilt 0, pitch 30, yaw 30) start knot reachable on the CW box -> flat blade.
+  Levers (NEW, default off = bit-identical 10/10), band-minimum down angle on runs 31-35 / 37:
+  default 0-2.3 / 19.4; A (left_parallel_max_theta_p_deg 45, left_parallel_max_pitch_deg 30, left_varying_rank_band_angle_first
+  true) >= 26.3 / 28.5, kept 80 / 100, full depth 6.0 mm, blade deviation ~30 (vs 41); AB1 (+ left_varying_start_shallower_m
+  0.001) same angles, 1 mm shallower start, run33 90 mm; AB2 shortens run33 to 70 mm; B2 alone 12-17 deg; B4 too shallow (2 mm).
+  Square boxes: 29/30/36 unchanged, run28 min 24.6 -> ~30. Overlay install_step8 (levers + scene-fetch v2.1, 283 gtests).
+  NOT RUN ON THE CELL. Knots sit on the +-30 grid edge (theta_p up to 41.4).
+
+## 2026-12-08 Side-cut dataset done; next plan (operator)
+- Dataset: left 53 / right 50 cuts with a result (photos: 51 / 48 usable). 25 partial/none photos pixel-labelled (operator-verified in
+  Label Studio, 127.0.0.1:8081, unit label-studio-sidecut). Share zip + report: scan_results/side_cut_dataset/share/side_cut_dataset_20261208.zip,
+  report_20261208.html (make_share.py, make_report_html.py). Key finding: LEFT arm, box turned CLOCKWISE > 5 deg -> 10/23 full (43 %)
+  vs 22/23 square or CCW > 5 deg (flat blade on CW boxes); angle-level changes did not fix failures; right arm 24/24 at toward 11-13 mm.
+- NEXT (operator 12-08): (1) fit a LONGER knife blade and test only the weak case (left, CW-rotated boxes) and evaluate against the
+  43 % baseline; (2) buy a new (powered) USB hub for recording, the camera connections are unstable.
+- Before the longer-blade test: the TCP (xeg32_tool_tip offset in the URDF / blade collision geometry) must match the new blade, or
+  every plan, depth limit and offset is off by the length change -> TCP pivot calibration (block v3 printed, parked) or a measured
+  offset; re-check the photo pose (cut_view) for blade-in-view / collision; re-tune toward/up with the cut-start stop.
+- Cheaper candidate for the same weak case, already built: rotated-box lever A (install_step8/9, default off, mock band-min angle
+  0-2 -> >= 26 deg on runs 31-35, NOT RUN ON THE CELL). Worth a real A/B on CW boxes before/with the longer blade.
+- New hub: the gripper cameras are picked by USB port path (config/*_gripper_camera.yaml) -> re-run gripper_camera_setup.py after
+  re-cabling; the Gemini 305/336 need USB 3 bandwidth (one per port/controller if possible).
+- Built 12-08: install_step9 (current src incl. top-cut stop middle_debug_stop_at_cut_start + levers + scene fetch), real untested.
