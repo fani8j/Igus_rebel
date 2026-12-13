@@ -48,6 +48,8 @@ add_library(dual_cut_coordinator_lib SHARED
   src/sequence_plan.cpp
   src/plan_policy.cpp
   src/cri_transit.cpp
+  src/side_probe.cpp
+  src/debug_stop.cpp
 )
 target_include_directories(dual_cut_coordinator_lib PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
@@ -100,7 +102,7 @@ if(BUILD_TESTING)
 
   set(DUAL_CUT_TEST_DATA_DIR "${CMAKE_CURRENT_SOURCE_DIR}/test/data")
 
-  foreach(t test_trajectory_tools test_swept_volume test_phase_plan test_real_dual_model test_gates test_phase_validator test_top_split test_sequence test_plan_policy test_cri_transit)
+  foreach(t test_trajectory_tools test_swept_volume test_phase_plan test_real_dual_model test_gates test_phase_validator test_top_split test_sequence test_plan_policy test_cri_transit test_side_probe test_debug_stop)
     ament_add_gtest(${t} test/${t}.cpp)
     target_link_libraries(${t} dual_cut_coordinator_lib)
     ament_target_dependencies(${t} ament_index_cpp srdfdom urdf)

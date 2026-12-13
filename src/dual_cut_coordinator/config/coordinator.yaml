@@ -67,12 +67,20 @@ dual_cut_coordinator:
     #   middle_cut_reverse_travel=true). Idle-arm phases (the left reaching 100 % so the right has nothing to
     #   cut) are out of scope: the right always cuts at least the last top_split_right_min_tail of the seam.
     # half: today's behaviour, both arms cut half of the seam around the centre (middle_seam_stop=center).
+    # fixed (opt-in, for VLA training data: the SAME split on every box): everything of left_max (derived right snapshot,
+    #   right_end_extension, coverage check, both phases / schedules / phase orders / fallback variants), but the left top
+    #   is planned as EXACTLY top_split_fixed_left_fraction of the seam (executor top_cut_min_cut_fraction =
+    #   top_cut_max_cut_fraction = F) and the right top is NEVER skipped (right starts at F minus top_split_overlap_m).
+    #   Fail closed: if the left export is not F within 1e-6 (not reachable for this box) the plan is refused; a fixed
+    #   run needs 1 - F >= top_split_right_min_tail and never clamps the right start. Every other parameter list the
+    #   coordinator sends ends with top_cut_max_cut_fraction=1.0, so a fixed run never leaks into a later plan.
     # The source snapshot is ALWAYS the LEFT executor's external_snapshot_file (single source of truth); the
     # right executor's external_snapshot_file is set by the coordinator per phase and put back afterwards.
     top_split_mode: left_max
     top_split_overlap_m: 0.012          # right start = left reach minus this (planning scope [0.003, 0.05] m)
     top_split_right_min_tail: 0.10      # right cuts at least the last 10 % of the seam [0.05, 0.5]
     top_split_left_min_fraction: 0.05   # top_cut_min_cut_fraction handed to the left in phase A [0.05, 1.0]
+    top_split_fixed_left_fraction: 0.70 # fixed mode only: the left cuts exactly this share of the seam [0.5, 0.95], 5 % grid (operator 2026-12-12: 0.70)
     # left_max only: the RIGHT arm's top cut finishes this far PAST the seam end (the carton's right edge). The
     #   derived right snapshot's seam_end (and its two right side points) move outward along the ORIGINAL seam
     #   direction by this distance; the left plan and the source snapshot are untouched. 0.0 = off (bit-identical
@@ -95,6 +103,51 @@ dual_cut_coordinator:
     sequence_delay_step_s: 1.0         # [0.1, 10]
     sequence_max_delay_s: 60.0         # [0, 600]
     sequence_dispatch_lead_s: 0.05     # stamp lead of every later segment goal [0, 1]
+
+    # --- side-probe correction (planning scope; schedule_mode sequence ONLY; default OFF = plan and goals identical to a build without it) ---
+    # Per arm, THREE planned stationary segments are inserted before the delay search / segment-window validation (so the timeline and every check include
+    # them): the measure DWELL 'side probe measure' (side_probe_dwell_s) and 'side probe shift in' (side_probe_shift_move_s) immediately before that arm's
+    # SIDE-FACE cut ENTRY, and 'side probe shift out' (same duration) directly after the last FINISH (or LIFT). During the dwell the coordinator
+    # collects /side_cut_vision/arm_<side>/measurement (std_msgs/String JSON of side_cut_vision's probe node), keeps only frames stamped (image stamp)
+    # after dwell start + settle that are ok, blade_check.ok, tip_source blade_calib, side view / face_edge (when reported) and carry the plan's
+    # snapshot_id (frames stamped inside the window but received up to 0.15 s after it closed still count), takes the median of ALL accepted frames of the
+    # window (at least side_probe_min_frames) and computes
+    #   toward = standoff_measured - standoff_planned   (tip_vs_carton.measured / .model standoff of the SAME blade tip)
+    #   up     = below_face_edge_measured - side_probe_target_below_edge_mm   (ABSOLUTE on purpose, operator-validated rule: the probe's MODEL below-edge refers
+    #            to the true top while the measured edge is the corrugation border a few mm lower, so a relative up would fold that bias in)
+    # (never along / corner), checks the caps and the executor's side_cut_max_total_inward_m. APPLY: 'shift in' becomes a quintic Cartesian move from the dwell
+    # pose to the dwell pose + the full shift (orientation kept, IK per point), ENTRY / CUT(s) / FINISH(es) / optional LIFT carry the full CONSTANT shift (no
+    # ramps in the stroke), 'shift out' becomes a quintic move from the shifted end pose back to the ORIGINAL end pose (the next segment connects
+    # bit-identically); every point's time_from_start is kept. The whole replaced range (shift in ... shift out) is re-validated locally (limits, continuity,
+    # world / table, tip-on-line against the shifted cut line, segment-window cross-arm); for that check the detected_carton is shrunk on the cut face by
+    # `toward`, exactly as the executor shrinks it for left_cut_offset_toward_m > 0, so a face that is really further away is not reported as a collision
+    # with the stale model. The shift moves keep the stationary segments' flags (no contact allowed). measure_only does all of that and leaves both moves
+    # stationary. NOTE the shifted ENTRY is dispatched from the PLANNED dwell pose (like every other segment), not the actual one.
+    # A failure at any step (too few / noisy frames, cap exceeded, snapshot id mismatch, the arm moved, not finished before the dwell's planned end,
+    # validation refused) takes side_probe_on_fail: original = dispatch the original validated segments (loudly reported), stop = stop both arms.
+    # toward_mm_min is 0 (operator cap): a face CLOSER than modelled (toward < 0) is not corrected, the original runs.
+    # The exec report carries a side_probe object per arm. Measure window = dwell - settle - reserve (reserve = 1.5 x the plan-time trial compute + 0.1 s + the
+    # 0.15 s grace); the decision deadline is the dwell's planned end. The plan report side_probe.<arm>.measure_window_s says how long the window is.
+    side_probe_mode_left: "off"        # off | measure_only | apply
+    side_probe_mode_right: "off"
+    side_probe_on_fail: original       # original | stop
+    side_probe_dwell_s: 4.0            # [0.5, 30] (3.0 left only ~1.1 s to measure: settle 0.8 + compute reserve ~1.1; the probe gives ~1-2.8 usable frames/s; shorten after real measure_only runs)
+    side_probe_shift_move_s: 1.2       # [0.2, 5] (0.8 s was refused at 3.5/5 mm by the 0.45 rad/s^2 cap in mock; 1.2 s passes up to 8/8 mm) each of the two shift-move segments (stationary unless a correction is applied)
+    side_probe_settle_s: 0.8           # [0, dwell)
+    side_probe_min_frames: 4           # [1, 100]
+    side_probe_max_sd_mm: 0.3          # robust sd (1.4826 MAD) of standoff, below-edge height and planned standoff
+    side_probe_max_dev_mm: 2.0         # no frame further than this from the median
+    side_probe_target_below_edge_mm: -1.8   # blade 1.8 mm ABOVE the face edge (operator 2026-11-15)
+    side_probe_toward_mm_min: 0.0      # caps (the executor's own offset ranges are the hard bounds: toward [-10, 15], up [-8, 10])
+    side_probe_toward_mm_max: 12.0
+    side_probe_up_mm_min: -3.0
+    side_probe_up_mm_max: 10.0
+    side_probe_pose_tol_rad: 0.02      # the arm must stay within this of the PLANNED dwell pose for the whole window (JTC goal tolerance 0.02; settled error 5-12 mrad)
+    side_probe_still_tol_rad: 0.003    # ... and within this of its own first in-window sample (standing still)
+    # Joint limits PER replaced segment: peak |v'| <= max(side_probe_max_vel_rad_s, that segment's own original peak), peak |a'| likewise with side_probe_max_acc_rad_s2.
+    side_probe_max_vel_rad_s: 0.2      # [0.02, 0.785]
+    side_probe_max_acc_rad_s2: 0.45    # [0.05, 5.24]   the executors cap planned accelerations at 0.4; the real arm misbehaves above ~0.55
+    side_probe_reserve_s: 0.0          # 0 = automatic; > 0 = fixed time before the dwell's planned end for the grace + compute + validate
 
     # --- plan order fallback (planning parameters; rejected while planning / executing) ---
     # When the requested plan is refused, ~/plan tries the next chain entry and keeps the FIRST plan that passes every

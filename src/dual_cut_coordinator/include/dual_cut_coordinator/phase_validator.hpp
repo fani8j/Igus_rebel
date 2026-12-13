@@ -3,6 +3,7 @@
 // plain gtests on the synthetic cell; the node only supplies the scene and the exported cut lines.
 #pragma once
 
+#include <atomic>
 #include <cstdint>
 #include <map>
 #include <memory>
@@ -40,6 +41,18 @@ struct WindowCrossResult
   size_t overlapping_pairs = 0;
   std::vector<WindowPair> pairs;    // every overlapping pair
   bool safe() const { return worst.safe(); }
+};
+
+/// Result of PhaseValidator::checkSegmentRange() (side-probe correction): the local re-validation of segments that were replaced
+/// in one arm's timeline.
+struct SegmentRangeCheck
+{
+  bool ok = false;
+  std::string message;       // first failure (empty when ok)
+  WorldCheckResult world;
+  TipGateResult tip;
+  WindowCrossResult cross;
+  size_t world_samples = 0;
 };
 
 struct PhaseValidatorConfig
@@ -125,7 +138,8 @@ public:
   /// right segment (and each arm's tail hold pose) whose windows [planned start - margin, planned end +
   /// margin] overlap, the ordinary all-pairs swept check of those two segments (no time assumption).
   WindowCrossResult crossWindows(
-    const ArmPhase & left, const ArmPhase & right, double margin_s, SegmentPairCache * cache = nullptr) const;
+    const ArmPhase & left, const ArmPhase & right, double margin_s, SegmentPairCache * cache = nullptr,
+    const std::atomic<bool> * cancel = nullptr) const;
 
   /// Like validate() (world check, tip-on-line) but the cross-arm check is crossWindows() and there is NO
   /// serial fallback. v.cross is the worst pair.
@@ -133,6 +147,19 @@ public:
     const ArmPhase & left, const ArmPhase & right, const std::vector<CutLine> & left_lines,
     const std::vector<CutLine> & right_lines, double margin_s, SegmentPairCache * cache,
     WindowCrossResult * windows = nullptr) const;
+
+  /// LOCAL re-validation of an arm timeline in which the segments [first, last] were REPLACED (side-probe correction). It runs the
+  /// same three gates as validateSequence() with the same configuration, restricted to what the replacement can change:
+  ///   world check (collision, table / object clearance, the tool/carton contact allowances by segment flag) of the path of the segments
+  ///     [first-1, last+1] (the unchanged neighbours keep the boundary samples' contact flags exactly as in the full check), the OTHER arm
+  ///     held at its timeline start as in validateSequence();
+  ///   tip-on-line of the CUT segments of that range against lines_in_range (one line per CUT segment of the range, in order);
+  ///   the segment-window cross-arm check crossWindows(arm, other) in full (pairs whose two segments are unchanged are cache hits when
+  ///     `cache` is the cache of the plan's own validation, so only the replaced segments cost time).
+  /// `arm` / `other` are whole arm timelines (the other arm's current one, replacements applied). Nothing is skipped or loosened.
+  SegmentRangeCheck checkSegmentRange(
+    const ArmPhase & arm, const ArmPhase & other, size_t first, size_t last, const std::vector<CutLine> & lines_in_range,
+    double margin_s, SegmentPairCache * cache, const std::atomic<bool> * cancel = nullptr) const;
 
   /// Certificate of a robot-side joint move: the chord start->goal of arm `side` (plan joint names/order), re-sampled with at
   /// most max_step_rad per joint, against the world (collision, table clearance, object clearance as configured) with

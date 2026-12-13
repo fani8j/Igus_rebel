@@ -361,7 +361,7 @@ TEST(LeftBladeCapStart, ParameterValidation)
   EXPECT_TRUE(validateStartCap(40.0, 25.0, 0.0).empty());
   EXPECT_TRUE(validateStartCap(45.0, 25.0, 0.2).empty());
   EXPECT_FALSE(validateStartCap(24.9, 25.0, 0.05).empty());   // below the band cap
-  EXPECT_FALSE(validateStartCap(45.1, 25.0, 0.05).empty());
+  EXPECT_FALSE(validateStartCap(55.1, 25.0, 0.05).empty());
   EXPECT_FALSE(validateStartCap(-5.0, 25.0, 0.05).empty());
   EXPECT_FALSE(validateStartCap(40.0, 25.0, -0.01).empty());
   EXPECT_FALSE(validateStartCap(40.0, 25.0, 0.21).empty());

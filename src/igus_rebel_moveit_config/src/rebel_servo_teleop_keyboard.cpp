@@ -85,6 +85,12 @@ constexpr double REPEAT_HOLD_S = 0.12;
 // interface (ff_velocity_scale 0.4, p 1.0) the arm then crept 0.4 * v past the target and settled
 // over ~1 s (the "floaty" stop). A zero command makes Servo send its last position with zero velocity.
 constexpr double STOP_PUBLISH_S = 0.2;
+// The desktop starts auto-repeating a held key only after its repeat DELAY (GNOME default 500 ms). A first press
+// that held only KEYPRESS_DURATION_S (0.3 s) left a gap until the first repeat: a held key moved, stopped and ran
+// again. The first press now holds the delay + this margin, and a tap moves one Cartesian increment.
+constexpr double DEFAULT_KEY_REPEAT_DELAY_S = 0.5;
+constexpr double KEY_REPEAT_MARGIN_S = 0.08;
+constexpr double MAX_KEY_REPEAT_DELAY_S = 1.0;
 constexpr double DEFAULT_CARTESIAN_INCREMENT_M = 0.005;
 constexpr double MAX_CARTESIAN_INCREMENT_M = 0.03;
 constexpr double DEFAULT_LINEAR_VELOCITY_MPS =
@@ -281,11 +287,32 @@ private:
   std::atomic<bool> servo_active_{ false };
 #endif
   std::atomic<double> cartesian_velocity_mps_;
+  double first_press_hold_s_{ KEYPRESS_DURATION_S };
   std::atomic<double> angular_velocity_rps_;
   double joint_speed_rps_;
   double joint_direction_;
   std::string command_frame_id_;
 };
+
+namespace
+{
+// The desktop key-repeat delay in seconds (GNOME setting), or a negative value if it cannot be read.
+double desktopKeyRepeatDelayS()
+{
+#ifndef WIN32
+  FILE* pipe = popen("gsettings get org.gnome.desktop.peripherals.keyboard delay 2>/dev/null", "r");
+  if (pipe == nullptr)
+    return -1.0;
+  char buf[64] = { 0 };
+  const bool got = fgets(buf, sizeof(buf), pipe) != nullptr;
+  pclose(pipe);
+  unsigned int ms = 0;
+  if (got && (sscanf(buf, "uint32 %u", &ms) == 1 || sscanf(buf, "%u", &ms) == 1))
+    return ms / 1000.0;
+#endif
+  return -1.0;
+}
+}  // namespace
 
 KeyboardServo::KeyboardServo()
   : cartesian_velocity_mps_(DEFAULT_LINEAR_VELOCITY_MPS),
@@ -293,6 +320,22 @@ KeyboardServo::KeyboardServo()
     joint_speed_rps_(DEFAULT_JOINT_VELOCITY_RPS), joint_direction_(1.0), command_frame_id_{ PLANNING_FRAME_ID }
 {
   nh_ = rclcpp::Node::make_shared("servo_keyboard_input");
+
+  // key_repeat_delay_s < 0 (default): read the desktop setting, else DEFAULT_KEY_REPEAT_DELAY_S.
+  double key_repeat_delay_s = nh_->declare_parameter("key_repeat_delay_s", -1.0);
+  if (!std::isfinite(key_repeat_delay_s))
+    throw std::runtime_error("key_repeat_delay_s must be finite");
+  if (key_repeat_delay_s < 0.0)
+  {
+    key_repeat_delay_s = desktopKeyRepeatDelayS();
+    if (key_repeat_delay_s < 0.0)
+      key_repeat_delay_s = DEFAULT_KEY_REPEAT_DELAY_S;
+  }
+  if (key_repeat_delay_s > MAX_KEY_REPEAT_DELAY_S)
+    throw std::runtime_error("key_repeat_delay_s must be <= " + std::to_string(MAX_KEY_REPEAT_DELAY_S) + " s");
+  first_press_hold_s_ = std::max(KEYPRESS_DURATION_S, key_repeat_delay_s + KEY_REPEAT_MARGIN_S);
+  // A tap still moves one Cartesian increment (5 mm by default).
+  cartesian_velocity_mps_.store(DEFAULT_CARTESIAN_INCREMENT_M / first_press_hold_s_);
 
   twist_pub_ = nh_->create_publisher<geometry_msgs::msg::TwistStamped>(TWIST_TOPIC, ROS_QUEUE_SIZE);
   joint_pub_ = nh_->create_publisher<control_msgs::msg::JointJog>(JOINT_TOPIC, ROS_QUEUE_SIZE);
@@ -424,7 +467,7 @@ void KeyboardServo::setCartesianIncrement(
     return;
   }
 
-  cartesian_velocity_mps_.store(increment / KEYPRESS_DURATION_S, std::memory_order_relaxed);
+  cartesian_velocity_mps_.store(increment / first_press_hold_s_, std::memory_order_relaxed);
   response->success = true;
   response->message = "Cartesian keyboard increment set to " + std::to_string(increment) + " m";
   RCLCPP_INFO(nh_->get_logger(), "%s", response->message.c_str());
@@ -535,6 +578,9 @@ int KeyboardServo::keyLoop(KeyboardReader& input)
          "(default %.3f m, max %.3f m)\n",
          DEFAULT_CARTESIAN_INCREMENT_M, MAX_CARTESIAN_INCREMENT_M);
   puts("'q' or Ctrl-C to quit.");
+  printf("A key press moves for %.2f s (desktop key-repeat delay + %.2f s, so a held key does not stop before\n"
+         "auto-repeat starts); a held key stops %.2f s after release.\n",
+         first_press_hold_s_, KEY_REPEAT_MARGIN_S, REPEAT_HOLD_S);
   printf("Speeds: %.4f m/s, %.3f rad/s, joint %.3f rad/s (%.1f deg/s)\n", cartesian_velocity_mps_.load(),
          angular_velocity_rps_.load(), joint_speed_rps_, joint_speed_rps_ * 180.0 / M_PI);
 
@@ -716,12 +762,15 @@ int KeyboardServo::keyLoop(KeyboardReader& input)
     }
 
     // A new key replaces the active velocity and extends its deadline.
-    double hold_s = KEYPRESS_DURATION_S;
+    double hold_s = first_press_hold_s_;
     if (publish_twist || publish_joint)
     {
       const auto key_time = std::chrono::steady_clock::now();
+      // The first auto-repeat comes the key-repeat delay after the press, later ones every ~30 ms. Any same-key
+      // event while the first press still holds is a repeat: it extends by REPEAT_HOLD_S only.
+      const double repeat_gap_s = std::max(REPEAT_GAP_S, first_press_hold_s_);
       if (c == last_motion_key &&
-          std::chrono::duration<double>(key_time - last_motion_key_time).count() < REPEAT_GAP_S)
+          std::chrono::duration<double>(key_time - last_motion_key_time).count() < repeat_gap_s)
         hold_s = REPEAT_HOLD_S;
       last_motion_key = c;
       last_motion_key_time = key_time;

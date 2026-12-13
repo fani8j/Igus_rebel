@@ -71,3 +71,21 @@ box_h_cut_executor:
     # 2026-10-22 operator: top cut 1 mm deeper at start/end (middle_cut_clearance_m -0.006 in the YAML), centre
     # unchanged at 7 mm -> sag 2 -> 1 mm.
     middle_cut_sag_m: 0.001
+    # 2026-11-30 operator: the RIGHT single-arm real trial settings (tools/right_arm_single_20261130, r01-r09 all full
+    # cuts) for the dual cell: 30 deg blade, raised entry, 100 mm tape window, blade-crossing hold, taught start
+    # offsets toward +11.0 / up +4.2 mm (r06-r09; r01-r05 used up +2.4). Needs the executor built from src after 2026-11-30.
+    left_varying_max_theta_p_deg: 30.0
+    left_varying_end_max_theta_p_deg: 30.0
+    left_parallel_max_tilt_deg: 30.0
+    left_parallel_target_down_deg: 30.0
+    left_entry_mode: raised
+    left_cut_tape_window_m: 0.10
+    left_cut_hold_crossing_enabled: true
+    left_cut_offset_toward_m: 0.011
+    left_cut_offset_up_m: 0.0042
+    # 2026-12-03 operator: the -20 deg top-cut tilt (applied the same morning) was UNDONE -> base YAML -15 again.
+    # 2026-12-03 operator: lateral standoff 16.5 -> 22 mm (read-only: restart the stack). At 16.5 the left face->top transit
+    # put the blade in the carton's top-left corner (70/98 refusals, mostly phases_top_first fallback); at 22: 0/74, all 4
+    # boxes direct at yaw offsets 0/+5 (mock, hucenrotia-ai ~/standoff_yaw_20261203). CAUTION: boxes turned ~5 deg clockwise
+    # now plan with a near-flat side blade (r06 -5: 2.7 deg at the tape). Side-probe baselines from 16.5 mm are not comparable.
+    left_lateral_standoff_m: 0.022

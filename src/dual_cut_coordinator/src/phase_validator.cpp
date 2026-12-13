@@ -257,7 +257,7 @@ uint64_t segmentKey(const PlannedSegmentData & seg, uint64_t salt)
 }  // namespace
 
 WindowCrossResult PhaseValidator::crossWindows(
-  const ArmPhase & left, const ArmPhase & right, double margin_s, SegmentPairCache * cache) const
+  const ArmPhase & left, const ArmPhase & right, double margin_s, SegmentPairCache * cache, const std::atomic<bool> * cancel) const
 {
   WindowCrossResult out;
   SegmentPairCache local;
@@ -321,6 +321,7 @@ WindowCrossResult PhaseValidator::crossWindows(
     for (const SegWindow & b : wr)
     {
       if (!windowsOverlap(a, b)) continue;
+      if (cancel && cancel->load()) return error("cancelled");
       ++out.overlapping_pairs;
       Seg sa, sb;
       Status s = get(left, left_, a, sa);
@@ -406,6 +407,58 @@ PhaseValidation PhaseValidator::validateSequence(
   v.message = ok ? "ok (sequence, segment windows)" : why.str();
   if (windows) *windows = std::move(wc);
   return v;
+}
+
+SegmentRangeCheck PhaseValidator::checkSegmentRange(
+  const ArmPhase & arm, const ArmPhase & other, size_t first, size_t last, const std::vector<CutLine> & lines_in_range,
+  double margin_s, SegmentPairCache * cache, const std::atomic<bool> * cancel) const
+{
+  SegmentRangeCheck r;
+  auto fail = [&](const std::string & msg)
+  {
+    r.ok = false;
+    r.message = msg;
+    return r;
+  };
+  if ((arm.side != "left" && arm.side != "right") || other.side == arm.side) return fail("arms are not (left, right)");
+  if (arm.segments.empty() || first > last || last >= arm.segments.size()) return fail("bad replaced segment range");
+  const bool is_left = arm.side == "left";
+  const ArmSpec & spec = is_left ? left_ : right_;
+  const ArmSpec & other_spec = is_left ? right_ : left_;
+  const size_t lo = first > 0 ? first - 1 : 0, hi = std::min(last + 1, arm.segments.size() - 1);
+  ArmPhase sub;
+  sub.side = arm.side;
+  sub.joint_names = arm.joint_names;
+  sub.planning_frame = arm.planning_frame;
+  sub.segments.assign(arm.segments.begin() + static_cast<std::ptrdiff_t>(lo), arm.segments.begin() + static_cast<std::ptrdiff_t>(hi) + 1);
+  sub.start_q = sub.segments.front().trajectory.points.front().positions;
+  sub.end_q = sub.segments.back().trajectory.points.back().positions;
+  if (cancel && cancel->load()) return fail("cancelled");
+  SampledPath path;
+  Status s = armPath(sub, path);
+  if (!s) return fail("path: " + s.message);
+  if (cancel && cancel->load()) return fail("cancelled");
+  r.world_samples = path.samples.size();
+  std::vector<double> other_start;
+  if (!(s = orderedQ(other_spec, other.joint_names, other.start_q, other_start))) return fail(s.message);
+  r.world = (is_left ? world_left_ : world_right_)->check(path, other_start);
+  if (cancel && cancel->load()) return fail("cancelled");
+  r.tip = checkTipOnLine(sub, lines_in_range, tipFk(spec), config_.tip_tolerance_m, config_.sample);
+  if (cancel && cancel->load()) return fail("cancelled");
+  r.cross = is_left ? crossWindows(arm, other, margin_s, cache, cancel) : crossWindows(other, arm, margin_s, cache, cancel);
+  std::ostringstream why;
+  bool ok = true;
+  if (!r.world.safe()) { ok = false; why << arm.side << " world check: " << r.world.message << "; "; }
+  if (!r.tip.safe()) { ok = false; why << arm.side << " " << r.tip.message << "; "; }
+  if (!r.cross.safe())
+  {
+    ok = false;
+    why << "segment-window cross-arm check (left '" << r.cross.worst_left << "' vs right '" << r.cross.worst_right << "'): "
+        << r.cross.worst.message << "; ";
+  }
+  r.ok = ok;
+  r.message = ok ? std::string() : why.str();
+  return r;
 }
 
 ChordCheck PhaseValidator::checkChord(

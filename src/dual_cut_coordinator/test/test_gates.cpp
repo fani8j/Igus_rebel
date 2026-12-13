@@ -360,3 +360,100 @@ TEST(BoxConsistency, SameBoxUpToItsSymmetries)
   EXPECT_FALSE(checkBoxConsistency(a, size, tilted, size, 1e-3, 1e-3));
   EXPECT_TRUE(checkBoxConsistency(a, size, tilted, size, 1e-3, 0.02));
 }
+
+// ---- operator toward-offset shrink of the detected carton ------------------------------------------------
+
+namespace
+{
+struct DualBoxes
+{
+  Eigen::Isometry3d lw, rw;  // as imported (shrunk by tl / tr)
+  Eigen::Vector3d ls, rs;
+  CartonShrink lt, rt;
+};
+
+// One physical carton 0.40 x 0.30 x 0.20 m. The left arm's left face is the carton's +x face; the right arm sees
+// the carton rotated 180 deg about z (its own "left" face is the carton's -x face = its local +x).
+DualBoxes makeBoxes(double tl, double tr)
+{
+  DualBoxes d;
+  Eigen::Isometry3d base = Eigen::Isometry3d::Identity();
+  base.translate(Eigen::Vector3d(0.6, 0.1, 0.1));
+  base.rotate(Eigen::AngleAxisd(0.3, Eigen::Vector3d::UnitZ()));
+  d.lw = base;
+  d.rw = base;
+  d.rw.rotate(Eigen::AngleAxisd(M_PI, Eigen::Vector3d::UnitZ()));
+  d.ls = d.rs = Eigen::Vector3d(0.40, 0.30, 0.20);
+  if (tl > 0.0) { d.lt = CartonShrink{true, 0, 1.0, tl}; shiftBoxFace(d.lw, d.ls, 0, 1.0, tl); }
+  if (tr > 0.0) { d.rt = CartonShrink{true, 0, 1.0, tr}; shiftBoxFace(d.rw, d.rs, 0, 1.0, tr); }
+  return d;
+}
+}  // namespace
+
+TEST(CartonShrink, NoShrinkIsIdenticalToTheLeftBox)
+{
+  const DualBoxes d = makeBoxes(0.0, 0.0);
+  Eigen::Isometry3d w;
+  Eigen::Vector3d s;
+  ASSERT_TRUE(buildDualCarton(d.lw, d.ls, d.lt, d.rw, d.rs, d.rt, 0.002, 1e-3, w, s));
+  EXPECT_TRUE(w.matrix().isApprox(d.lw.matrix(), 0.0));
+  EXPECT_EQ(s, d.ls);
+}
+
+TEST(CartonShrink, RightOnlyIsConsistentAndShrinksTheRightFaceOnly)
+{
+  const DualBoxes d = makeBoxes(0.0, 0.009);
+  // the raw shrunk boxes would be refused (9 mm > 2 mm), the unshrunk ones agree
+  EXPECT_FALSE(checkBoxConsistency(d.lw, d.ls, d.rw, d.rs, 0.002, 1e-3));
+  Eigen::Isometry3d w;
+  Eigen::Vector3d s;
+  ASSERT_TRUE(buildDualCarton(d.lw, d.ls, d.lt, d.rw, d.rs, d.rt, 0.002, 1e-3, w, s));
+  EXPECT_NEAR(s.x(), 0.391, 1e-12);
+  EXPECT_DOUBLE_EQ(s.y(), 0.30);
+  EXPECT_DOUBLE_EQ(s.z(), 0.20);
+  const DualBoxes plain = makeBoxes(0.0, 0.0);
+  // the carton's -x face (local) moved in by 9 mm, +x face unchanged
+  const Eigen::Vector3d ex = plain.lw.linear().col(0);
+  EXPECT_NEAR((w.translation() - plain.lw.translation()).dot(ex), 0.0045, 1e-12);
+  EXPECT_NEAR((w.translation() - plain.lw.translation()).cross(ex).norm(), 0.0045 * 0.0, 1e-12);
+}
+
+TEST(CartonShrink, BothShrinkAndDifferentAmounts)
+{
+  const DualBoxes d = makeBoxes(0.004, 0.009);
+  Eigen::Isometry3d w;
+  Eigen::Vector3d s;
+  ASSERT_TRUE(buildDualCarton(d.lw, d.ls, d.lt, d.rw, d.rs, d.rt, 0.002, 1e-3, w, s));
+  EXPECT_NEAR(s.x(), 0.40 - 0.004 - 0.009, 1e-12);
+  const DualBoxes plain = makeBoxes(0.0, 0.0);
+  const Eigen::Vector3d ex = plain.lw.linear().col(0);
+  // +x face moves -x by 4 mm, -x face moves +x by 9 mm: centre shifts (9 - 4) / 2 = 2.5 mm along +x
+  EXPECT_NEAR((w.translation() - plain.lw.translation()).dot(ex), 0.0025, 1e-12);
+}
+
+TEST(CartonShrink, RealMismatchStillRefused)
+{
+  DualBoxes d = makeBoxes(0.0, 0.009);
+  d.rw.translation().z() += 0.005;  // 5 mm off: beyond the unchanged 2 mm tolerance
+  Eigen::Isometry3d w;
+  Eigen::Vector3d s;
+  EXPECT_FALSE(buildDualCarton(d.lw, d.ls, d.lt, d.rw, d.rs, d.rt, 0.002, 1e-3, w, s));
+}
+
+TEST(CartonShrink, TagParsingFailsClosed)
+{
+  CartonShrink t;
+  EXPECT_TRUE(parseCartonShrink("", 0.0, t));
+  EXPECT_FALSE(t.present);
+  EXPECT_TRUE(parseCartonShrink("", -0.003, t));  // negative: executor does not shrink
+  ASSERT_TRUE(parseCartonShrink("carton_shrink/v1 axis=1 sign=-1 toward_m=0.009000000", 0.009, t));
+  EXPECT_TRUE(t.present);
+  EXPECT_EQ(t.axis, 1);
+  EXPECT_DOUBLE_EQ(t.sign, -1.0);
+  EXPECT_DOUBLE_EQ(t.toward_m, 0.009);
+  EXPECT_FALSE(parseCartonShrink("", 0.009, t));                                                  // box not shrunk but offset set
+  EXPECT_FALSE(parseCartonShrink("carton_shrink/v1 axis=1 sign=-1 toward_m=0.009", 0.004, t));    // stale
+  EXPECT_FALSE(parseCartonShrink("carton_shrink/v1 axis=1 sign=-1 toward_m=0.009", 0.0, t));      // stale
+  EXPECT_FALSE(parseCartonShrink("carton_shrink/v1 axis=2 sign=1 toward_m=0.009", 0.009, t));     // bad axis
+  EXPECT_FALSE(parseCartonShrink("garbage", 0.009, t));
+}

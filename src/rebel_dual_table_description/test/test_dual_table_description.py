@@ -142,20 +142,38 @@ def test_link5_collision_is_the_single_arm_hull():
         assert link5.find("collision/geometry/box") is None
 
 
-def test_dual_tcp_default_equals_single_arm_wrapper_joint():
-    """The per-arm TCP position defaults to the single-arm value (the wrapper keeps the literal joint)."""
+def _wrapper_text():
+    import re
     wrapper = os.path.join(get_package_share_directory("igus_rebel_description"), "urdf",
                            "igus_rebel_xeg32_wrapper.urdf.xacro")
-    text = open(wrapper).read()
+    return re.sub(r"<!--.*?-->", "", open(wrapper).read(), flags=re.S)
+
+
+def _floats(text):
+    return [float(v) for v in text.split()]
+
+
+def _wrapper_tcp_joint_xyz(side):
+    """xyz of igus_tool0_to_xeg32_tool_tip in the GENERATED single-arm URDF for knife_tcp_arm:=side."""
+    r = _single_xacro(f"knife_tcp_arm:={side}")
+    assert r.returncode == 0, r.stderr
+    j = [x for x in ET.fromstring(r.stdout).findall("joint") if x.get("name") == "igus_tool0_to_xeg32_tool_tip"]
+    assert len(j) == 1
+    return _floats(j[0].find("origin").get("xyz"))
+
+
+def test_dual_tcp_default_equals_single_arm_wrapper_joint():
+    """Left arm == the wrapper's literal (left) joint; right arm == the wrapper's knife_tcp_arm:=right value."""
     import re
-    text = re.sub(r"<!--.*?-->", "", text, flags=re.S)
-    m = re.findall(r'<joint name="igus_tool0_to_xeg32_tool_tip".*?<origin xyz="([^"]+)" rpy="0 0 0"/>', text, flags=re.S)
-    assert len(m) == 1          # the literal knife_c joint (the xeg32_knife_v1 joint is named through a property)
-    single = m[0]
+    m = re.findall(r'<joint name="igus_tool0_to_xeg32_tool_tip".*?<origin xyz="([^"]+)" rpy="0 0 0"/>',
+                   _wrapper_text(), flags=re.S)
+    assert len(m) == 1          # the literal LEFT knife_c joint (right / xeg32_knife_v1 joints are named via properties)
     _, _, joints = _links_and_joints()
-    for arm in ("arm_left_", "arm_right_"):
-        got = joints[arm + "igus_tool0_to_xeg32_tool_tip"].find("origin").get("xyz")
-        assert [float(v) for v in got.split()] == [float(v) for v in single.split()]
+    got = {arm: _floats(joints[arm + "igus_tool0_to_xeg32_tool_tip"].find("origin").get("xyz"))
+           for arm in ("arm_left_", "arm_right_")}
+    assert got["arm_left_"] == _floats(m[0]) == _wrapper_tcp_joint_xyz("left")
+    assert got["arm_right_"] == _wrapper_tcp_joint_xyz("right") == [-0.0466, -0.0923, 0.1035]
+    assert got["arm_left_"] != got["arm_right_"]
 
 
 def test_arm_macro_is_up_to_date_with_single_arm_urdf():
@@ -317,16 +335,39 @@ def test_single_arm_blade_collision_rejects_bad_values():
 
 def test_wrapper_blade_tcp_equals_tcp_joint():
     """The wrapper passes the TCP xyz twice (the macro cannot read the joint block): the blade box would silently
-    stop containing the TCP after a pivot patch (xacro_apply edits only the joint) if the copies drift."""
+    stop containing the TCP after a pivot patch (xacro_apply edits only the joint) if the copies drift.
+    Holds for both knife_tcp_arm branches: the blade-xyz copy (text) equals the generated joint xyz."""
     import re
-    wrapper = os.path.join(get_package_share_directory("igus_rebel_description"), "urdf",
-                           "igus_rebel_xeg32_wrapper.urdf.xacro")
-    text = re.sub(r"<!--.*?-->", "", open(wrapper).read(), flags=re.S)
-    joint = re.findall(r'<joint name="igus_tool0_to_xeg32_tool_tip".*?<origin xyz="([^"]+)" rpy="0 0 0"/>', text,
-                       flags=re.S)
-    blade = re.findall(r'blade_tcp_xyz="([^"]+)"', text)
-    assert len(joint) == 1 and len(blade) == 1
-    assert [float(v) for v in joint[0].split()] == [float(v) for v in blade[0].split()]
+    text = _wrapper_text()
+    props = {side: re.findall(r'<xacro:property name="knife_tcp_xyz_%s" value="([^"]+)"' % side, text)
+             for side in ("left", "right")}
+    assert all(len(v) == 1 for v in props.values())
+    assert len(re.findall(r'blade_tcp_xyz="([^"]+)"', text)) == 1
+    for side in ("left", "right"):
+        assert _floats(props[side][0]) == _wrapper_tcp_joint_xyz(side), side
+
+
+def test_wrapper_knife_tcp_arm_right_and_blade_box_contains_tcp():
+    import numpy as np
+    fk = _load_script("check_fk_equivalence")
+    s0, cad = fk.blade_cad_points()
+    assert _wrapper_tcp_joint_xyz("right") == [-0.0466, -0.0923, 0.1035]
+    for side in ("left", "right"):
+        r = _single_xacro("blade_collision:=true", f"knife_tcp_arm:={side}")
+        assert r.returncode == 0, r.stderr
+        root = ET.fromstring(r.stdout)
+        model = fk.Model(root)
+        bxyz, bsize = fk.blade_box(root, "")
+        T = model.fk("igus_tool0", "knife_c_blade", {})
+        tcp = model.fk("igus_tool0", "xeg32_tool_tip", {})[:3, 3]
+        assert np.allclose(tcp, _wrapper_tcp_joint_xyz(side))
+        pts = cad + [s0, tcp] + [s0 + t * (tcp - s0) for t in np.linspace(0, 1, 21)]
+        assert fk.blade_margin_ok(bxyz, bsize, T, pts) >= 0.001 - 1e-9, side
+
+
+def test_wrapper_knife_tcp_arm_rejects_bad_values():
+    assert _single_xacro("knife_tcp_arm:=bogus").returncode != 0
+    assert _single_xacro("knife_tcp_arm:=Right").returncode != 0
 
 
 def test_blade_link_box_contains_blade_and_tcp_segment_for_both_arms():
@@ -414,7 +455,7 @@ def test_mock_move_joint_controllers_are_forward_position_controllers_of_each_ar
     assert not [k for k in real["controller_manager"]["ros__parameters"] if "mock" in k]
 
 
-def _setup(hw, mock_move_joint):
+def _setup(hw, mock_move_joint, run_gripper="false"):
     from launch import LaunchContext
     mod = _launch_module()
     ctx = LaunchContext()
@@ -422,7 +463,8 @@ def _setup(hw, mock_move_joint):
                  "left_jog_velocity_scale": "1.65", "right_jog_velocity_scale": "1.65",
                  "calibration_file": os.path.join(SHARE, "config", "dual_arm_calibration.yaml"),
                  "activate_controllers": "auto", "publish_camera_tf": "true", "publish_optical_tf": "auto",
-                 "mock_move_joint": mock_move_joint}.items():
+                 "mock_move_joint": mock_move_joint, "run_gripper": run_gripper,
+                 "gripper_init_on_start": ""}.items():
         ctx.launch_configurations[k] = v
     return mod.launch_setup(ctx)
 
@@ -465,3 +507,10 @@ def test_mock_move_joint_off_or_rebel_starts_nothing():
     assert _includes(_setup("rebel", "true")) == []
     assert _includes(_setup("rebel", "false")) == []
     assert len(_spawned(_setup("rebel", "true"))) == len(_spawned(_setup("rebel", "false")))
+
+
+def test_run_gripper_auto_includes_both_gripper_nodes_with_rebel_only():
+    """run_gripper:=auto starts the two JXC gripper launches (left, right) with the real driver only."""
+    assert len(_includes(_setup("rebel", "false", "auto"))) == 2
+    assert _includes(_setup("mock_hardware", "false", "auto")) == []
+    assert _includes(_setup("rebel", "false", "false")) == []

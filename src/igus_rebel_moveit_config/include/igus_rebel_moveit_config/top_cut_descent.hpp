@@ -119,6 +119,51 @@ inline int lastStep(double min_fraction)
 }
 inline double fractionOfStep(int step) { return 1.0 - kStep * step; }
 
+// top_cut_max_cut_fraction (2026-12-12): the FIRST fraction the middle_only descent tries (default 1.0 = the plain
+// descent from 100 %). Used for a fixed top-seam split between two arms (the same share of the seam on every box).
+/// Grid tolerance in step units (1e-6 of a 5 % step; floating error of (1 - f) / 0.05 is ~1e-15).
+constexpr double kGridTolerance = 1e-6;
+/// Step index of `fraction` (rounded); only meaningful when isGridFraction(fraction).
+inline int stepOfFraction(double fraction) { return static_cast<int>(std::lround((1.0 - fraction) / kStep)); }
+/// True iff `fraction` is finite, within [0.05, 1.0] (1e-9 slack) and on the 5 % grid 1.0, 0.95, ... 0.05.
+inline bool isGridFraction(double fraction)
+{
+  if (!std::isfinite(fraction) || fraction < 0.05 - 1e-9 || fraction > 1.0 + 1e-9) return false;
+  const double steps = (1.0 - fraction) / kStep;
+  return std::abs(steps - std::round(steps)) <= kGridTolerance;
+}
+/// Empty when top_cut_max_cut_fraction is acceptable as a parameter, else the reason.
+inline std::string validateMaxFraction(double max_fraction)
+{
+  if (!isGridFraction(max_fraction))
+    return "top_cut_max_cut_fraction must be on the 5 % grid within [0.05,1.0] (1.0, 0.95, ... 0.05)";
+  return std::string();
+}
+/// First descent step for top_cut_max_cut_fraction (0 for 1.0: the descent is exactly the plain one).
+inline int firstStep(double max_fraction) { return isGridFraction(max_fraction) ? stepOfFraction(max_fraction) : 0; }
+
+/// Plan-time check of top_cut_max_cut_fraction < 1 against the planning request. Empty = accepted.
+/// Patterns without a top cut (left_only, right_only) ignore the value. Only middle_only implements it, and only
+/// for forward travel to the seam end with shortening allowed and min <= max.
+inline std::string planConflict(
+  double max_fraction, const std::string & pattern, bool reverse_travel, bool seam_stop_end, bool allow_shortened,
+  double min_fraction)
+{
+  if (!(max_fraction < 1.0 - 1e-9)) return std::string();
+  if (pattern == "left_only" || pattern == "right_only") return std::string();
+  const std::string head = "top_cut_max_cut_fraction < 1.0 refused: ";
+  if (pattern != "middle_only")
+    return head + "only cut_pattern middle_only implements it (current cut_pattern '" + pattern +
+           "'); set top_cut_max_cut_fraction 1.0";
+  if (reverse_travel) return head + "middle_cut_reverse_travel is true; set it false or top_cut_max_cut_fraction 1.0";
+  if (!seam_stop_end) return head + "middle_seam_stop is not 'end'; set middle_seam_stop end or top_cut_max_cut_fraction 1.0";
+  if (!allow_shortened)
+    return head + "top_cut_allow_shortened_cut is false; set it true or top_cut_max_cut_fraction 1.0";
+  if (min_fraction > max_fraction + 1e-9)
+    return head + "top_cut_min_cut_fraction is above top_cut_max_cut_fraction; lower the minimum";
+  return std::string();
+}
+
 enum class Action
 {
   kStop,             // nothing left to try (the existing loop end)

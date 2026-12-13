@@ -201,13 +201,17 @@ class Model:
 
 
 def run(n=10, tol=1e-9, seed=1, verbose=True):
-    single_root = xacro_to_urdf(
-        get_package_share_directory("igus_rebel_description") + "/urdf/igus_rebel_xeg32_wrapper.urdf.xacro",
-        ["hardware_protocol:=mock_hardware"])
+    wrapper = get_package_share_directory("igus_rebel_description") + "/urdf/igus_rebel_xeg32_wrapper.urdf.xacro"
+    # one single-arm model per dual arm, with that arm's calibrated knife TCP (knife_tcp_arm left|right)
+    TCP_ARM = {"arm_left_": "left", "arm_right_": "right"}
+    single_roots = {arm: xacro_to_urdf(wrapper, ["hardware_protocol:=mock_hardware", f"knife_tcp_arm:={side}"])
+                    for arm, side in TCP_ARM.items()}
+    singles = {arm: Model(r) for arm, r in single_roots.items()}
+    single_root = single_roots["arm_left_"]
     dual_root = xacro_to_urdf(
         get_package_share_directory("rebel_dual_table_description") + "/urdf/rebel_dual_table.urdf.xacro",
         ["hardware_protocol:=mock_hardware"])
-    single, dual = Model(single_root), Model(dual_root)
+    single, dual = singles["arm_left_"], Model(dual_root)
     links = [ln.get("name") for ln in single_root.findall("link") if ln.get("name") != "world"]
     for f in REQUIRED_FRAMES:
         if f not in links:
@@ -276,7 +280,7 @@ def run(n=10, tol=1e-9, seed=1, verbose=True):
         for arm in ("arm_left_", "arm_right_"):
             qd = {arm + jn: v for jn, v in qs.items()}
             for f in links:
-                Ts = single.fk("base_link", f, qs)
+                Ts = singles[arm].fk("base_link", f, qs)
                 Td = dual.fk(arm + "base_link", arm + f, qd)
                 err = float(np.abs(Ts - Td).max())
                 worst = max(worst, err)

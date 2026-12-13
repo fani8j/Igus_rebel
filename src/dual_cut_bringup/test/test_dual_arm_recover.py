@@ -170,10 +170,10 @@ def test_step_order_per_arm_and_overall():
     # whole root arm first, then the peer, and the controllers only at the very end for all arms
     arms = [a for a, _ in steps]
     assert arms == ["left"] * 5 + ["right"] * 5 + ["all"] * 3
-    assert [s for a, s in steps if a == "all"] == ["stillness", "identity", "controllers_activate"]
+    assert [s for a, s in steps if a == "all"] == ["stillness", "log_positions", "controllers_activate"]
 
 
-def test_mock_steps_have_no_enable_wait_and_no_identity():
+def test_mock_steps_have_no_enable_wait_and_no_prompt():
     v = views(view("left", hw="unconfigured", ctrl="inactive"), view("right", hw="unconfigured", ctrl="inactive"))
     steps = rec.recovery_steps(v, rec.plan_recovery(v, "left", []))
     assert "ensure_enabled" not in [s for _, s in steps] and "identity" not in [s for _, s in steps]
@@ -214,31 +214,10 @@ def test_named_active_root_on_real_hardware_is_rechecked_even_without_log_eviden
     assert plan.order == ["right", "left"] and any("re-checked" in n for n in plan.notes)
 
 
-# --- --yes refusal rules ------------------------------------------------------------------------------------------
+# --- no identity prompt -------------------------------------------------------------------------------------------
 
-def test_yes_allowed_only_for_mock():
-    ok, _ = rec.yes_allowed([view("left"), view("right")])
-    assert ok
-
-
-def test_yes_refused_for_real_hardware_even_if_one_arm_is_real():
-    ok, reason = rec.yes_allowed([view("left", cls=REAL), view("right")])
-    assert not ok and "arm_left" in reason and REAL in reason
-    ok, _ = rec.yes_allowed([view("left", cls=REAL), view("right", cls=REAL)])
-    assert not ok
-
-
-def test_yes_refused_when_class_unknown():
-    ok, reason = rec.yes_allowed([view("left", cls=None), view("right")])
-    assert not ok and "unknown" in reason
-    ok, _ = rec.yes_allowed([view("left")])   # one arm missing
-    assert not ok
-
-
-@pytest.mark.parametrize("answer,expected", [("yes", True), (" yes\n", True), ("y", False), ("YES", False),
-                                              ("yes please", False), ("", False), (None, False)])
-def test_only_exact_yes_confirms(answer, expected):
-    assert rec.confirmed(answer) is expected
+def test_prompt_helpers_are_gone():
+    assert not hasattr(rec, "yes_allowed") and not hasattr(rec, "confirmed") and not hasattr(rec, "confirm_identity")
 
 
 # --- reset_and_enable reply -------------------------------------------------------------------------------------
@@ -330,7 +309,8 @@ def test_parser_subcommands():
     parser = rec.build_parser()
     assert parser.parse_args(["recover"]).root == "auto"
     assert parser.parse_args(["recover", "--root", "right", "--dry-run"]).dry_run
-    assert parser.parse_args(["activate", "--yes"]).yes
+    assert parser.parse_args(["activate", "--yes"]).yes       # accepted (no-op) so old command lines work
+    assert parser.parse_args(["recover", "--yes"]).yes
     with pytest.raises(SystemExit):
         parser.parse_args(["recover", "--root", "middle"])
     with pytest.raises(SystemExit):
@@ -515,11 +495,11 @@ def fault_both(cell, root="right"):
     cell.root_fault[root] = True
 
 
-def run(cell, root, answer="yes", monkeypatch=None, requested=None):
+def run(cell, root, monkeypatch=None, requested=None):
     v, _ = cell.views()
     plan = rec.plan_recovery(v, requested or root, [])
     if monkeypatch is not None:
-        monkeypatch.setattr("builtins.input", lambda prompt="": answer)
+        no_input(monkeypatch)
     rec.run_recovery(cell, plan, v, Args())
     return plan
 
@@ -621,7 +601,7 @@ def test_already_active_but_disabled_arm_is_re_enabled_so_the_latched_peer_can_r
     v["right"].drives_disabled = True
     plan = rec.plan_recovery(v, "auto", ["right"])
     assert plan.order == ["right", "left"]
-    monkeypatch.setattr("builtins.input", lambda prompt="": "yes")
+    no_input(monkeypatch)
     rec.run_recovery(cell, plan, v, Args())
     # the active right controller was deactivated BEFORE reset_and_enable, and re-activated only at the end
     kinds = [entry[0] for entry in cell.log]
@@ -644,23 +624,35 @@ def test_controllers_are_activated_only_after_all_hardware_is_recovered(clock, m
                                                          "arm_right_trajectory_controller"]
 
 
-def test_identity_not_confirmed_activates_nothing_and_fails(clock, monkeypatch):
-    cell = FakeCell(clock)
-    fault_both(cell, "right")
-    with pytest.raises(rec.StepFailed, match="controllers NOT activated"):
-        run(cell, "right", answer="no", monkeypatch=monkeypatch)
-    assert activations(cell) == []
-    assert cell.hw == {"left": "active", "right": "active"}     # hardware recovery itself is kept
+def no_input(monkeypatch):
+    def forbidden(prompt=""):
+        raise AssertionError("no prompt expected")
+    monkeypatch.setattr("builtins.input", forbidden)
 
 
-def test_identity_is_asked_exactly_once(clock, monkeypatch):
+def test_real_hardware_recovery_activates_without_any_input(clock, monkeypatch, capsys):
     cell = FakeCell(clock)
     fault_both(cell, "right")
-    asked = []
-    monkeypatch.setattr("builtins.input", lambda prompt="": asked.append(prompt) or "yes")
+    no_input(monkeypatch)
+    run(cell, "right")
+    assert [entry[1] for entry in activations(cell)] == ["arm_right_trajectory_controller",
+                                                         "arm_left_trajectory_controller"] or len(activations(cell)) == 2
+    assert cell.hw == {"left": "active", "right": "active"}
+    assert "Type 'yes'" not in capsys.readouterr().out
+
+
+def test_yes_flag_is_a_harmless_noop_on_real_hardware(clock, monkeypatch, capsys):
+    cell = FakeCell(clock)
+    fault_both(cell, "right")
+    no_input(monkeypatch)
+
+    class YesArgs:
+        yes = True
+
     v, _ = cell.views()
-    rec.run_recovery(cell, rec.plan_recovery(v, "right", []), v, Args())
-    assert len(asked) == 1
+    rec.run_recovery(cell, rec.plan_recovery(v, "right", []), v, YesArgs())
+    assert len(activations(cell)) == 2
+    assert "no longer needed" in capsys.readouterr().out
 
 
 def test_not_still_after_hardware_recovery_activates_nothing(clock, monkeypatch):
@@ -677,7 +669,7 @@ def test_mock_recovery_needs_no_prompt_no_enable_and_activates_at_the_end(clock,
     for arm in ("left", "right"):
         cell.hw[arm] = "inactive"
         cell.ctrl[arm] = "inactive"
-    monkeypatch.setattr("builtins.input", lambda prompt="": pytest.fail("mock must not prompt"))
+    no_input(monkeypatch)
     v, _ = cell.views()
     rec.run_recovery(cell, rec.plan_recovery(v, "left", []), v, Args())
     assert len(activations(cell)) == 2 and cell.hw == {"left": "active", "right": "active"}
@@ -765,8 +757,9 @@ def test_no_controller_is_activated_until_the_end_and_the_activation_releases_th
 def test_failed_activation_leaves_the_driver_hold_in_place(clock, monkeypatch):
     cell = FakeCell(clock)
     fault_both(cell, "right")
-    with pytest.raises(rec.StepFailed, match="controllers NOT activated"):
-        run(cell, "right", answer="no", monkeypatch=monkeypatch)
+    cell.still["right"] = (False, "joint moved")
+    with pytest.raises(rec.StepFailed, match="not confirmed standing still"):
+        run(cell, "right", monkeypatch=monkeypatch)
     assert cell.hold == {"left": True, "right": True}     # still fail closed: nothing can move
     assert cell.ctrl == {"left": "inactive", "right": "inactive"}
 
@@ -779,7 +772,7 @@ def test_active_hardware_with_disabled_drives_keeps_deactivating_first(clock, mo
     v, _ = cell.views()
     v["right"].drives_disabled = True
     plan = rec.plan_recovery(v, "right", [])
-    monkeypatch.setattr("builtins.input", lambda prompt="": "yes")
+    no_input(monkeypatch)
     rec.run_recovery(cell, plan, v, Args())
     assert cell.rejected == [] and cell.unsafe == []
     assert cell.log.index(("deactivate", "arm_right_trajectory_controller")) < cell.log.index(("reset_and_enable", "right"))
@@ -828,3 +821,60 @@ def test_inactive_unlatched_hardware_gets_its_controller_deactivated_first(clock
     assert deact < cell.log.index(("hw", "right", "active"))
     assert all(i > deact for i, e in enumerate(cell.log) if e == ("reset_and_enable", "right"))
     assert cell.rejected == []
+
+
+# --- activate subcommand (real hardware, no prompt) -------------------------------------------------------------
+
+class ActivateCell(FakeCell):
+    def fault_events(self, log_file=None):
+        return []
+
+
+class ActivateSession:
+    def __init__(self, cell):
+        self.cell = cell
+
+
+def activate_cell(clock, cls=REAL):
+    cell = ActivateCell(clock, cls=cls)
+    cell.ctrl = {"left": "inactive", "right": "inactive"}
+    return cell
+
+
+def test_activate_on_real_hardware_needs_no_input(clock, monkeypatch, capsys):
+    cell = activate_cell(clock)
+    no_input(monkeypatch)
+    assert rec.cmd_activate(Args(), ActivateSession(cell)) == 0
+    assert cell.ctrl == {"left": "active", "right": "active"}
+    out = capsys.readouterr().out
+    assert "Joint positions" in out and "Type 'yes'" not in out
+
+
+def test_activate_with_yes_flag_is_a_noop_on_real_hardware(clock, monkeypatch, capsys):
+    cell = activate_cell(clock)
+    no_input(monkeypatch)
+
+    class YesArgs:
+        yes = True
+
+    assert rec.cmd_activate(YesArgs(), ActivateSession(cell)) == 0
+    assert cell.ctrl == {"left": "active", "right": "active"}
+    assert "no longer needed" in capsys.readouterr().out
+
+
+def test_activate_still_refuses_a_moving_arm(clock, monkeypatch):
+    cell = activate_cell(clock)
+    cell.still["left"] = (False, "joint moved")
+    no_input(monkeypatch)
+    with pytest.raises(rec.Refused, match="not confirmed standing still"):
+        rec.cmd_activate(Args(), ActivateSession(cell))
+    assert activations(cell) == [] and cell.ctrl == {"left": "inactive", "right": "inactive"}
+
+
+def test_activate_still_refuses_when_hardware_is_not_active(clock, monkeypatch):
+    cell = activate_cell(clock)
+    cell.hw["right"] = "inactive"
+    no_input(monkeypatch)
+    with pytest.raises(rec.Refused, match="run 'recover' first"):
+        rec.cmd_activate(Args(), ActivateSession(cell))
+    assert activations(cell) == []

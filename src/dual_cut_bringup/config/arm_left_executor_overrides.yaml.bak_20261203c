@@ -1,0 +1,53 @@
+# Per-arm overrides for /arm_left/box_h_cut_executor, merged over igus_rebel_moveit_config/config/box_h_cut_executor.yaml
+# by launch/per_arm_planning.launch.py (the YAML is loaded into a dict and passed as parameters, so the
+# node name or namespace does not matter). execution_enabled / debug_motion_execution_enabled are forced false.
+#
+# The left per-arm executor must plan exactly like the single-arm stack (same URDF, same frame names, same snapshot
+# frame: snapshot_frame_mode planning_frame, no relabel). Add only genuine per-arm differences. Read-only
+# parameters (for example external_snapshot_file in a mock test) can only be set here, at launch.
+#
+# Top half (WP2): the coordinator plans phase A with cut_pattern middle_only + middle_seam_stop center (seam_start =
+# the left end -> seam centre + overlap), no middle_cut_reverse_travel, and phase B with left_only. Only the
+# overlap is fixed here; it has no effect while middle_seam_stop is "end" (the default), so all other plans stay
+# bit-identical to the single-arm stack.
+box_h_cut_executor:
+  ros__parameters:
+    middle_seam_center_overlap_m: 0.0075
+    # Top cut: YAML depth 3 mm + lid sag profile 2 mm at the seam centre (0 at the carton edges). Operator 2026-10-20:
+    # the lid dips ~2 mm mid-seam (was a flat -5 mm workaround). Needs the executor with middle_cut_sag_m
+    # (install_sag overlay or the rebuilt main install); an older executor ignores it.
+    # 2026-10-22 operator: top cut 1 mm deeper at start/end (middle_cut_clearance_m -0.006 in the YAML), centre
+    # unchanged at 7 mm -> sag 2 -> 1 mm.
+    middle_cut_sag_m: 0.001
+    # Left face cut height (read-only, restart): 3 mm lower than the YAML's -0.003 -> 6 mm below the top plane
+    # (operator 2026-10-22; needs the executor with the 6 mm side cap, rebuilt 2026-10-22).
+    # 2026-10-22 later: 1.5 mm lower again -> 7.5 mm below the top plane (side cap now 8 mm).
+    cut_clearance_m: -0.0075
+    # left_cut_inward_m: YAML 7 mm (operator 2026-10-20 tried 8 mm; back to 7: 8 mm cost the -5 deg carton angles).
+    # 2026-10-22 operator: whole left face 1 mm deeper into the face, 7 -> 8 mm (the planner maximum), instead of a
+    # lower cut height (cut_clearance_m -0.003 is already the executor cap). Planning parameter.
+    left_cut_inward_m: 0.008
+    # Left face blade caps: 40 deg on 2026-10-21 (mock: back-end trim ~10 mm instead of 49-98 mm), back to 25 deg on
+    # 2026-10-22 (operator). With 25 deg + 7 mm inward the back end of the face is trimmed by 49-98 mm on every
+    # placement (scan_results/dual_plan_video_20261021/, left_reach_sweep_20261021/). Planning parameters.
+    # 2026-11-30 operator: the single-arm real angle-trial settings (run22-27 full cuts) for the dual cell:
+    # 30 deg blade, raised entry, 100 mm tape window, side-cut offsets toward -0.4 / up +1.7 mm (up re-set after the
+    # knife-camera re-mount), blade-crossing hold on (needs the executor built from src after 2026-11-30).
+    left_varying_max_theta_p_deg: 30.0
+    left_varying_end_max_theta_p_deg: 30.0
+    left_parallel_max_tilt_deg: 30.0
+    left_parallel_target_down_deg: 30.0
+    left_entry_mode: raised
+    left_cut_tape_window_m: 0.10
+    left_cut_offset_toward_m: -0.0004
+    left_cut_offset_up_m: 0.0017
+    left_cut_hold_crossing_enabled: true
+    # 2026-12-03 operator: top cut tilt -15 -> -20 deg (both arms). At -15 the right arm cannot start where the
+    # left arm's reach ends (joint5): r06 61 mm short, r09 83 mm short; at -20 both plan (mock, hucenrotia-ai).
+    # Not yet run on the real arm; yaw -30..0 check: scan_results/top_tilt20_20261203/.
+    middle_cut_tilt_deg: -20.0
+    # 2026-12-03 operator: lateral standoff 16.5 -> 22 mm (read-only: restart the stack). At 16.5 the left face->top transit
+    # put the blade in the carton's top-left corner (70/98 refusals, mostly phases_top_first fallback); at 22: 0/74, all 4
+    # boxes direct at yaw offsets 0/+5 (mock, hucenrotia-ai ~/standoff_yaw_20261203). CAUTION: boxes turned ~5 deg clockwise
+    # now plan with a near-flat side blade (r06 -5: 2.7 deg at the tape). Side-probe baselines from 16.5 mm are not comparable.
+    left_lateral_standoff_m: 0.022

@@ -106,22 +106,22 @@ def speed_profile_setup(profile):
 def operator_checklist(hw, left_ip, right_ip, activate):
     rule = "=" * 78
     if hw == "rebel":
-        controllers = ("ACTIVE at start-up (activate_controllers:=true was given: NO identity check will be "
-                       "asked)" if activate == "true" else
-                       "loaded INACTIVE (activate_controllers:=false)")
+        controllers = ("ACTIVE at start-up (activate_controllers:=true was given: the 'activate' command and its "
+                       "stillness check are skipped)" if activate == "true" else
+                       "loaded INACTIVE (activate_controllers:=false)" if activate == "false" else
+                       "loaded INACTIVE, then activated AUTOMATICALLY by 'dual_arm_recover.py activate' (same checks: "
+                       "drives enabled, both arms standing still; retried until the stack is up)")
         return [
             rule,
             "REAL HARDWARE (hardware_protocol:=rebel). Execution stays disabled; the arms do not move.",
             f"  arm_left  -> {left_ip}    arm_right -> {right_ip}",
             f"  Trajectory controllers: {controllers}.",
             "OPERATOR CHECKLIST",
-            "  1. Verify arm identity: jog ONE arm from its pendant and watch /joint_states; the joints of",
-            "     arm_left_* must be the ones that move for the left-IP arm (and the same for the right).",
-            "     A swapped IP pair sends each arm the other arm's trajectories.",
-            "  2. Only then activate the controllers, with the identity prompt:",
+            ("  1. Controllers: activated automatically (watch for 'auto-activate: OK'); if it reports FAILED, run:"
+             if activate == "auto" else "  1. Activate the controllers (no prompt; refuses if an arm is moving):"),
             "       ros2 run dual_cut_bringup dual_arm_recover.py activate",
-            "  3. Check the state any time:  ros2 run dual_cut_bringup dual_arm_recover.py status",
-            "  4. A fault on one arm latches both (fault group dual_arm_table): see the README, recover with",
+            "  2. Check the state any time:  ros2 run dual_cut_bringup dual_arm_recover.py status",
+            "  3. A fault on one arm latches both (fault group dual_arm_table): see the README, recover with",
             "       ros2 run dual_cut_bringup dual_arm_recover.py recover --root left|right|auto",
             "     then rearm the coordinator yourself (ros2 service call /dual_cut_coordinator/rearm ...).",
             rule,
@@ -245,8 +245,8 @@ def side_cut_probe_actions(context, hw):
     try:
         get_package_share_directory("side_cut_vision")
     except PackageNotFoundError:
-        return [LogInfo(msg="run_side_cut_probe: package side_cut_vision not found (source install_vision/setup.bash "
-                            "or build it into install); side-cut probe disabled")]
+        return [LogInfo(msg="run_side_cut_probe: package side_cut_vision not found (build it into the main "
+                            "install); side-cut probe disabled")]
     cam_domain = camera_domain(context, hw)
     probe_args = {"camera_domain_id": str(cam_domain if cam_domain is not None else -1)}
     out_dir = LaunchConfiguration("cut_video_dir").perform(context)
@@ -328,7 +328,26 @@ def launch_setup(context):
                                             "speed_profile_file": coordinator_profile_file})),
         *cut_recorder_actions(context, hw),
         *side_cut_probe_actions(context, hw),
+        *auto_activate_actions(context, hw, activate),
     ]
+
+
+def auto_activate_actions(context, hw, activate):
+    """2026-11-30 operator: with rebel and activate_controllers:=auto, run the SAME checked
+    `dual_arm_recover.py activate` (refuses unless both components are ACTIVE with enabled drives and both arms
+    stand still) automatically once the stack is up, instead of by hand. Retried while the stack starts."""
+    if hw != "rebel" or activate != "auto":
+        return []
+    delay = float(LaunchConfiguration("auto_activate_delay").perform(context))
+    script = (
+        'for i in $(seq 1 12); do '
+        'if ros2 run dual_cut_bringup dual_arm_recover.py activate; then '
+        'echo "auto-activate: OK (attempt $i)"; ros2 run dual_cut_bringup dual_arm_recover.py status; exit 0; fi; '
+        'echo "auto-activate: not yet (attempt $i of 12), retrying in 5 s"; sleep 5; done; '
+        'echo "auto-activate: FAILED after 12 attempts - run: ros2 run dual_cut_bringup dual_arm_recover.py activate"; '
+        'exit 1')
+    return [TimerAction(period=delay, actions=[
+        ExecuteProcess(cmd=["bash", "-c", script], name="auto_activate", output="screen")])]
 
 
 def generate_launch_description():
@@ -351,7 +370,12 @@ def generate_launch_description():
                               description="dual_arm_calibration YAML (empty = rebel_dual_table_description default); "
                                           "passed to the driver AND the dual move_group"),
         DeclareLaunchArgument("activate_controllers", default_value="auto", choices=["auto", "true", "false"],
-                              description="auto: active in mock, INACTIVE with rebel (activate with dual_arm_recover.py)"),
+                              description="auto: active in mock; with rebel loaded INACTIVE and then activated "
+                                          "automatically by the checked 'dual_arm_recover.py activate' (2026-11-30); "
+                                          "false: stay inactive (activate by hand)"),
+        DeclareLaunchArgument("auto_activate_delay", default_value="15.0",
+                              description="rebel + activate_controllers:=auto: seconds before the first automatic "
+                                          "'dual_arm_recover.py activate' attempt (then every 5 s, 12 attempts)"),
         DeclareLaunchArgument("speed_profile", default_value="default", choices=list(SPEED_PROFILES),
                               description="default = unchanged speeds; fast = opt-in profile (igus_rebel_moveit_config "
                                           "config/speed_profile_fast.yaml: faster transits and cut strokes, planned "

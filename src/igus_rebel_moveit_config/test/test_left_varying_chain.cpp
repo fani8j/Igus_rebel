@@ -241,6 +241,54 @@ TEST(LeftVaryingExtend, DegenerateOrShortSpansFailClosed)
   EXPECT_FALSE(left_varying::computeExtendedSpan(0.16, -0.08, 0.24, 0.08, -0.01, 0.03).ok);
 }
 
+TEST(LeftVaryingExtend, TapeWindowZeroIsIdentical)
+{
+  const auto base = left_varying::computeExtendedSpan(0.160, -0.080, 0.240, 0.080, 0.020, 0.030);
+  const auto off = left_varying::computeExtendedSpan(0.160, -0.080, 0.240, 0.080, 0.020, 0.030, 0.0);
+  ASSERT_TRUE(off.ok);
+  EXPECT_EQ(base.s_start, off.s_start);
+  EXPECT_EQ(base.s_end, off.s_end);
+  EXPECT_EQ(base.band_lo, off.band_lo);
+  EXPECT_EQ(base.band_hi, off.band_hi);
+}
+
+TEST(LeftVaryingExtend, TapeWindowCentredOnSeam)
+{
+  const auto span = left_varying::computeExtendedSpan(0.160, -0.080, 0.240, 0.080, 0.020, 0.025, 0.100);
+  ASSERT_TRUE(span.ok) << span.error;
+  EXPECT_NEAR(span.s_start, 0.030, 1e-12);
+  EXPECT_NEAR(span.s_end, 0.130, 1e-12);
+  EXPECT_NEAR(span.length_m, 0.100, 1e-12);
+  EXPECT_NEAR(span.band_lo, 0.055, 1e-12);
+  EXPECT_NEAR(span.band_hi, 0.105, 1e-12);
+}
+
+TEST(LeftVaryingExtend, TapeWindowIsIntersectedWithCornerSpan)
+{
+  // Seam 10 mm from the span start (-0.060): the window is cut at the corner margin.
+  const auto span = left_varying::computeExtendedSpan(0.160, -0.080, 0.240, -0.050, 0.020, 0.025, 0.100);
+  ASSERT_TRUE(span.ok) << span.error;
+  EXPECT_NEAR(span.s_start, -0.060, 1e-12);
+  EXPECT_NEAR(span.s_end, 0.000, 1e-12);
+  EXPECT_NEAR(span.band_lo, -0.060, 1e-12);
+  EXPECT_NEAR(span.band_hi, -0.025, 1e-12);
+  // A window wider than the corner span leaves the corner span unchanged.
+  const auto wide = left_varying::computeExtendedSpan(0.160, -0.080, 0.240, 0.080, 0.020, 0.025, 0.400);
+  ASSERT_TRUE(wide.ok);
+  EXPECT_NEAR(wide.s_start, -0.060, 1e-12);
+  EXPECT_NEAR(wide.s_end, 0.220, 1e-12);
+}
+
+TEST(LeftVaryingExtend, TapeWindowFailsClosed)
+{
+  // Window shorter than twice the seam cover, negative, non-finite.
+  EXPECT_FALSE(left_varying::computeExtendedSpan(0.160, -0.080, 0.240, 0.080, 0.020, 0.030, 0.050).ok);
+  EXPECT_FALSE(left_varying::computeExtendedSpan(0.160, -0.080, 0.240, 0.080, 0.020, 0.030, -0.1).ok);
+  EXPECT_FALSE(left_varying::computeExtendedSpan(0.160, -0.080, 0.240, 0.080, 0.020, 0.030, std::nan("")).ok);
+  // The corner-span checks still apply with the window on (seam outside the span).
+  EXPECT_FALSE(left_varying::computeExtendedSpan(0.160, -0.080, 0.240, 0.300, 0.02, 0.03, 0.1).ok);
+}
+
 TEST(LeftVaryingExtend, RequiredStationRange)
 {
   // Span 0.28 m, 28 intervals of 10 mm; band [0.110, 0.170] -> first station <= 11, last >= 17.
@@ -362,4 +410,130 @@ TEST(LeftVaryingInward, ClampedOutsideWindowAndZeroWhenDisabled)
   EXPECT_DOUBLE_EQ(left_varying::inwardTaperM(-0.001, 0.1, 0.0, 0.2), 0.0);
   EXPECT_DOUBLE_EQ(left_varying::inwardTaperM(0.003, 0.1, 0.2, 0.2), 0.0);
   EXPECT_DOUBLE_EQ(left_varying::inwardTaperM(std::nan(""), 0.1, 0.0, 0.2), 0.0);
+}
+
+// ---- left_varying_rank_band_angle_first (bestVerifiedEndCoveringBandAngleFirst) ----------------
+namespace
+{
+// Candidates 0 and 2 of the yaw ladder are 10 deg apart (not neighbours at a 5 deg step), so they form
+// two disjoint chains: A = candidate 0 (score 1 per station), B = candidate 2 (score 2 per station).
+// `a_ok` / `b_ok` say at which stations each is feasible.
+ChainDp twoChains(
+  const left_varying::NeighborTable& table, const std::vector<bool>& a_ok,
+  const std::vector<bool>& b_ok)
+{
+  ChainDp dp({0.2, 0.0}, table, {}, {});
+  for (std::size_t s = 0; s < a_ok.size(); ++s) {
+    std::vector<Node> nodes;
+    if (a_ok[s]) nodes.push_back(node(0, 0.0, 1.0));
+    if (b_ok[s]) nodes.push_back(node(2, 0.0, 2.0));
+    dp.addStation(std::move(nodes), true);
+  }
+  return dp;
+}
+double downOf(std::size_t candidate) { return candidate == 0U ? 10.0 : 30.0; }
+}  // namespace
+
+TEST(LeftVaryingRank, BandAngleFirstPrefersSteeperBandOverLengthAndScore)
+{
+  const auto table = left_varying::buildNeighborTable(yawLadder(3), 5.0);
+  // A is feasible everywhere (10 stations, flat 10 deg); B on stations 1..8 only (8 stations, 30 deg).
+  std::vector<bool> a(10U, true), b(10U, true);
+  b[0] = false;
+  b[9] = false;
+  const auto dp = twoChains(table, a, b);
+  ChainDp::End chosen;
+  // Default ranking (unchanged function): the longer, flatter chain A ends at station 9.
+  ASSERT_TRUE(left_varying::bestVerifiedEndCovering(dp, {}, chosen, 1U, 4U, 5U));
+  EXPECT_EQ(chosen.length, 10U);
+  EXPECT_EQ(dp.node(chosen.station, chosen.node).candidate, 0U);
+  // Band-angle-first: B (band minimum 30) beats A (band minimum 10) although shorter and costlier.
+  ASSERT_TRUE(left_varying::bestVerifiedEndCoveringBandAngleFirst(
+      dp, {}, chosen, 1U, 4U, 5U, downOf));
+  EXPECT_EQ(chosen.length, 8U);
+  EXPECT_EQ(dp.node(chosen.station, chosen.node).candidate, 2U);
+  EXPECT_EQ(chosen.station, 8U);
+  // The minimum length still applies: B (8 stations) is excluded at min_length 9 -> A.
+  ASSERT_TRUE(left_varying::bestVerifiedEndCoveringBandAngleFirst(
+      dp, {}, chosen, 9U, 4U, 5U, downOf));
+  EXPECT_EQ(dp.node(chosen.station, chosen.node).candidate, 0U);
+  // The band must still be covered: a band at station 9 excludes B (it ends at 8).
+  ASSERT_TRUE(left_varying::bestVerifiedEndCoveringBandAngleFirst(
+      dp, {}, chosen, 1U, 8U, 9U, downOf));
+  EXPECT_EQ(dp.node(chosen.station, chosen.node).candidate, 0U);
+  EXPECT_FALSE(left_varying::bestVerifiedEndCoveringBandAngleFirst(
+      dp, {}, chosen, 1U, 0U, 10U, downOf));
+}
+
+TEST(LeftVaryingRank, BandAngleFirstEqualAnglesFallBackToDefaultOrderAndHonoursEndGate)
+{
+  const auto table = left_varying::buildNeighborTable(yawLadder(3), 5.0);
+  std::vector<bool> a(10U, true), b(10U, true);
+  b[0] = false;
+  const auto dp = twoChains(table, a, b);
+  const auto same = [](std::size_t) { return 20.0; };  // every band minimum ties
+  ChainDp::End by_default, by_band;
+  ASSERT_TRUE(left_varying::bestVerifiedEndCovering(dp, {}, by_default, 1U, 4U, 5U));
+  ASSERT_TRUE(left_varying::bestVerifiedEndCoveringBandAngleFirst(dp, {}, by_band, 1U, 4U, 5U, same));
+  EXPECT_EQ(by_band.station, by_default.station);
+  EXPECT_EQ(by_band.node, by_default.node);
+  EXPECT_EQ(by_band.length, by_default.length);
+  EXPECT_DOUBLE_EQ(by_band.score, by_default.score);
+  // Ties within a micro-degree are ties too.
+  const auto nearly = [](std::size_t c) { return c == 0U ? 20.0 : 20.0 + 1e-8; };
+  ASSERT_TRUE(left_varying::bestVerifiedEndCoveringBandAngleFirst(dp, {}, by_band, 1U, 4U, 5U, nearly));
+  EXPECT_EQ(by_band.node, by_default.node);
+  // end_ok rejects the steeper chain's end: the next ranked end is used, never a rejected one.
+  const auto steeper = [](std::size_t c) { return c == 0U ? 10.0 : 30.0; };
+  const auto no_b = [&](std::size_t station, std::size_t node_index) {
+      return dp.node(station, node_index).candidate != 2U;
+    };
+  ASSERT_TRUE(left_varying::bestVerifiedEndCoveringBandAngleFirst(dp, no_b, by_band, 1U, 4U, 5U, steeper));
+  EXPECT_EQ(dp.node(by_band.station, by_band.node).candidate, 0U);
+  EXPECT_FALSE(left_varying::bestVerifiedEndCoveringBandAngleFirst(
+      dp, [](std::size_t, std::size_t) { return false; }, by_band, 1U, 4U, 5U, steeper));
+}
+
+TEST(LeftVaryingRank, BandMinDownOnlyLooksInsideTheBand)
+{
+  const auto table = left_varying::buildNeighborTable(yawLadder(3), 5.0);
+  const auto dp = twoChains(table, std::vector<bool>(6U, true), std::vector<bool>(6U, false));
+  ChainDp::End chosen;
+  ASSERT_TRUE(left_varying::bestVerifiedEnd(dp, {}, chosen));
+  EXPECT_DOUBLE_EQ(left_varying::chainBandMinDownDeg(dp, chosen, downOf, 2U, 3U), 10.0);
+  EXPECT_TRUE(std::isinf(left_varying::chainBandMinDownDeg(dp, chosen, downOf, 8U, 9U)));
+}
+
+// ---- left_varying_start_shallower_m taper -------------------------------------------------------
+TEST(LeftVaryingShallower, FullAtBandStartLinearToZeroAtSeam)
+{
+  const double d = 0.003;
+  EXPECT_DOUBLE_EQ(left_varying::shallowerTaperM(d, 0.05, 0.05, 0.10), d);   // band start
+  EXPECT_DOUBLE_EQ(left_varying::shallowerTaperM(d, 0.0, 0.05, 0.10), d);    // before the band: clamped
+  EXPECT_NEAR(left_varying::shallowerTaperM(d, 0.075, 0.05, 0.10), 0.0015, 1e-12);
+  EXPECT_DOUBLE_EQ(left_varying::shallowerTaperM(d, 0.10, 0.05, 0.10), 0.0);  // seam crossing: exactly 0
+  EXPECT_DOUBLE_EQ(left_varying::shallowerTaperM(d, 0.20, 0.05, 0.10), 0.0);  // after the seam
+  // Never negative, never above the amount, monotonic over the stations.
+  double previous = d;
+  for (int k = 0; k <= 40; ++k) {
+    const double value = left_varying::shallowerTaperM(d, k * 0.005, 0.05, 0.10);
+    EXPECT_GE(value, 0.0);
+    EXPECT_LE(value, d);
+    EXPECT_LE(value, previous + 1e-15);
+    previous = value;
+  }
+}
+
+TEST(LeftVaryingShallower, OffAndDegenerateGiveExactlyZero)
+{
+  // Default 0 = off: exactly 0 everywhere, so `position -= unit * 0.0` is skipped by the caller and
+  // would not change a position anyway.
+  for (double s : {-0.1, 0.0, 0.05, 0.075, 0.10, 0.3}) {
+    EXPECT_EQ(left_varying::shallowerTaperM(0.0, s, 0.05, 0.10), 0.0);
+    EXPECT_EQ(left_varying::shallowerTaperM(-0.002, s, 0.05, 0.10), 0.0);
+  }
+  EXPECT_EQ(left_varying::shallowerTaperM(0.003, 0.07, 0.10, 0.10), 0.0);  // seam at the band start
+  EXPECT_EQ(left_varying::shallowerTaperM(0.003, 0.07, 0.10, 0.05), 0.0);  // inverted window
+  EXPECT_EQ(left_varying::shallowerTaperM(std::nan(""), 0.07, 0.05, 0.10), 0.0);
+  EXPECT_EQ(left_varying::shallowerTaperM(0.003, std::nan(""), 0.05, 0.10), 0.0);
 }

@@ -54,7 +54,8 @@
   <xacro:rebel_arm prefix="arm_right_" parent="world"
                    xyz="${right_xyz[0]} ${right_xyz[1]} ${right_xyz[2]}"
                    rpy="${right_rpy[0]} ${right_rpy[1]} ${right_rpy[2]}"/>
-  <xacro:rebel_tool prefix="arm_right_"/>
+  <!-- right-arm pivot 2026-12-09 (+1.6 mm dimple, pointed blade), confirmed 2026-12-11; y -2.0 mm for the curved blade; see rebel_tool.macro.xacro -->
+  <xacro:rebel_tool prefix="arm_right_" tcp_xyz="-0.046600 -0.092300 0.103500"/>
 
   <!-- Table: centre x = setback - size/2 ; centre y = midpoint of the two base origins ;
        top surface at z = -0.001. -->

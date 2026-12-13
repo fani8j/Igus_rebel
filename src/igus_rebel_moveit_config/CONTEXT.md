@@ -202,6 +202,9 @@ search runs on the nominal `back_middle_left -> front_middle_left` line extended
 and keeps the longest reachable interval that CONTAINS the seam crossing +/- `left_cut_seam_cover_m`. The
 minimum length (`left_varying_min_cut_fraction`) is measured against the NOMINAL segment. Details in
 `XEG32_MOVEIT_CHANGES.md`.
+`left_cut_tape_window_m` (planning, default 0 = off): > 0 narrows the span to a window of that length centred
+on the seam crossing (intersected with the corner-margin span); the minimum length is then measured against
+min(nominal, window).
 
 ## Approach-only left debug plan
 `left_debug_stop_at_approach` (default off, `cut_pattern left_only` only): `plan_h_cut` plans and validates
@@ -310,3 +313,147 @@ start depth). Planning parameter `top_cut_fraction_descent_stop_on_fraction_inde
 - Only `middle_only`, not `middle_cut_reverse_travel` (the stroke start moves with the fraction there), not `half_seam`, single transit-lift candidate.
 - Stage names are read from MTC's `explainFailure` text (`top_cut_descent.hpp`, unit-tested); anything not classified keeps the plain descent (fail open to
   the old behaviour). Evidence: `scan_results/fallback_speed_20261024/README.md`.
+
+## Operator top-cut across offset (2026-11-16)
+
+Planning parameter `middle_cut_offset_across_m` [-0.010, 0.010] m (default 0) shifts the TOP (middle seam) cut line across the seam in `segmentsForPattern` only (seam_start/end, hence the half-seam centre stop and hover follow; left/right cuts and the `detected_carton` model are unchanged); + = toward the box front of the ORIGINAL snapshot on both executors (`top_cut_offset.hpp`, relabel rotate_180 swaps front/back; gtest `test_top_cut_offset`). Not applied by `plan_top_cut_staged`/`continue_top_cut`/`t_cut_handoff`.
+
+## Operator side-cut offsets (2026-11-15)
+
+**Collision model (2026-11-16):** while `left_cut_offset_toward_m > 0` the published `detected_carton` box (the single builder `cartonCollisionObject`, which every planning scene, MTC scene stage, probe scene and the live scene publish use) is shrunk by `toward` on the face the left cut runs on (the box face of the snapshot's labelled left edge, post relabel), so the holder does not collide with the phantom slab between the detected face and the real, deeper face: that extent shrinks by `toward`, the centre moves `toward/2` away from the face, the opposite face, top and other faces stay (`carton_face_shrink.hpp`). `up`/`end_out` and `toward <= 0` leave the box unchanged; `side_cut_max_total_inward_m` is unchanged. One WARN per (snapshot, shrink) when applied. The shrunk box is also what the per-arm planning scene and RViz show; the executor tags it in `CollisionObject.type.key` (`carton_shrink/v1 axis= sign= toward_m=`) so the dual coordinator can undo the shrink per arm (it also reads each executor's `left_cut_offset_toward_m` and refuses on any mismatch), run its 2 mm consistency check on the unshrunk boxes, and build the dual world carton with both arms' face shrinks (left arm: carton left face, right arm: carton right face).
+
+Planning parameters `left_cut_offset_toward_m` [-0.010, 0.015], `left_cut_offset_up_m` [-0.008, 0.012], `left_cut_offset_end_out_m` [-0.010, 0.010] (default 0; settable at runtime
+like `left_cut_inward_m`, retained plan cleared, "busy" rules unchanged). They shift every station of the varying-orientation SIDE cut (the same place as `left_cut_inward_m`), so the
+hover/approach, lateral entry, stroke, finish, lift and exported `cut_targets` follow; the middle/top cut never reads them. Both dual arms use them (the right executor's side cut is
+its `left_only` cut after the 180 degree relabel).
+- `toward`: along the face's inward horizontal normal (negative = out). `up`: along the snapshot surface normal (replaces editing read-only `cut_clearance_m` for the side cut).
+  `end_out`: linear in the arc fraction of the searched line, 0 at its first station, the full value at its last (a yaw of the cut line about its start; with
+  `left_cut_extend_to_corners` the searched line is the extended span and the kept START need not be station 0, so the start already carries `end_out * fraction`
+  (e.g. 1/6 of it) and the kept end slightly less than the full value; the full value applies only at the last station of the searched line).
+- `back_up` (`left_cut_offset_back_up_m`, [-0.010, 0.010] m, 2026-11-16): extra height (+ = up, along the surface normal) at the face's BACK corner as labelled by the detector in the ORIGINAL snapshot (back_left for the left arm's face, back_right for the carton's right face), linear to 0 at the middle of the face (half the corner-to-corner length), 0 from there to the front corner; stations outside the face clamp (before the back corner = full value). Independent of travel direction and extension; with `snapshot_relabel rotate_180` the executor's labelled front_left is the original back corner, so the corners are swapped (`side_cut_offset::backUpHeight`, same idea as `top_cut_offset::originalFrontDirection`). Height only: depth cap and collision model unchanged. Non-zero is refused wherever the other side-cut offsets are (non-varying / debug paths); it is part of the offsets summary line.
+- Depth cap: read-only `side_cut_max_total_inward_m` (default 0.012, <= 0.020) bounds `left_cut_inward_m + left_varying_start_extra_inward_m + max(0, toward)`; checked only while
+  toward > 0 (configurations without a positive toward offset validate as before). `up` range is [-0.008, 0.010] m.
+- Non-zero needs `left_parallel_varying_orientation_enabled` (same refusal pattern as `left_cut_inward_m`: `leftVaryingConflict`, `refuseLeftVarying`). `end_out != 0` is refused with the
+  reverse patch (`left_cut_patch_enabled`). `left_debug_stop_at_approach` plans use the offsets too (the parameters are absolute, so they do not compound).
+- The collision gates, the carton model (`detected_carton` is NOT moved), `validateFreeSpaceTransitWrist` and every other gate run unchanged on the shifted poses.
+- The plan message gains "side-cut offsets (left_cut_offset_*): toward X mm, up Y mm, end out Z mm" when any is non-zero. The maths and ranges live in
+  `include/igus_rebel_moveit_config/side_cut_offset.hpp` (gtest `test_side_cut_offset`). The coordinator never writes these parameters (its job lists only set
+  cut_pattern, middle_seam_stop, reverse, home, external_snapshot_file, ...); the dual_cut_ui "Side-cut offsets" card does.
+
+## Blade crossing of the side face (2026-11-30)
+**Crossing**: the point where the blade edge (taken as the knife axis through the TCP, tool Z) passes the side face plane
+(through the DETECTED top edge `back_middle_left -> front_middle_left`, containing the surface normal). **Crossing depth** = its
+distance below that edge (negative = above). The cut depth parameters place the TCP, which is `d_in` inside the face
+(8.0 - 0.4 mm on the cell), so the crossing is `d_in * tan(elevation)` above the TCP, `elevation` = angle of the knife axis
+below horizontal seen in the plane normal to the edge. A lost blade angle therefore moves the crossing down while the TCP
+stays (real runs 21-24: `scan_results` evidence `blade_crossing_20261130`). The executor logs it for every varying left plan
+(`Left varying blade crossing: ...`: at the seam, over the seam band, over the stroke; log only unless the hold is on).
+
+**Hold crossing**: `left_cut_hold_crossing_enabled` (planning, default `false` = plans unchanged). Per station AND tool
+orientation the TCP is moved along the surface normal by `d_in * (tan(target) - tan(elevation))` (`target` =
+`left_parallel_target_down_deg`), which puts the crossing where a stroke at the target down-angle with zero blade deviation
+would have it at that station. `d_in` and the position along the cut do not change. The shift is part of the station
+position from the start of the search, so IK, margins, collision, DP continuity, hover (lateral / raised / diagonal), entry,
+replay, finish, lift, the MTC stroke (every station becomes a position waypoint) and every validator run on the shifted
+poses; no gate changes. Because feasibility is evaluated at the shifted poses, the ORIENTATIONS chosen can differ from a plan
+with the hold off. `left_cut_crossing_max_lift_m` (planning, 0.005, [0, 0.010]) bounds the shift in both directions, and the TCP
+must stay >= 1 mm below the detected edge: a station/orientation that violates either is excluded (never clamped), so the
+search may choose other orientations, trim the cut, or refuse the plan (same length / seam-band rules as always); the plan
+message counts the exclusions. The hold does NOT correct the operator's height: the reference crossing is
+`(-cut_clearance_m - up) - d_in * tan(target)` below the edge, so `left_cut_offset_up_m` still sets it directly. Needs the
+varying-orientation left cut and a target > 0; refused with the reverse patch and `left_cut_direction reverse`; the staged /
+hand-off paths refuse it like the other varying-only settings. Pure maths + gtests: `left_crossing_hold.hpp`,
+`test/test_left_crossing_hold.cpp`.
+
+## Step-by-step execution and replan from this pose (2026-11-25)
+`~/execute_next_planned_step` (std_srvs/Trigger) dispatches exactly ONE step of the retained plan; `~/abort_planned_step`
+(Trigger, lock free) stops it; the latched topic `~/step_status` (std_msgs/String, JSON) reports `plan_id`, `snapshot_id`,
+`total_steps`, `next_index/next_stage/next_kind`, `steps[]`, `executed[]` (`index, stage, kind, ok, detail`), `state`
+(`idle` = next step ready or nothing retained, `running`, `done`, `aborted`), `message`, `note`. Logic: `include/.../step_exec.hpp`
+(pure, `test/test_step_exec.cpp`), wiring in `box_h_cut_executor.cpp` (`executeNextPlannedStep`, `runStep`, `abortPlannedStep`).
+- Only a FULL `left_only` plan retained by `plan_h_cut` from the measured state (no `left_debug_stop_at_approach`, no `plan_h_cut_from_state`,
+  no hand-off / staged top cut / cut debug) has a step list; anything else refuses (`prepareStepList`, checked again at every dispatch).
+- Granularity: one step = one MTC leaf stage with a trajectory (`approach pose outside`, `stabilize blade`, `enter laterally`, `cut`,
+  `finish pose outside`, `transit to supplied home`, `lift ...`), plus the scene-only stages in front of it (carton, camera pole, the
+  contact allowance); the final restore stage rides with the last step. A stage trajectory is never split (the cut is one trajectory).
+  Each step is sent to move_group's `execute_task_solution` action as a Solution that holds only its sub-trajectories, with the start
+  scene of its first stage, so scene diffs are applied in the same order as in the full plan.
+- Gates: everything the full execute checks (`checkExecuteGates`: execution_enabled, stale-snapshot override and
+  `retained_from_override_` refusal, debug flags, no other execution) and the snapshot freshness (`external_snapshot_max_age_s`) at the
+  FIRST step; later steps need the snapshot younger than `step_session_max_snapshot_age_s` (read-only, 900 s; older = abort, never a silent
+  clear mid-cut). Before each step: no stop requested, the previous step succeeded, same plan id, fresh `/joint_states` (< 1 s), joint
+  velocities < 0.05 rad/s, and every joint of the step's first trajectory point within `step_start_tolerance_rad` (read-only, 0.005 rad)
+  of the measured joints. A failed / cancelled step, a stop, a plan change or an old snapshot makes the machine `aborted` for good
+  (clear_plan / a new plan resets it) and the carton object is removed from move_group's scene (that drops the scoped contact allowance an
+  executed `allow knife-tip contact` stage left in the ACM). Once step mode started on a plan, `~/execute_planned_h_cut` refuses it, and
+  a full execute consumes the plan (step mode then refuses): the two never mix.
+- Replan from this pose = `plan_h_cut` again. (1) If the robot already stands at the first transit's verified hover joints (all joints within
+  `step_start_tolerance_rad`; left varying plans, first segment, no hand-off / cut-debug) the plan has NO transit stage: it is neither
+  added nor recorded in `transit_stages`, so `validateFreeSpaceTransitWrist` is unchanged (it still examines every recorded transit, still
+  refuses a transit with < 2 waypoints and still fails closed on any recorded/named mismatch); the plan message says
+  "first transit to the hover pose skipped". Before this the 1-point transit failed that gate ("transit ... has missing joint waypoints",
+  HANDOFF 2026-10-13). (2) With `cut_pattern left_only` planning is refused when the tool tip is inside, or within 2 mm of, the carton
+  collision box (blade stopped in the material): retract first. Every plan still contains transit-or-nothing, stabilize, entry and the
+  stroke, so a replan can never start cutting mid-air or mid-box. Supported start poses: anywhere outside the carton box (home, approach,
+  after the dwell, after the finish); from the approach/dwell pose the transit is skipped, from elsewhere a normal transit is planned.
+
+### Step execution: review fixes (2026-11-25)
+`~/execute_next_planned_step` takes `igus_step_msgs/srv/ExecuteStep` (session id, plan digest, step index; all checked atomically at
+dispatch). `~/step_status` adds `session_id`, `plan_digest`, `stop_confirmed`, state `unresolved`; `~/step_heartbeat` (2 Hz) feeds the knife
+supervisor. Send gate (abort generation + lock) around `async_send_goal`; pose proof (settled, fresh source stamps, velocity array)
+at the gate and right before the send; `unresolved_motion_` latch (refuses every service but clear_plan / diagnose) until terminal result +
+arm at rest. New read-only parameters `step_settle_s` 0.3, `step_max_velocity_rad_s` 0.01, `step_debug_pre_send_delay_s` 0 (mock test hook).
+The hover-transit skip also requires no preceding motion stage and re-checks the planned task's real start state. Driver DOUT state is not
+exported (no readback).
+
+## Stop at the cut start (left_debug_stop_at_cut_start, 2026-11-25)
+Same family as `left_debug_stop_at_approach` (mutually exclusive, left_only only, plan-only by default, execution needs execution_enabled AND
+debug_motion_execution_enabled, refused with a stale-override plan, no gate trim, no patch). `plan_h_cut` plans and validates the FULL left cut
+as usual, then plans a second task over the same segment (`SegmentPlanOptions::stop_at_cut_start`, verified varying plan reused) and retains
+only: carton + camera pole scene stages, transit to the verified hover, pre-cut stabilization dwell, the contact-scope ALLOW stage, the lateral
+ENTRY. No cut stroke, finish, lift, scope RESTORE or return home. The truncated plan must end on the full plan's ENTRY end joints (2e-3 rad) and
+its tip on the cut-start target (1 mm), else it is refused. Scene at the stop: the carton object stays and the tool/carton contact allowance
+(`knife_c_blade`, `xeg32_tool_tip`) stays ACTIVE (the blade is physically in the carton; with the allowance restored the start state would be
+in collision and `retract`'s compute_cartesian_path returns fraction 0). It is cleared by the next plan / clear_plan (the carton object is
+removed and re-added). The knife is not touched. Summary message: "final cut-start pose ... final cut-start joints [deg]".
+
+## Stop at the top-cut start (middle_debug_stop_at_cut_start, 2026-12-08)
+Top-cut twin of `left_debug_stop_at_cut_start` (planning parameter, default false). Valid only with `cut_pattern middle_only` (any other
+pattern is refused by `plan_h_cut`); mutually exclusive with both left debug stops (refused at parameter set and at plan time); refused by
+every other planning entry point (`plan_h_cut_from_state`, `plan_top_cut_staged`, `continue_top_cut`/`plan_t_cut`, side-tape hand-off,
+`start_cut_debug_session`, `side_cut_penetrate`, `continue_side_cut`). `plan_h_cut` plans and validates the FULL top cut as usual
+(fraction descent `top_cut_min_cut_fraction`, wrist gate, collision gate, straight-stroke gate), then plans a second task over the same
+segments (`SegmentPlanOptions::stop_at_cut_start`, same transit lift, same fraction) and retains only: carton + camera pole scene stages,
+transit to the seam hover, align (`middle_entry_alignment_m`), pre-cut dwell, the contact-scope ALLOW stage, the Cartesian PENETRATION
+(`descend from aligned ... start`) and the `top_cut_post_penetration_dwell_s` hold. No cut stroke, lift, scope RESTORE or return home. The
+truncated plan must end on the full plan's penetration-end joints (2e-3 rad) and its tip on the cut start target (1 mm), else it is refused
+(plan again: the second run re-plans the transit). Plan-only by default; executing the retained plan needs execution_enabled AND
+debug_motion_execution_enabled. The tool/carton contact allowance (`knife_c_blade`, `xeg32_tool_tip`) stays ACTIVE after the stop (the blade
+is inside the carton; with it restored the start state would be in collision and a Cartesian retract would return fraction 0); it is cleared
+by the next plan / clear_plan. The knife is not touched. The plan message carries a STOP REPORT: tip depth below the detected top plane
+(plane through the cut-start end of the seam, along the snapshot surface normal), position along the seam in mm from the cut-start end,
+off-seam distance, and the cut fraction kept in the full plan (the cut stroke itself is not retained). Pure helpers and tests:
+`middle_cut_start_stop.hpp`, `test_middle_cut_start_stop`.
+
+## Diagonal entry of the left cut (left_entry_mode, 2026-11-25)
+`left_entry_mode` (`lateral` default | `diagonal`) and `left_entry_hover_height_m` (0.020, [0.005, 0.06]) are PLANNING parameters. Default lateral =
+bit-identical. Diagonal (varying left cut via plan_h_cut only, needs `left_parallel_target_down_deg >= 10`, no patch / hand-off / cut-debug / taught
+correction, else refused): the START hover is on the line through the cut start station along dir = normalize(toolX x cut line), signed inward, i.e.
+IN the blade plane and perpendicular to the cut line (descends at the blade angle below horizontal; helper `left_diagonal_entry.hpp`, gtest), at
+`left_entry_hover_height_m` above the top plane (mean of the four top corners). Refused per candidate when the in-plane down-angle is < 10 deg or the
+stroke > 200 mm. The varying search's hover_for uses this hover (joint branch within 0.8 rad of the station branch instead of 0.2: the stroke is
+replayed and gated step by step afterwards); the exit hover/lift stay lateral. The entry is the same straight Cartesian stroke (min_fraction 1.0,
+contact scalings, contact allowance scope unchanged: only entry/cut). No gate was changed. The plan summary says "left_entry_mode diagonal: hover H mm
+above the top edge plane, entry stroke L mm long at A deg below horizontal, in the blade plane (normal component 0.000000)".
+
+### left_entry_mode raised (2026-11-25)
+Third value: the hover is today's lateral hover (station + left_lateral_standoff_m outward, same orientation) moved `left_entry_hover_height_m` (0.020, here a RAISE of
+the lateral hover, not a height above the top edge) up along the surface normal; the entry is the straight Cartesian stroke from there to the cut start (not in
+the blade plane; min_fraction 1.0, contact scalings, contact allowance scope unchanged). Same restrictions as diagonal except no minimum blade angle. The search's
+hover_for uses the raised hover with the normal 0.2 rad branch tolerance (no loosening). Plan message: hover height above the top edge plane, distance in front
+of the face, entry length and angle below horizontal, and the height above the top edge where the entry line crosses the face plane. `left_diagonal_entry::computeRaised` (gtest).
+
+## Angle bounds raised to 55 (operator 2026-11-25, for the real angle trial)
+left_parallel_max_tilt_deg and left_parallel_target_down_deg accept [0,55], left_varying_max_theta_p_deg [5,55], left_varying_end_max_theta_p_deg [left_varying_max_theta_p_deg,55],
+left_varying_start_max_theta_p_deg <= 55 (left_blade_cap.hpp validateStartCap). Nothing else changed (left_parallel_max_yaw_deg stays 45, no gate, kMaxVaryingCandidates 12000).
+Raise order with `ros2 param set`: end cap, band cap, then the target (each set is validated alone: a band cap above the end cap is refused).

@@ -81,9 +81,9 @@ inline std::string validateStartCap(double start_cap_deg, double band_cap_deg, d
   if (!(start_ramp_m >= 0.0 && start_ramp_m <= 0.2)) {
     return "left_varying_start_ramp_m must be within [0, 0.2] m";
   }
-  if (start_cap_deg != 0.0 && !(start_cap_deg >= band_cap_deg && start_cap_deg <= 45.0)) {
+  if (start_cap_deg != 0.0 && !(start_cap_deg >= band_cap_deg && start_cap_deg <= 55.0)) {
     return "left_varying_start_max_theta_p_deg must be 0 (off) or within "
-           "[left_varying_max_theta_p_deg, 45] deg (the start cap may not be below the band cap)";
+           "[left_varying_max_theta_p_deg, 55] deg (the start cap may not be below the band cap)";
   }
   return std::string();
 }

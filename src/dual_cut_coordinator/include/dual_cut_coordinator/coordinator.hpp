@@ -17,6 +17,8 @@
 #include <atomic>
 #include <condition_variable>
 #include <chrono>
+#include <deque>
+#include <future>
 #include <functional>
 #include <map>
 #include <memory>
@@ -31,10 +33,12 @@
 #include "controller_manager_msgs/srv/list_hardware_components.hpp"
 #include "controller_manager_msgs/srv/switch_controller.hpp"
 #include "dual_cut_coordinator/cri_transit.hpp"
+#include "dual_cut_coordinator/debug_stop.hpp"
 #include "dual_cut_coordinator/gates.hpp"
 #include "dual_cut_coordinator/phase_plan.hpp"
 #include "dual_cut_coordinator/phase_validator.hpp"
 #include "dual_cut_coordinator/plan_policy.hpp"
+#include "dual_cut_coordinator/side_probe.hpp"
 #include "dual_cut_coordinator/sequence_plan.hpp"
 #include "dual_cut_coordinator/swept_volume.hpp"
 #include "dual_cut_coordinator/top_split.hpp"
@@ -185,6 +189,27 @@ private:
     DetectionPermission detection;   // cut_permission of the plan's source snapshot (execute gate)
     uint64_t executor_plan_seq_left = 0, executor_plan_seq_right = 0;   // plan the executors retain (their last job)
     CriPlan cri;             // robot-side joint move legs (cri_transit_enabled at plan time; serial phases only)
+    SideProbePlan side_probe;   // side-probe correction (sequence mode; inactive = both modes off = today's plan)
+    /// Validation of the debug-stop phases for the debug_stop_at value of PLAN time (filled by debugValidate, empty mode = none).
+    std::string debug_checked_mode = "none";   // debug_stop_at when the plan was made (execute must have the SAME value, none included)
+    DebugGoals debug_goals;   // the validated goals of that debug mode (dispatched as they are)
+    bool debug_stop_ok = false, debug_return_ok = false;
+    std::string debug_message;
+    bool debug_consumed = false;   // a debug-stop execution ran part of this plan: it must not be executed again (replan / rearm)
+  };
+  /// The debug stop (execute with debug_stop_at != none) and its return motion (~/debug_return).
+  struct DebugRun
+  {
+    DebugStop mode = DebugStop::None;
+    size_t n_left = 0, n_right = 0;   // prefix lengths (segments) of phase A, chosen in handleExecute
+    bool ret = false;                 // the return motion
+  };
+  struct DebugReturn
+  {
+    bool available = false;           // a debug-stop execution finished cleanly and nothing has moved the arms since
+    ArmPhase left, right;             // the return goals: the exact reverse of the dispatched outbound goals (one segment each)
+    std::chrono::steady_clock::time_point finished;   // when the debug stop finished (debug_return_max_age_s)
+    std::string mode;
   };
 
   // ---- sequence schedule (sequence_mode.cpp) ----
@@ -224,8 +249,26 @@ private:
   std::string current_variant_;       // plan_fallback_chain entry being planned (planning thread only)
   size_t attempt_index_ = 0;          // index of the current attempt in the chain (planning thread only)
   std::string attempt_detail_json_;   // extra diagnostics of the current attempt (sequence schedule search)
+  bool side_probe_phases_ignored_ = false;   // the current attempt is a phases plan although a side probe was requested (planning thread only)
   SeqOutcome planSequence(const SeqInputs & in, std::string & summary);
-  void runSequence(const Retained & plan);
+  /// true = the whole schedule ran to its end without a stop.
+  bool runSequence(const Retained & plan);
+
+  // ---- side-probe correction (sequence_mode.cpp) ----
+  /// The side_probe_* parameters, validated as a whole (fail closed).
+  Status sideProbeConfig(SideProbeMode & left, SideProbeMode & right, SideProbeFail & on_fail, SideProbeParams & params) const;
+  /// A numeric (double / int) parameter of an arm's executor; false if unreadable.
+  bool executorNumber(ArmIo & io, const std::string & name, double & out);
+  void onProbeMeasurement(size_t arm, const std_msgs::msg::String::SharedPtr msg);
+  struct ProbeInbox
+  {
+    std::mutex m;
+    bool collecting = false;
+    std::deque<ProbeFrame> frames;
+    size_t received = 0, malformed = 0;
+  };
+  ProbeInbox probe_inbox_[2];
+  rclcpp::Subscription<std_msgs::msg::String>::SharedPtr probe_sub_[2];
 
   // ---- expected motion for the tracking monitor ----
   struct Expected
@@ -260,7 +303,7 @@ private:
   bool executorBool(ArmIo & io, const std::string & name);
   Status planImpl(const PlanVariant & variant, std::string & summary);
   /// Fail closed: both executors must still hold exactly the plans (plan_seq) of the chosen attempt's last jobs.
-  Status verifyExecutorPlans(uint64_t left_seq, uint64_t right_seq);
+  Status verifyExecutorPlans(uint64_t left_seq, uint64_t right_seq, double timeout_s = 30.0);
   /// Adds `members` (JSON members without braces) to the last published plan report and publishes it again.
   void amendPlanReport(const std::string & members);
   Status addCartonFromArmScenes(planning_scene::PlanningScenePtr & scene, double & center_diff_m, double & rot_diff_rad);
@@ -324,8 +367,14 @@ private:
 
   // ---- execution ----
   void handleExecute(const std::shared_ptr<Trigger::Request>, std::shared_ptr<Trigger::Response> res);
-  void executionThread(std::vector<char> phases);
-  Status waitBarriers(const Phase & phase, double snapshot_stamp_age_s_at_plan);
+  void executionThread(std::vector<char> phases, DebugRun dbg);
+  void handleDebugReturn(const std::shared_ptr<Trigger::Request>, std::shared_ptr<Trigger::Response> res);
+  /// After a clean debug-stop execution: keep the reversed executed prefix for ~/debug_return and consume the plan.
+  /// At plan time, for debug_stop_at != none: the EXISTING validator (validate for a phases plan, validateSequence for a sequence plan)
+  /// on the truncated phase exactly as executed (each arm's prefix, the shorter arm held at its end) and on the reversed phases.
+  void debugValidate(const PhaseValidator & validator, const Phase & a, bool sequence, double margin_s, Retained & into);
+  void recordDebugStop(const std::string & mode);
+  Status waitBarriers(const Phase & phase, double snapshot_stamp_age_s_at_plan, bool debug_run = false);
   Status buildGoal(const ArmPhase & arm, Expected & expected, FJT::Goal & goal);
   void sendGoal(ArmIo & io, const FJT::Goal & goal);
   bool waitGoalsDone(const std::vector<ArmIo *> & arms, double timeout_s);
@@ -358,7 +407,7 @@ private:
   // members
   ArmIo left_, right_;
   rclcpp::CallbackGroup::SharedPtr cbg_plan_, cbg_exec_, cbg_stop_, cbg_monitor_, cbg_js_, cbg_io_;
-  rclcpp::Service<Trigger>::SharedPtr srv_plan_, srv_execute_, srv_stop_, srv_rearm_;
+  rclcpp::Service<Trigger>::SharedPtr srv_plan_, srv_execute_, srv_stop_, srv_rearm_, srv_debug_return_;
   rclcpp::Publisher<Status_>::SharedPtr status_pub_;
   rclcpp::Publisher<moveit_msgs::msg::DisplayTrajectory>::SharedPtr display_pub_;
   rclcpp::Publisher<std_msgs::msg::String>::SharedPtr report_pub_, exec_report_pub_;
@@ -382,11 +431,16 @@ private:
   std::mutex plan_mutex_;
   std::mutex data_mutex_;
   Retained retained_;
+  DebugReturn debug_ret_;                       // guarded by data_mutex_
+  std::atomic<bool> debug_return_active_{false};   // the return motion runs: the snapshot age barrier does not apply (it does not depend on the snapshot)
   uint64_t next_plan_id_ = 1;
 
   // state
   std::atomic<int> state_{Status_::STATE_IDLE};
   std::atomic<bool> planning_{false}, executing_{false}, stop_latched_{false};
+  /// A STOP was asked for (set FIRST and lock-free by requestStopAsync / doStop, cleared only with the latch in rearm). Persistent even when the
+  /// latch store has to wait: sendGoal refuses and the goal-accept callback cancels on requested || latched.
+  std::atomic<bool> stop_requested_{false};
   std::mutex stop_mutex_;
   std::string stop_reason_;
   std::string current_phase_;

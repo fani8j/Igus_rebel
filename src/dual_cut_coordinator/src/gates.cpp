@@ -1,3 +1,4 @@
+#include <cstdio>
 #include "dual_cut_coordinator/gates.hpp"
 
 #include <algorithm>
@@ -59,6 +60,68 @@ Status checkBoxConsistency(
        << " mm, rotation diff " << dr << " rad (tolerances " << tol_m * 1e3 << " mm, " << tol_rad << " rad)";
     return Status::Error(os.str());
   }
+  return Status::Ok();
+}
+
+Status parseCartonShrink(const std::string & type_key, double param_toward_m, CartonShrink & out)
+{
+  out = CartonShrink{};
+  const double toward = std::isfinite(param_toward_m) && param_toward_m > 0.0 ? param_toward_m : 0.0;
+  if (toward == 0.0)
+  {
+    if (!type_key.empty())
+      return Status::Error("carton is tagged '" + type_key + "' but left_cut_offset_toward_m is 0: stale box, re-run the arm's planning");
+    return Status::Ok();
+  }
+  int axis = -1, sign = 0;
+  double t = 0.0;
+  if (std::sscanf(type_key.c_str(), "carton_shrink/v1 axis=%d sign=%d toward_m=%lf", &axis, &sign, &t) != 3 ||
+      (axis != 0 && axis != 1) || (sign != 1 && sign != -1) || !std::isfinite(t))
+    return Status::Error("left_cut_offset_toward_m > 0 but the carton has no valid carton_shrink tag ('" + type_key + "')");
+  if (std::abs(t - toward) > 1e-9)
+    return Status::Error("carton shrink tag toward_m differs from left_cut_offset_toward_m: stale box, re-run the arm's planning");
+  out.present = true;
+  out.axis = axis;
+  out.sign = sign;
+  out.toward_m = t;
+  return Status::Ok();
+}
+
+void shiftBoxFace(Eigen::Isometry3d & pose, Eigen::Vector3d & size, int axis, double sign, double delta_m)
+{
+  size[axis] -= delta_m;
+  pose.translation() -= pose.linear().col(axis) * (sign * delta_m / 2.0);
+}
+
+void unshrinkBox(Eigen::Isometry3d & pose, Eigen::Vector3d & size, const CartonShrink & shrink)
+{
+  if (shrink.present) shiftBoxFace(pose, size, shrink.axis, shrink.sign, -shrink.toward_m);
+}
+
+Status buildDualCarton(
+  const Eigen::Isometry3d & left_world, const Eigen::Vector3d & left_size, const CartonShrink & left_shrink,
+  const Eigen::Isometry3d & right_world, const Eigen::Vector3d & right_size, const CartonShrink & right_shrink,
+  double tol_m, double tol_rad, Eigen::Isometry3d & out_world, Eigen::Vector3d & out_size,
+  double * center_error_m, double * rotation_error_rad)
+{
+  Eigen::Isometry3d lw = left_world, rw = right_world;
+  Eigen::Vector3d ls = left_size, rs = right_size;
+  unshrinkBox(lw, ls, left_shrink);
+  unshrinkBox(rw, rs, right_shrink);
+  Status s = checkBoxConsistency(lw, ls, rw, rs, tol_m, tol_rad, center_error_m, rotation_error_rad);
+  if (!s) return s;
+  out_world = lw;
+  out_size = ls;
+  if (left_shrink.present) shiftBoxFace(out_world, out_size, left_shrink.axis, left_shrink.sign, left_shrink.toward_m);
+  if (right_shrink.present)
+  {
+    // the right arm's face in the world, then the nearest local axis / side of the left box
+    const Eigen::Vector3d dir = right_world.linear().col(right_shrink.axis) * right_shrink.sign;
+    const double px = dir.dot(lw.linear().col(0)), py = dir.dot(lw.linear().col(1));
+    const bool use_x = std::abs(px) >= std::abs(py);
+    shiftBoxFace(out_world, out_size, use_x ? 0 : 1, (use_x ? px : py) > 0.0 ? 1.0 : -1.0, right_shrink.toward_m);
+  }
+  if (!out_size.allFinite() || out_size.minCoeff() <= 0.0) return Status::Error("shrunk dual carton has a non-positive size");
   return Status::Ok();
 }
 

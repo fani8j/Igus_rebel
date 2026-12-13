@@ -1,0 +1,9 @@
+# Dispatch ONE step of the executor's retained plan (box_h_cut_executor ~/execute_next_planned_step).
+# The request names exactly what the operator confirmed; the executor compares all three atomically at
+# dispatch and refuses on any mismatch (executor restarted, plan changed or re-planned, other step next).
+string session_id    # ~/step_status "session_id": random per executor start
+string plan_digest   # ~/step_status "plan_digest": hash of the retained trajectories
+uint32 step_index    # ~/step_status "next_index"
+---
+bool success         # true = dispatch accepted (completion is reported on ~/step_status)
+string message

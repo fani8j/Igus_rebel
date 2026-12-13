@@ -46,20 +46,22 @@ ros2 launch dual_cut_bringup dual_cut_system.launch.py hardware_protocol:=rebel 
 (The two addresses default to the ones in `dual_table.launch.py`; the launch refuses identical addresses.) The
 launch prints an operator checklist. The trajectory controllers stay **inactive**:
 
-1. **Verify arm identity.** Jog one arm from its pendant and watch `/joint_states`: the `arm_left_*` joints
-   must be the ones that move for the arm on the left-IP controller (same for the right). A swapped IP pair
-   would send every trajectory to the wrong arm.
-2. Terminal 2, activate the controllers with the identity prompt:
+0. Since 2026-11-30 (operator) the launch does step 1 itself: with `activate_controllers:=auto` (default) it runs the
+   same checked `dual_arm_recover.py activate` after `auto_activate_delay` (15 s), retrying every 5 s up to 12 times
+   while the stack starts; the log shows `auto-activate: OK` (then a `status`) or `auto-activate: FAILED ...`.
+   `activate_controllers:=false` keeps the old manual step.
+1. Terminal 2, activate the controllers (no identity check: the arm/IP assignment is fixed in the controller
+   firmware, operator decision 2026-11-15):
    ```bash
    ros2 run dual_cut_bringup dual_arm_recover.py activate
    ```
-   It prints both arms' joint positions (compare them with the pendants), refuses if either arm is not standing
-   still, and activates only after you type exactly `yes`. `--yes` skips the prompt **in mock only** and is
-   refused when any hardware component is not a `mock_components/*` plugin.
-3. Check: `ros2 run dual_cut_bringup dual_arm_recover.py status` (exit code 0 means healthy).
-4. Cameras in their own terminal, then perception as today.
+   It refuses unless both hardware components are ACTIVE with enabled drives and both arms are standing still,
+   prints both arms' joint positions (log only) and activates without asking anything. `--yes` is accepted and
+   ignored (it prints that it is no longer needed), so old command lines still work.
+2. Check: `ros2 run dual_cut_bringup dual_arm_recover.py status` (exit code 0 means healthy).
+3. Cameras in their own terminal, then perception as today.
 
-`activate_controllers:=true` skips step 2's identity check. Do not use it on real hardware.
+`activate_controllers:=true` skips step 1 (the `activate` command and its stillness check). Do not use it on real hardware.
 
 `left_robot_ip` / `right_robot_ip` may be omitted: the driver then uses its own defaults (192.168.3.11 / 192.168.3.12;
 the checklist prints them). Equal addresses are refused. `allow_move_group_execution` (default `false`): the dual
@@ -213,8 +215,8 @@ trust that.
      not ACTIVE, **root first, then the other**: deactivate its trajectory controller (if active) ->
      `reset_and_enable` (best effort) -> `set_hardware_component_state` inactive -> active -> **ensure the drives are
      enabled** -> (root arm only) **wait until the driver reports its root-cause fault cleared**. **Phase 2:**
-     every recovered arm stands still, **one** identity confirmation (real hardware), then the controllers are
-     activated. Every step is verified and the first failure stops the command with a message.
+     every recovered arm stands still, both arms' joint positions are printed (log only, no prompt), then the
+     controllers are activated. Every step is verified and the first failure stops the command with a message.
    - **Drives enabled.** After an e-stop the Enable sent by the lifecycle activation can be lost (the motor supply
      returns a fraction of a second later; the driver then warns "Robot drives disabled" every 10 s). So after
      each activation `recover` calls `/igus_rebel_<arm>/reset_and_enable` and repeats it for up to 5 s. Its reply is
@@ -237,9 +239,7 @@ trust that.
    - A controller is never activated unless the hardware of all recovered arms is active with drives confirmed
      enabled, and each arm's joint states are fresh and it stood still for 0.8 s (less than 5 mrad of travel,
      below 0.03 rad/s).
-   - On real Igus/Rebel hardware `recover` asks for the same typed `yes` (with both arms' positions) once, after
-     all hardware is recovered and before the first controller is activated; anything else activates nothing and
-     exits non-zero. `--yes` is refused there. In mock there is no prompt.
+   - There is no typed confirmation, in mock or on real hardware. `--yes` is accepted and ignored.
 4. `recover` **never rearms the coordinator.** Check `status`, then rearm on purpose:
    ```bash
    ros2 service call /dual_cut_coordinator/rearm std_srvs/srv/Trigger '{}'
@@ -259,8 +259,61 @@ ros2 service call /dual_cut_coordinator/plan std_srvs/srv/Trigger '{}'
 ros2 service call /dual_cut_coordinator/execute std_srvs/srv/Trigger '{}'
 ```
 
-Do this on real hardware only with explicit operator approval, after the identity check, a fresh snapshot and
+Do this on real hardware only with explicit operator approval, after the controllers are activated, a fresh snapshot and
 a plan you have looked at in RViz. Set the enables back to false afterwards.
+
+## Debug stop (test before cutting)
+
+`debug_stop_at` (coordinator runtime parameter, string, default `none` = today's behaviour) runs only the first part of phase A and
+stops, so a new cut can be checked in the cell before any contact stroke. It cannot be changed while executing.
+
+| value | each arm runs | stops |
+|---|---|---|
+| `approach` | its segments up to and including the last free-space `TRANSIT` before the first contact segment (`ENTRY` / `CUT` / `FINISH` / `LIFT` or contact allowed) | at the approach / hover pose |
+| `cut_start` | every segment before its first `CUT` stroke (approach transit(s), dwell / align, the `ENTRY` stage) | at the cut start, blade not moved along the cut |
+
+Each arm stops at its own point. Phase B is never run (ignored even when enabled; the response says so). `debug_stop_at` must have the
+same value at `plan` and at `execute` (none included), otherwise `execute` is refused. If either arm has no matching stage, the prefix
+contains a FINISH / LIFT (or, for `approach`, anything contact-capable), a prefix end is not at rest, a side probe or
+`cri_transit_enabled` is in play, the prefixes (or their return) are not safe with both arms moving at once, or the validation below fails, `execute` is **refused and nothing moves**. The coordinator does not
+control the knife. **`cut_start` executes the contact-capable ENTRY stage (the blade is driven into the carton edge area): with the knife
+off the collision risk of that stage is the same as in a real cut, so watch it like one.**
+
+At `plan` time the coordinator builds the exact controller goals of the debug stop (per arm the prefix segments concatenated exactly as for a
+normal execute, and the return = the exact time reverse of that concatenated goal), validates those very trajectories with the existing
+time-independent all-pairs checks (world + cross-arm, also for sequence plans; no timing is part of the proof) and sends those stored goals
+without rebuilding them. This is not a proof of the controller's own motion: the controller's start-up interpolation and tracking error are
+outside the validation (the monitor and STOP stay active). Both prefix ends and the goal start must be at rest (zero velocity and
+acceleration), otherwise the debug stop is refused. The environment (carton, pole, arms) is assumed unchanged between plan and execute.
+
+```bash
+ros2 param set /dual_cut_coordinator debug_stop_at cut_start          # or approach
+ros2 service call /dual_cut_coordinator/plan std_srvs/srv/Trigger '{}'
+ros2 param set /dual_cut_coordinator execution_enabled true
+ros2 param set /dual_cut_coordinator execute_phase_a_enabled true
+ros2 service call /dual_cut_coordinator/execute std_srvs/srv/Trigger '{}'    # response lists the prefix; moves to the stop point
+# inspect: ros2 topic echo /dual_cut_coordinator/exec_report (plan_variant "debug_stop:cut_start(...)"), RViz, the camera
+ros2 service call /dual_cut_coordinator/debug_return std_srvs/srv/Trigger '{}'   # both arms back to where they started
+ros2 param set /dual_cut_coordinator debug_stop_at none               # normal operation again
+```
+
+STOP: a STOP request is recorded first (lock-free) and from then on no further goal is sent. A goal that was already on its way is cancelled
+by the stop worker as soon as its acceptance is seen, so there is a short latency during which the controller may already move; the JTC holds
+on cancel. Do not rely on STOP landing exactly between two goals.
+
+Start state of debug executions: the barrier start-state error must be <= `debug_start_tolerance_rad` (runtime, default 0.003 rad, > 0 and
+<= `barrier_start_tolerance_rad`) for the outbound goals and the return, otherwise `execute` / `debug_return` does not start. The controller
+interpolates from the measured state to the first trajectory point over the start delay (`start_delay_s`, 0.25 s); that residual (<= 0.003 rad
+here) is not part of the validation, exactly as for normal executions (which allow `barrier_start_tolerance_rad`).
+
+After a debug stop the plan is consumed: `execute` is refused ("debug stop already ran part of this plan") and the rest of the cut never
+runs. `debug_return` (needs `execution_enabled`) executes the exact reverse of the dispatched outbound goals on both arms in parallel: both return goals start TOGETHER at the
+same stamp, each from its own terminal rest state (the arm with the shorter outbound goal simply finishes earlier), with the normal start-state
+barrier. It is only
+available right after a debug stop that finished cleanly (a new `plan` or `rearm` removes it), only within `debug_return_max_age_s` (default
+600 s) of that stop, and is validated at plan time like the outbound goals; within that time it does not depend on the snapshot age (all other
+barriers apply). After that time, or if the environment changed, teleop the arms back by hand. After the return, plan again. If a stop is
+latched, `rearm` and teleop the arms back by hand.
 
 ## Speed profile (`speed_profile:=default|fast`, opt-in)
 
@@ -354,9 +407,9 @@ Verified in mock (domain 201, `mock_hardware`, evidence in
 - Launch without `hardware_protocol`, with an invalid value, and mock on domain 11 aborts with a clear message.
 - `status` (healthy and with both components set inactive by hand), `recover` (refuses without a root, plans by
   `--root` and `--log-file`, recovers both arms root first, controllers re-activated, coordinator not rearmed),
-  `activate` (anything but `yes` activates nothing; refuses while an arm moves; `--yes` works in mock).
+  `activate` (no prompt, stdin closed; refuses while an arm moves; `--yes` is a no-op).
 - Pure logic by pytest (`test/test_dual_arm_recover.py`, `test/test_dual_cut_system_launch.py`): ordering, root
-  selection, `--yes` refusal for non-mock hardware, stillness rule, log parsing, launch defaults.
+  selection, no prompt on any hardware, stillness rule, log parsing, launch defaults.
 
 **Not verifiable in mock** (`mock_components` cannot fake a latch), so untested on real hardware:
 
@@ -368,6 +421,6 @@ Verified in mock (domain 201, `mock_hardware`, evidence in
 - The `reset_and_enable` path on a non-latched arm and its interaction with the lifecycle recovery.
 - The peer activation retry timing against the real 500 ms settle rule, and a real arm's joint noise against
   the stillness thresholds.
-- Activation with the real `Igus/Rebel` plugin, including the refusal of `--yes` (unit-tested only).
+- Activation with the real `Igus/Rebel` plugin without a prompt (unit-tested only).
 - Launch ordering delays against real start-up times (the driver needs a valid STATUS within 5 s or it exits;
   the rest of the stack does not stop by itself then: stop the launch).

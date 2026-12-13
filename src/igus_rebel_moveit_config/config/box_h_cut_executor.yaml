@@ -9,18 +9,36 @@
 #   carton_contact_links (default [] = [tool_link]; set by the dual per-arm launch, not here),
 #   probe_scene_include_world_objects (default true: the orientation-search probe scenes also hold every world
 #   object of move_group's scene, e.g. the dual cell's table; false = carton + camera pole only),
-#   external_snapshot_max_age_s, allow_tool_carton_contact, approach_joint_degrees, clearances,
+#   step_start_tolerance_rad (0.005; step execution / replan-from-pose, code default), step_session_max_snapshot_age_s (900; code default),
+#   external_snapshot_max_age_s, side_cut_max_total_inward_m (cap on left_cut_inward_m + start extra + positive toward offset, <= 0.020), allow_tool_carton_contact, approach_joint_degrees, clearances,
 #   middle_blade_reversed, all *_scaling, top_cut_* offsets/lifts, side_tape_continue_* gates,
 #   side_tape_handoff_*_axis_tool and retract/servo gates.
 # - PLANNING (validated, applied, retained plan cleared; "busy" while a plan/execute/cut-debug
 #   session or side-tape hand-off is active): motion_profile, cut_pattern, side tilts,
 #   left_cut_reverse_travel, middle_cut_sag_m, middle_cut_sag_step_m,
 #   pre_cut_stabilization_duration_s, left_parallel_* (incl.
-#   left_parallel_varying_orientation_enabled), left_varying_station_spacing_m,
+#   left_parallel_varying_orientation_enabled and left_parallel_target_down_deg: opt-in angled blade,
+#   target tip down-angle [0,45] deg, default 0 = off / plans unchanged; refused if left_parallel_max_tilt_deg
+#   or a left_varying_*max_theta_p_deg cap is below it), left_varying_station_spacing_m,
 #   left_varying_max_step_deg, left_varying_min_cut_fraction, left_varying_start_extra_inward_m,
 #   left_cut_extend_to_corners, left_varying_*theta_p_deg (incl. left_varying_start_max_theta_p_deg,
 #   left_varying_start_ramp_m), left_contact_*,
-#   left_cut_corner_margin_m, left_cut_seam_cover_m, left_debug_stop_at_approach,
+#   rotated-carton levers for the left angled side cut, all default OFF = plans bit-identical:
+#   left_parallel_max_theta_p_deg (0 or [left_parallel_target_down_deg, 60]), left_parallel_max_pitch_deg
+#   (0 or (0, 45]), left_varying_rank_band_angle_first (bool), left_varying_start_shallower_m ([0, 0.004]),
+#   left_cut_corner_margin_m, left_cut_seam_cover_m, left_cut_tape_window_m, left_debug_stop_at_approach, middle_debug_stop_at_cut_start,
+#   left_cut_offset_toward_m / left_cut_offset_up_m / left_cut_offset_end_out_m / left_cut_offset_back_up_m (operator side-cut offsets, default 0),
+#     (toward > 0 also shrinks the detected_carton collision box by that amount on the left-cut face; up/end_out do not),
+#   left_cut_side_edge_lift_enabled (opt-in, default false = plans unchanged: the side cut's up offset also adds the snapshot's optional
+#     side_edge_lift_m of this cut's face (executor left = FILE right with snapshot_relabel rotate_180), clamped to the up range; a lift
+#     outside [-0.003, +0.008] m refuses planning; needs left_parallel_varying_orientation_enabled),
+#   left_cut_hold_crossing_enabled (opt-in, default false = plans unchanged: each station of the varying left cut is shifted along the
+#     surface normal so the knife axis crosses the side face where a left_parallel_target_down_deg / zero-blade-deviation stroke
+#     would, d_in * (tan(target) - tan(elevation)); needs left_parallel_varying_orientation_enabled and target > 0; refused with
+#     left_cut_patch_enabled and left_cut_direction reverse), left_cut_crossing_max_lift_m (default 0.005, [0, 0.010]: largest shift
+#     either way; orientations needing more, or leaving the TCP < 1 mm below the detected top edge, are excluded, never clamped),
+#   middle_cut_offset_across_m (operator across-the-seam shift of the TOP cut only, [-0.010,0.010] m, default 0.0; + = toward the
+#   box front of the ORIGINAL snapshot, also with snapshot_relabel rotate_180),
 #   left_cut_direction, left_reverse_frame, left_cut_patch_enabled, left_cut_patch_min_gap_m,
 #   left_cut_patch_overlap_m, left_cut_gate_trim_max_retries, left_cut_gate_trim_clearance_m,
 #   cut_debug_*_correction_file,
@@ -152,6 +170,25 @@ box_h_cut_executor:
     # face and no longer cut the side; the old calibration had put it ~6 mm inside.
     # 2026-10-15 operator: 5 mm was too shallow on the real cut -> 7 mm (set live, made default).
     left_cut_inward_m: 0.007
+    # Rotated-carton levers for the LEFT ANGLED side cut (planning parameters, all OFF by default: plans
+    # are unchanged). Use A (first three) together; B on its own or with A. See XEG32_MOVEIT_CHANGES.md.
+    #  A1 left_parallel_max_theta_p_deg: 0 = off. > 0 ([left_parallel_target_down_deg, 60], needs target > 0):
+    #     the blade-plane angle theta_p may reach this value instead of target + step (candidate pre-filter)
+    #     and instead of the left_varying_*max_theta_p_deg caps (one constant cap, start cap off); the
+    #     candidate's |down-angle| must still be within target + step.
+    #  A2 left_parallel_max_pitch_deg: 0 = no separate limit. > 0: candidates with |pitch| above it are skipped.
+    #  A3 left_varying_rank_band_angle_first: false = longest chain first (today). true: among chains that cover
+    #     the seam band, the one with the highest WORST down-angle inside the band wins, then length, then score.
+    #     Needs left_parallel_varying_orientation_enabled + left_cut_extend_to_corners.
+    #  B  left_varying_start_shallower_m: 0 = off, [0, 0.004] m. Tip OUT of the carton by this much at and
+    #     before the tape band start, tapering linearly to 0 at the seam crossing, 0 after it. Angled left cut on
+    #     the extended span only; <= left_cut_inward_m; refused with left_cut_patch_enabled.
+    left_parallel_max_theta_p_deg: 0.0
+    left_parallel_max_pitch_deg: 0.0
+    left_varying_rank_band_angle_first: false
+    left_varying_start_shallower_m: 0.0
+    # Combined side-cut depth cap (read-only, hard bound 0.020): left_cut_inward_m + left_varying_start_extra_inward_m + max(0, left_cut_offset_toward_m).
+    side_cut_max_total_inward_m: 0.012
     # Opt-in (default false; needs left_parallel_varying_orientation_enabled, refused anywhere
     # varying is refused): run the varying search over the whole left edge instead of the nominal
     # back_middle_left -> front_middle_left segment. Candidate line = the SAME line, extended
@@ -166,6 +203,17 @@ box_h_cut_executor:
     left_cut_extend_to_corners: true
     left_cut_corner_margin_m: 0.005
     left_cut_seam_cover_m: 0.025
+    # Operator request 2026-11-25 (planning; 0.0 = off = the whole-edge search above, plans bit-identical):
+    # > 0 cuts only a window of this length centred on the seam (tape) crossing, "10 cm with the middle
+    # seam as the middle point": the candidate span becomes [crossing - w/2, crossing + w/2] intersected
+    # with the corner-margin span (a crossing near a corner gives a shorter, one-sided window). Same line,
+    # offsets, caps and gates; the kept interval must still contain crossing +/- left_cut_seam_cover_m and
+    # may still be trimmed. Needs left_cut_extend_to_corners; refused with left_cut_patch_enabled. Range:
+    # 0 or [2*left_cut_seam_cover_m + 0.01, 0.40] m. The minimum kept length is
+    # left_varying_min_cut_fraction * min(nominal segment, window), so a 0.10 m window is not refused
+    # for being short of the 160 mm nominal. The blade-angle caps (end ramp, start ramp) are defined on
+    # the windowed span: the end ramp runs from the band exit to the window end.
+    left_cut_tape_window_m: 0.0
     # Left cut gate trim (planning; defaults shown). Needs the same varying corner-to-corner mode as above.
     # When the final collision gate (validateTrajectoriesCollisionFree, untouched) finds a contact inside
     # the forward left cut stroke, the planner locates it (tool_link position projected onto the stroke),
@@ -195,6 +243,15 @@ box_h_cut_executor:
     # pose after the pre-cut dwell. Executing it needs execution_enabled AND
     # debug_motion_execution_enabled. Refused by every other planning entry point.
     left_debug_stop_at_approach: false
+    # Debug (default false; cut_pattern middle_only = the TOP cut only, otherwise plan_h_cut refuses; mutually exclusive
+    # with both left debug stops): plan and validate the FULL top cut as usual (fraction descent and every gate; markers
+    # published to RViz) but retain only the motion up to and including the PENETRATION (transit, align, pre-cut dwell,
+    # contact allowance, descent to the cut start, post-penetration hold), so the blade stops inside the material at the
+    # start of the cut stroke. No cut stroke, lift, restore or return home. Executing it needs execution_enabled AND
+    # debug_motion_execution_enabled. The tool/carton contact allowance stays ACTIVE after the stop (cleared by the next
+    # plan / clear_plan). The plan message carries a stop report (tip depth below the top plane, mm along the seam).
+    # Refused by every other planning entry point.
+    middle_debug_stop_at_cut_start: false
     # Side-tape hand-off (left face): ~/plan_side_tape_handoff plans the full left cut for
     # feasibility, executes only the approach to the cut start; side_tape_ros (Servo + knife
     # camera) then cuts. ~/side_tape_retract ends it. Off by default.
@@ -264,6 +321,14 @@ box_h_cut_executor:
     # between are skipped and the minimum fraction (top_cut_min_cut_fraction) is tried once. One WARN line names stage and reason.
     # false = the plain 5 % descent. Evidence: scan_results/fallback_speed_20261024/README.md.
     top_cut_fraction_descent_stop_on_fraction_independent_failure: true
+    # PLANNING parameter (2026-12-12): FIRST fraction the plan_h_cut middle_only descent tries (5 % grid, [0.05, 1.0]). 1.0 = the
+    # plain descent from 100 % (default, unchanged). < 1.0 plans the top cut as exactly that share of the seam (fixed split of the
+    # top seam between two arms): the loop starts at that step and may still shorten down to top_cut_min_cut_fraction. Refused at
+    # PLAN time unless cut_pattern is middle_only (left_only/right_only ignore it), middle_cut_reverse_travel false,
+    # middle_seam_stop end, top_cut_allow_shortened_cut true and top_cut_min_cut_fraction <= this value; every other
+    # middle-cutting path (t_cut, h, combined, continue_top_cut, staged/debug sessions) refuses while it is < 1.0.
+    # The response middle_cut_fraction reports the fraction actually planned.
+    top_cut_max_cut_fraction: 1.0
     # Hold at the penetration pose before the cut stroke (every middle-seam plan).
     top_cut_post_penetration_dwell_s: 1.0
     # Tip height above the top after the top-cut lift (staged/continue only), [0.001, 0.05] m.

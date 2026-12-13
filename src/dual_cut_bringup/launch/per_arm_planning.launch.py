@@ -305,6 +305,7 @@ def launch_setup(context):
         " hardware_protocol:=mock_hardware",
         " tool_variant:=", LaunchConfiguration("tool_variant"),
         " blade_collision:=", blade_collision,
+        " knife_tcp_arm:=", arm,
     ]).perform(context)
     robot_description_semantic = (Path(config_share) / "config" / "igus_rebel2.srdf").read_text()
     if use_blade:

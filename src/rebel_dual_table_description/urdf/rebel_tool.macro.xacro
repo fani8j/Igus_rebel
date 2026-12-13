@@ -11,8 +11,14 @@
 
      The TCP POSITION in igus_tool0 is per arm (it is the result of that arm's pivot calibration).
      tcp_xyz defaults to the value of the single-arm wrapper (left-arm pivot of 2026-10-12, held-out
-     RMS 7.1 mm: a FAILED gate, kept on purpose); the right arm uses the same until it has its own
-     pivot. test/test_dual_table_description.py asserts that the default equals the wrapper's joint.
+     RMS 7.1 mm: a FAILED gate, kept on purpose); it is the LEFT arm's value.
+     The RIGHT arm passes its own tcp_xyz (rebel_dual_table.urdf.xacro): -0.046600 -0.092300 0.103500, from the
+     pivot session ~/dual_arm_calibration/tcp_right_20261209 (samples 3, 7, 8 dropped) plus 1.6 mm along the knife
+     axis for the drilled dimple, confirmed on the real right arm on 2026-12-11 with pivot_pose_assist.py show
+     mode (4 orientations, tip straight above the dimple) with the pointed blade, then y -2.0 mm for the curved Gen 2
+     blade (tip 2.0 mm off the shank centreline on the edge side, 1:1 box drawing, 2026-12-11). The single-arm wrapper carries both values
+     (xacro arg knife_tcp_arm left|right). test/test_dual_table_description.py asserts that the default equals
+     the wrapper's left joint and the right arm equals the wrapper's right value.
 
      BLADE COLLISION: ${prefix}knife_c_blade (box fixed to igus_tool0) comes from the shared macro with
      blade_collision="true" (opt-in there, always on in the dual model); blade_tcp_xyz is this arm's tcp_xyz, so a

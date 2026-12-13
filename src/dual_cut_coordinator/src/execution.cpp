@@ -29,6 +29,7 @@ double CoordinatorNode::snapshotAgeS() const
 
 void CoordinatorNode::doStop(const std::string & reason)
 {
+  stop_requested_.store(true);
   std::lock_guard<std::mutex> lk(stop_mutex_);
   stop_latched_.store(true);
   const bool first = stop_reason_.empty();
@@ -125,7 +126,15 @@ void CoordinatorNode::doStop(const std::string & reason)
 
 void CoordinatorNode::requestStopAsync(const std::string & reason)
 {
-  stop_latched_.store(true);   // immediately: nothing new may start, expected-cancel logic sees it
+  stop_requested_.store(true);   // FIRST and lock-free: from here on sendGoal refuses and the accept callback cancels
+  {
+    // Latch under stop_mutex_ (the mutex sendGoal checks and sends under), but NEVER block here: this runs in action-client callbacks, and
+    // doStop() holds stop_mutex_ while it cancels goals, which needs the lock such a callback holds (a blocking lock could deadlock).
+    // If the lock is busy, either doStop() is running (it has latched already) or sendGoal() is mid-send; then the stop worker below latches
+    // in doStop() right after that send, and a goal accepted in between is cancelled by the response callback / doStop.
+    std::unique_lock<std::mutex> lk(stop_mutex_, std::try_to_lock);
+    if (lk.owns_lock()) stop_latched_.store(true);
+  }
   {
     std::lock_guard<std::mutex> lk(stop_req_mutex_);
     if (!stop_req_pending_)
@@ -233,6 +242,7 @@ void CoordinatorNode::handleRearm(const std::shared_ptr<Trigger::Request>, std::
   {
     std::lock_guard<std::mutex> lk(data_mutex_);
     retained_ = Retained{};
+    debug_ret_ = DebugReturn{};
     phase_validated_ = false;
   }
   for (ArmIo * io : {&left_, &right_}) io->goal.reset();
@@ -260,6 +270,7 @@ void CoordinatorNode::handleRearm(const std::shared_ptr<Trigger::Request>, std::
   }
   cri_used_ = false;
   stop_latched_ = false;
+  stop_requested_ = false;
   state_ = Status_::STATE_IDLE;
   res->success = true;
   res->message = "rearmed; the retained plan was cleared";
@@ -282,31 +293,62 @@ void CoordinatorNode::handleExecute(const std::shared_ptr<Trigger::Request>, std
   if (!pb("execution_enabled")) return refuse("execution_enabled is false");
   if (stop_latched_) return refuse("stop is latched (" + stopReason() + "); call ~/rearm");
   if (planning_) return refuse("planning in progress");
+  // The execute-in-progress guard comes FIRST: the debug_stop_at parameter callback refuses a change while executing_, so from here on the
+  // value cannot change under us (a change that was accepted before this point is caught by the re-read just before dispatch). Every refusal
+  // below releases it.
+  {
+    bool expected = false;
+    if (!executing_.compare_exchange_strong(expected, true)) return refuse("an execution is already running");
+  }
+  struct Release
+  {
+    std::atomic<bool> & flag;
+    bool dispatched = false;
+    ~Release() { if (!dispatched) flag = false; }
+  } release{executing_};
+  // the debug mode is read ONCE; everything below (compare, selection, execution) uses this local only
+  const std::string mode_text = ps("debug_stop_at");
+  DebugRun dbg;
+  {
+    std::lock_guard<std::mutex> lk(data_mutex_);
+    const Status ms = debugModeForExecute(retained_.valid, retained_.debug_checked_mode, mode_text, dbg.mode);
+    if (!ms) return refuse(ms.message);
+  }
   std::vector<char> phases;
   if (pb("execute_phase_a_enabled")) phases.push_back('A');
   if (pb("execute_phase_b_enabled")) phases.push_back('B');
   if (phases.empty()) return refuse("no phase is enabled (execute_phase_a_enabled / execute_phase_b_enabled)");
+  std::string debug_note;
+  {
+    if (dbg.mode != DebugStop::None)
+    {
+      // debug stop: phase A only (phase B is ignored even when enabled)
+      if (!pb("execute_phase_a_enabled")) return refuse("debug_stop_at needs execute_phase_a_enabled (it runs phase A only)");
+      if (pb("cri_transit_enabled")) return refuse("debug_stop_at is not supported with cri_transit_enabled");
+      debug_note = pb("execute_phase_b_enabled") ? " (execute_phase_b_enabled is IGNORED: phase A only)" : "";
+      phases = {'A'};
+    }
+  }
   if (pb("cri_transit_enabled"))
   {
     // fail closed: both drivers' hardware_state and robot_joint_states must be there, fresh and clean
     const Status g = criBothArmsGate(0.5);
     if (!g) return refuse("cri_transit_enabled: " + g.message);
   }
-  bool expected = false;
-  if (!executing_.compare_exchange_strong(expected, true)) return refuse("an execution is already running");
-
   {
     std::lock_guard<std::mutex> lk(data_mutex_);
     if (!retained_.valid || !phase_validated_)
     {
-      executing_ = false;
       return refuse("no validated plan is retained");
+    }
+    if (retained_.debug_consumed)
+    {
+      return refuse("a debug stop already ran part of this plan: call ~/debug_return (or move the arms back) and plan again, or ~/rearm");
     }
     // detection permission of the plan's snapshot (cut_permission written by the detector); evaluated at execute time
     const ExecuteGateResult dg = detectionExecuteGate(retained_.detection, pb("allow_blocked_detection"), pb("honor_detection_override"));
     if (!dg.allowed)
     {
-      executing_ = false;
       return refuse("detection blocked: " + dg.message);
     }
     if (dg.by == "allow_blocked_detection" || dg.by == "detector_override")
@@ -319,7 +361,6 @@ void CoordinatorNode::handleExecute(const std::shared_ptr<Trigger::Request>, std
       // (execute_phase_b_enabled is not used)
       if (!pb("execute_phase_a_enabled"))
       {
-        executing_ = false;
         return refuse("the retained plan is a sequence schedule: it needs execute_phase_a_enabled (phase B enable is not used)");
       }
       phases = {'A'};
@@ -327,29 +368,62 @@ void CoordinatorNode::handleExecute(const std::shared_ptr<Trigger::Request>, std
     for (char p : phases)
       if (!(p == 'A' ? retained_.set.a : retained_.set.b).validated())
       {
-        executing_ = false;
         return refuse(std::string("phase ") + p + " is not validated");
       }
+    if (dbg.mode != DebugStop::None)
+    {
+      // fail closed: nothing is executed unless BOTH arms have a matching stop point and the stored outbound and return goals validated in
+      // PARALLEL at plan time (all-pairs). Those goals are what is dispatched, in parallel, whatever the verdict of the full phase A was: a
+      // phase A that is only valid serially (left top + right face) is fine here (2026-12-12; it used to be refused).
+      const Status gate = debugExecuteGate(dbg.mode, retained_.debug_checked_mode, retained_.side_probe.active, retained_.debug_stop_ok,
+                                           retained_.debug_return_ok, retained_.debug_message);
+      if (!gate) return refuse(std::string("debug_stop_at=") + toString(dbg.mode) + ": " + gate.message + "; nothing executed");
+      dbg.n_left = retained_.debug_goals.n_left;
+      dbg.n_right = retained_.debug_goals.n_right;
+      debug_note = std::string(" DEBUG STOP at ") + toString(dbg.mode) + ": phase A only, left " + std::to_string(dbg.n_left) + "/" +
+                   std::to_string(retained_.set.a.left().segments.size()) + " segments, right " + std::to_string(dbg.n_right) + "/" +
+                   std::to_string(retained_.set.a.right().segments.size()) + debug_note + "; the rest of the plan will NOT run (~/debug_return, then replan)";
+    }
   }
   const double age = snapshotAgeS();
   if (!(age <= pd("external_snapshot_max_age_s")))
   {
-    executing_ = false;
     return refuse("snapshot is stale (" + std::to_string(age) + " s old, limit " + std::to_string(pd("external_snapshot_max_age_s")) + " s)");
   }
+  // The executors clear their retained plan on any planning-parameter change (e.g. the side-cut offsets), but the coordinator
+  // executes its own copy: re-verify that both executors still hold the plans this retained plan was made from, BEFORE any dispatch.
+  {
+    uint64_t seq_l = 0, seq_r = 0;
+    {
+      std::lock_guard<std::mutex> lk(data_mutex_);
+      seq_l = retained_.executor_plan_seq_left;
+      seq_r = retained_.executor_plan_seq_right;
+    }
+    const Status v = verifyExecutorPlans(seq_l, seq_r, 5.0);   // 5 s: ~600 KB plan export on a loaded real cell (2 s risked refusing healthy plans)
+    if (!v)
+    {
+      return refuse("an executor's retained plan changed since the coordinator planned (e.g. a parameter change); plan again [" + v.message + "]");
+    }
+  }
+  if (ps("debug_stop_at") != mode_text)
+    return refuse("debug_stop_at changed while the execute was being checked (nothing executed)");
   if (exec_thread_.joinable()) exec_thread_.join();
   state_ = Status_::STATE_WAITING_BARRIER;
-  exec_thread_ = std::thread([this, phases]() { executionThread(phases); });
+  release.dispatched = true;
+  exec_thread_ = std::thread([this, phases, dbg]() { executionThread(phases, dbg); });
   res->success = true;
-  res->message = "dispatch accepted (barriers are checked next; progress on ~/status)";
+  res->message = "dispatch accepted (barriers are checked next; progress on ~/status)" + debug_note;
   RCLCPP_INFO(get_logger(), "execute: %s", res->message.c_str());
 }
 
-Status CoordinatorNode::waitBarriers(const Phase & phase, double)
+Status CoordinatorNode::waitBarriers(const Phase & phase, double, bool debug_run)
 {
   BarrierLimits lim;
   lim.joint_state_max_age_s = pd("barrier_joint_state_age_s");
   lim.start_tolerance_rad = pd("barrier_start_tolerance_rad");
+  // debug executions (outbound and return): the controller interpolates from the measured state to the first point, a residual that is not
+  // validated, so it is kept small
+  if (debug_run) lim.start_tolerance_rad = std::min(lim.start_tolerance_rad, pd("debug_start_tolerance_rad"));
   lim.rest_duration_s = pd("barrier_rest_duration_s");
   lim.snapshot_max_age_s = pd("external_snapshot_max_age_s");
   const auto deadline = Clock::now() + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(pd("barrier_timeout_s")));
@@ -402,6 +476,13 @@ Status CoordinatorNode::waitBarriers(const Phase & phase, double)
       in.hardware_active = fresh && hw_active_;
     }
     in.snapshot_age_s = snapshotAgeS();
+    if (debug_return_active_.load())
+    {
+      // the return is the reverse of dispatched goals, not tied to the snapshot: exempt only within debug_return_max_age_s of the debug stop
+      std::lock_guard<std::mutex> lk(data_mutex_);
+      const double since = std::chrono::duration<double>(Clock::now() - debug_ret_.finished).count();
+      in.snapshot_age_s = since <= pd("debug_return_max_age_s") ? 0.0 : std::numeric_limits<double>::infinity();
+    }
     {
       std::lock_guard<std::mutex> lk(mon_mutex_);
       in.monitor_age_s = std::chrono::duration<double>(Clock::now() - mon_last_tick_).count();
@@ -469,6 +550,18 @@ Status CoordinatorNode::buildGoal(const ArmPhase & arm, Expected & expected, FJT
 
 void CoordinatorNode::sendGoal(ArmIo & io, const FJT::Goal & goal)
 {
+  // STOP race: doStop() holds stop_mutex_ for its whole run and sets the latch inside it, so under this same mutex "latched" is decided
+  // for good: a goal is only sent while no STOP has begun. (A STOP that begins after this point finds the goal handle, or, if the
+  // acceptance is still on its way, the goal response callback below cancels it.)
+  std::lock_guard<std::mutex> stop_guard(stop_mutex_);
+  if (stopBlocksGoal(stop_requested_.load(), stop_latched_.load()))
+  {
+    RCLCPP_WARN(get_logger(), "goal for %s NOT sent: stop requested / latched", io.side.c_str());
+    std::lock_guard<std::mutex> lk(io.goal.m);
+    io.goal.state = kCanceled;
+    io.goal.text = "not sent (stop latched)";
+    return;
+  }
   io.goal.reset();
   {
     std::lock_guard<std::mutex> lk(io.goal.m);
@@ -493,6 +586,13 @@ void CoordinatorNode::sendGoal(ArmIo & io, const FJT::Goal & goal)
       {
         io.goal.handle = h;
         if (io.goal.state < kSucceeded) io.goal.state = kAccepted;   // the result may already be in
+        if (stopBlocksGoal(stop_requested_.load(), stop_latched_.load()) && io.goal.state == kAccepted)
+        {
+          // accepted AFTER a STOP began: cancel it at once and hold (doStop cancels io.goal.handle, now set, and publishes the hold;
+          // done on the stop worker because cancelling inside this callback would self-deadlock)
+          stop_now = true;
+          why = "goal accepted on " + io.side + " after STOP: cancelling";
+        }
       }
     }
     if (stop_now) requestStopAsync(why);
@@ -552,12 +652,130 @@ void CoordinatorNode::finishExecution(int new_state)
   publishStatus();
 }
 
-void CoordinatorNode::executionThread(std::vector<char> phases)
+void CoordinatorNode::debugValidate(const PhaseValidator & validator, const Phase & a, bool, double, Retained & into)
+{
+  into.debug_checked_mode = "none";
+  into.debug_stop_ok = into.debug_return_ok = false;
+  into.debug_message.clear();
+  into.debug_goals = DebugGoals{};
+  DebugStop mode = DebugStop::None;
+  if (!debugStopFromString(ps("debug_stop_at"), mode) || mode == DebugStop::None) return;
+  into.debug_checked_mode = toString(mode);
+  // Build the exact goals ONCE (outbound = concatenated prefix, return = exact reverse of that), validate those very trajectories, and keep
+  // them: execute and debug_return dispatch them as they are, nothing is rebuilt.
+  const Status bs = buildDebugGoals(a.left(), a.right(), mode, into.debug_goals);
+  if (!bs)
+  {
+    into.debug_message = bs.message;
+    RCLCPP_WARN(get_logger(), "debug stop '%s' validated at plan time: prefix REFUSED, return REFUSED: %s (execute will be refused)",
+                into.debug_checked_mode.c_str(), bs.message.c_str());
+    return;
+  }
+  // No CUT segment in any prefix (no cut lines). TIME-INDEPENDENT all-pairs swept check (PhaseValidator::validate), also for sequence plans:
+  // the debug goals run on the plain parallel path without the sequence skew gates, so no timing may be part of the proof. A serial verdict
+  // is a refusal (the arms run in parallel here).
+  const std::vector<CutLine> none;
+  const DebugGoals & g = into.debug_goals;
+  const PhaseValidation vs = validator.validate(g.val_out_left, g.val_out_right, none, none);
+  into.debug_stop_ok = vs.ok && !vs.serial;
+  if (!into.debug_stop_ok) into.debug_message = "debug stop prefix: " + (vs.serial ? std::string("needs a serial phase") : vs.message);
+  const PhaseValidation vr = validator.validate(g.val_ret_left, g.val_ret_right, none, none);
+  into.debug_return_ok = vr.ok && !vr.serial;
+  if (!into.debug_return_ok) into.debug_message += std::string(into.debug_message.empty() ? "" : "; ") + "debug return: " + (vr.serial ? std::string("needs a serial phase") : vr.message);
+  RCLCPP_INFO(get_logger(), "debug stop '%s' validated at plan time (all-pairs, exact goals): prefix %s, return %s%s%s", into.debug_checked_mode.c_str(), into.debug_stop_ok ? "ok" : "REFUSED",
+              into.debug_return_ok ? "ok" : "REFUSED", into.debug_message.empty() ? "" : ": ", into.debug_message.c_str());
+}
+
+void CoordinatorNode::recordDebugStop(const std::string & mode)
+{
+  DebugReturn ret;
+  ret.mode = mode;
+  {
+    std::lock_guard<std::mutex> lk(data_mutex_);
+    // the return motion is only offered if it was validated at plan time (debugValidate, the same goals)
+    ret.available = retained_.debug_return_ok && retained_.debug_checked_mode == mode;
+    if (ret.available)
+    {
+      ret.left = retained_.debug_goals.ret_left;
+      ret.right = retained_.debug_goals.ret_right;
+    }
+    else RCLCPP_ERROR(get_logger(), "debug stop: no return motion available: its validation failed: %s", retained_.debug_message.c_str());
+    ret.finished = Clock::now();
+    debug_ret_ = ret;
+    retained_.debug_consumed = true;
+  }
+  RCLCPP_WARN(get_logger(), "debug stop at %s finished: the plan is consumed; call ~/debug_return (or rearm) and plan again", mode.c_str());
+}
+
+void CoordinatorNode::handleDebugReturn(const std::shared_ptr<Trigger::Request>, std::shared_ptr<Trigger::Response> res)
+{
+  auto refuse = [&](const std::string & why)
+  {
+    res->success = false;
+    res->message = "refused: " + why;
+    RCLCPP_WARN(get_logger(), "debug_return %s", res->message.c_str());
+  };
+  if (!pb("execution_enabled")) return refuse("execution_enabled is false");
+  if (stop_latched_) return refuse("stop is latched (" + stopReason() + "); call ~/rearm");
+  if (planning_) return refuse("planning in progress");
+  if (pb("cri_transit_enabled")) return refuse("not supported with cri_transit_enabled");
+  bool expected = false;
+  if (!executing_.compare_exchange_strong(expected, true)) return refuse("an execution is already running");
+  DebugReturn ret;
+  {
+    std::lock_guard<std::mutex> lk(data_mutex_);
+    ret = debug_ret_;
+  }
+  if (!ret.available)
+  {
+    executing_ = false;
+    return refuse("no finished debug-stop execution to return from");
+  }
+  {
+    const double since = std::chrono::duration<double>(Clock::now() - ret.finished).count();
+    if (!(since <= pd("debug_return_max_age_s")))
+    {
+      executing_ = false;
+      return refuse("the debug stop finished " + std::to_string(since) + " s ago (debug_return_max_age_s " + std::to_string(pd("debug_return_max_age_s")) +
+                    "): the automatic return is not allowed any more; teleop the arms back by hand and plan again");
+    }
+  }
+  if (exec_thread_.joinable()) exec_thread_.join();
+  state_ = Status_::STATE_WAITING_BARRIER;
+  DebugRun run;
+  run.ret = true;
+  exec_thread_ = std::thread([this, run]()
+  {
+    debug_return_active_ = true;
+    executionThread({'A'}, run);
+    debug_return_active_ = false;
+  });
+  res->success = true;
+  res->message = "debug return dispatch accepted: the executed prefix (" + ret.mode + ") reversed, both arms in parallel; barriers are checked next; replan afterwards";
+  RCLCPP_WARN(get_logger(), "debug_return: %s", res->message.c_str());
+}
+
+void CoordinatorNode::executionThread(std::vector<char> phases, DebugRun dbg)
 {
   Retained plan;
   {
     std::lock_guard<std::mutex> lk(data_mutex_);
-    plan = retained_;
+    if (dbg.ret)
+    {
+      plan.set.a = Phase("A", debug_ret_.left, debug_ret_.right);   // the stored, validated return goals; plain parallel path, no CRI
+      plan.variant = "debug_return(" + debug_ret_.mode + ")";
+    }
+    else
+    {
+      plan = retained_;
+      if (dbg.mode != DebugStop::None)
+      {
+        // the stored, validated outbound goals (one segment per arm = the concatenated prefix); the plain parallel path, never the sequence one
+        plan.set.a = Phase("A", plan.debug_goals.out_left, plan.debug_goals.out_right);
+        plan.sequence = false;
+        plan.variant = std::string("debug_stop:") + toString(dbg.mode) + "(" + plan.variant + ")";
+      }
+    }
   }
   if (plan.sequence)
   {
@@ -574,7 +792,7 @@ void CoordinatorNode::executionThread(std::vector<char> phases)
     current_phase_ = std::string(1, label);
     state_ = Status_::STATE_WAITING_BARRIER;
     publishStatus();
-    Status s = waitBarriers(phase, 0.0);
+    Status s = waitBarriers(phase, 0.0, dbg.ret || dbg.mode != DebugStop::None);
     if (!s)
     {
       RCLCPP_ERROR(get_logger(), "phase %c not started: %s", label, s.message.c_str());
@@ -875,6 +1093,22 @@ void CoordinatorNode::executionThread(std::vector<char> phases)
     return;
   }
   current_phase_.clear();
+  if (dbg.ret)
+  {
+    {
+      std::lock_guard<std::mutex> lk(data_mutex_);
+      debug_ret_ = DebugReturn{};
+    }
+    RCLCPP_WARN(get_logger(), "debug return finished: plan again before any further execute");
+    finishExecution(Status_::STATE_IDLE);
+    return;
+  }
+  if (dbg.mode != DebugStop::None)
+  {
+    recordDebugStop(toString(dbg.mode));
+    finishExecution(Status_::STATE_IDLE);
+    return;
+  }
   finishExecution(Status_::STATE_PLANNED);
 }
 

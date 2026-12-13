@@ -42,6 +42,24 @@
     <xacro:ERROR_blade_collision_needs_tool_variant_knife_c/>
   </xacro:if>
 
+  <!-- knife_tcp_arm (tool_variant knife_c only): which arm's calibrated knife TCP the model carries.
+         left (DEFAULT) = left-arm pivot of 2026-10-12; right = right-arm pivot of 2026-12-09 (see the joint
+         comments below). It selects the joint xyz AND blade_tcp_xyz. Any other value fails the xacro. The
+         launches pass it (rebel.launch.py: auto from robot_ip, move_group.launch.py, per_arm_planning). -->
+  <xacro:arg name="knife_tcp_arm" default="left"/>
+  <xacro:property name="knife_tcp_arm" value="$(arg knife_tcp_arm)"/>
+  <xacro:if value="${knife_tcp_arm not in ('left', 'right')}">
+    <xacro:ERROR_knife_tcp_arm_must_be_left_or_right/>
+  </xacro:if>
+  <!-- The right joint gets its name through a property so that the xyz-only TCP patcher
+       (rebel_dual_arm_calibration.tcp_pivot.xacro_apply), which needs the literal name exactly once,
+       only ever sees the LEFT joint. The generated URDF name is igus_tool0_to_xeg32_tool_tip in both cases. -->
+  <xacro:property name="right_tip_joint_name" value="igus_tool0_to_xeg32_tool_tip"/>
+  <!-- Copies of the joint xyz for the blade box (the macro cannot read the joint block); keep in sync with the
+       joints below (rebel_dual_table_description tests fail otherwise). -->
+  <xacro:property name="knife_tcp_xyz_left" value="-0.042069 -0.089590 0.104551"/>
+  <xacro:property name="knife_tcp_xyz_right" value="-0.046600 -0.092300 0.103500"/>
+
   <!-- Retained rough gripper mount; not used to define the calibrated TCP. -->
   <xacro:arg name="xeg32_mount_xyz" default="0 0 0.052"/>
   <xacro:arg name="xeg32_mount_rpy" default="0 0 0.261799"/>
@@ -91,24 +109,41 @@
   <xacro:if value="${tool_variant == 'knife_c'}">
     <xacro:knife_c_tool prefix="" parent="link6" attach="$(arg attach_xeg32)"
                         blade_collision="$(arg blade_collision)"
-                        blade_tcp_xyz="-0.042069 -0.089590 0.104551">
+                        blade_tcp_xyz="${knife_tcp_xyz_right if knife_tcp_arm == 'right' else knife_tcp_xyz_left}">
       <!-- TCP of the variant-C knife in igus_tool0, from the left-arm pivot of 2026-10-12
            (~/dual_arm_calibration/left/tcp_pivot.jsonl, 15 fit + 3 validate). That pivot FAILED its
            gates (fit RMS 4.4 mm, held-out RMS 7.1 / max 9.6 mm). Caliper check of 2026-10-12 (body
            160.6 + seat 10.2 + blade 14.4 = 185.2 mm from the rear face, rear face on the holder pocket
            floor) puts the blade point 2.2 mm further along the knife axis and 3.5 mm laterally (4.1 mm
            total), so this TCP is kept (scan_results/knife_c_handpiece_fix_20261012/README.md).
-           This joint appears exactly once as text and keeps rpy "0 0 0" so that
+           The LEFT joint appears exactly once as text and keeps rpy "0 0 0" so that
            rebel_dual_arm_calibration.tcp_pivot.xacro_apply (xyz-only patcher) keeps working: the
            pivot solves a POSITION in igus_tool0 only. The knife-axis tilt is the next joint.
            blade_tcp_xyz (macro argument above) is a COPY of the xyz below, used only for the opt-in
            blade box; the xyz-only patcher does not touch it, so update both together
            (rebel_dual_table_description test_wrapper_blade_tcp_equals_tcp_joint fails otherwise). -->
+      <xacro:if value="${knife_tcp_arm == 'left'}">
       <joint name="igus_tool0_to_xeg32_tool_tip" type="fixed">
         <parent link="igus_tool0"/>
         <child link="knife_c_tcp_point"/>
         <origin xyz="-0.042069 -0.089590 0.104551" rpy="0 0 0"/>
       </joint>
+      </xacro:if>
+      <!-- knife_tcp_arm:=right. TCP of the RIGHT arm's knife in igus_tool0, from the pivot session
+           ~/dual_arm_calibration/tcp_right_20261209 (samples 3, 7, 8 dropped) plus 1.6 mm along the knife axis
+           for the drilled dimple, confirmed on the real right arm on 2026-12-11 with pivot_pose_assist.py show
+           mode (4 orientations, tip straight above the dimple) with the POINTED blade (67 deg); then y -2.0 mm (-0.0903 -> -0.0923)
+           for the CURVED Gen 2 blade (15 mm edge) now on the arm: its tip is 2.0 mm across the shank centreline on the
+           cutting-edge side (-Y), measured on the 1:1 box drawing 2026-12-11; same length (25 mm). Same value as arm_right_ in
+           rebel_dual_table_description (rebel_dual_table.urdf.xacro). Not touched by xacro_apply (the left
+           joint above is the patcher's one). -->
+      <xacro:if value="${knife_tcp_arm == 'right'}">
+      <joint name="${right_tip_joint_name}" type="fixed">
+        <parent link="igus_tool0"/>
+        <child link="knife_c_tcp_point"/>
+        <origin xyz="-0.046600 -0.092300 0.103500" rpy="0 0 0"/>
+      </joint>
+      </xacro:if>
     </xacro:knife_c_tool>
   </xacro:if>
 

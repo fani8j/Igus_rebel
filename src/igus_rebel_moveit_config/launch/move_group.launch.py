@@ -1,3 +1,4 @@
+import importlib.util
 import os
 import subprocess
 from pathlib import Path
@@ -9,8 +10,11 @@ from launch.actions import (
     ExecuteProcess,
     LogInfo,
     OpaqueFunction,
+    RegisterEventHandler,
+    Shutdown,
     TimerAction,
 )
+from launch.event_handlers import OnProcessExit
 from launch.conditions import IfCondition
 from launch.substitutions import (
     Command,
@@ -202,6 +206,60 @@ def cut_recorder_actions(context):
     return video_recorder_actions(context)
 
 
+# rebel_servo_relay (same wiring as src/dual_teleop/launch/dual_teleop.launch.py): pass-through smoothing plugin in Servo,
+# trajectories go Servo -> relay -> JTC. Bounds of relay_max_lead_rad / relay_lead_time_s are dual_teleop's.
+SERVO_PASS_THROUGH_PLUGIN = "rebel_servo_relay::PassThroughFilterPlugin"
+RELAY_INPUT_TOPIC = "/servo_node/trajectory_out"
+MAX_RELAY_MAX_LEAD_RAD = 0.15
+MAX_RELAY_LEAD_TIME_S = 1.0
+
+
+def relay_lead_args(context):
+    """(max_lead_rad, lead_time_s) from the launch arguments; RuntimeError instead of clamping."""
+    out = []
+    for name, lo_excl, hi in (("relay_max_lead_rad", True, MAX_RELAY_MAX_LEAD_RAD),
+                              ("relay_lead_time_s", False, MAX_RELAY_LEAD_TIME_S)):
+        raw = LaunchConfiguration(name).perform(context)
+        try:
+            val = float(raw)
+        except ValueError:
+            val = float("nan")
+        if not ((val > 0.0 if lo_excl else val >= 0.0) and val <= hi):  # also rejects NaN
+            raise RuntimeError(f"{name}:={raw!r} is invalid: it must be a number in "
+                               f"{'(0' if lo_excl else '[0'}, {hi}]. Refusing to start instead of clamping.")
+        out.append(val)
+    return out
+
+
+def tcp_guard_actions(context, robot_description):
+    """hardware_protocol:=rebel only: compare the driver's /robot_description knife TCP with MoveIt's own
+    (scripts/check_tcp_match.py). Mismatch -> ERROR + launch shutdown; no description in 10 s or a prefixed/dual
+    model -> WARN only."""
+    if LaunchConfiguration("hardware_protocol").perform(context) != "rebel":
+        return []
+    script = os.path.join(get_package_prefix(PACKAGE), "lib", PACKAGE, "check_tcp_match.py")
+    spec = importlib.util.spec_from_file_location("check_tcp_match", script)
+    guard = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(guard)
+    xyz = guard.parse_tcp_xyz(robot_description)
+    if xyz is None:
+        raise RuntimeError(f"MoveIt URDF has no joint {guard.TCP_JOINT}")
+    arm = LaunchConfiguration("knife_tcp_arm").perform(context)
+    check = ExecuteProcess(
+        cmd=[script, "--expected", " ".join(f"{v:.6f}" for v in xyz), "--timeout", "10"],
+        name="check_tcp_match", output="screen")
+
+    def on_exit(event, _context):
+        if event.returncode == 0:
+            return []
+        return [LogInfo(msg="ERROR: driver and MoveIt use different knife TCPs (see check_tcp_match above); "
+                            "shutting the launch down"),
+                Shutdown(reason="driver URDF TCP != MoveIt TCP")]
+
+    return [LogInfo(msg=f"knife TCP (knife_tcp_arm:={arm}): {' '.join(f'{v:.6f}' for v in xyz)} m in igus_tool0"),
+            check, RegisterEventHandler(OnProcessExit(target_action=check, on_exit=on_exit))]
+
+
 def opaque_func(context, *args, **kwargs):
     hardware_protocol = LaunchConfiguration("hardware_protocol")
     use_sim_time = LaunchConfiguration("use_sim_time")
@@ -215,6 +273,8 @@ def opaque_func(context, *args, **kwargs):
             hardware_protocol,
             " tool_variant:=",
             LaunchConfiguration("tool_variant"),
+            " knife_tcp_arm:=",
+            LaunchConfiguration("knife_tcp_arm"),
         ]
     ).perform(context)
     robot_description_semantic = Path(
@@ -327,6 +387,31 @@ def opaque_func(context, *args, **kwargs):
         servo_context["robot_link_command_frame"] = "base_link"
         servo_context["use_gazebo"] = hardware_protocol.perform(context) == "gazebo"
 
+    servo_relay_arg = LaunchConfiguration("servo_relay").perform(context).strip().lower()
+    if servo_relay_arg not in ("true", "false"):
+        raise RuntimeError(f"servo_relay:={servo_relay_arg!r} is invalid: it must be 'true' or 'false'. "
+                           "Refusing to start instead of guessing.")
+    servo_relay = servo_relay_arg == "true"
+    relay_max_lead, relay_lead_time = relay_lead_args(context)
+    servo_relay_node = None
+    if servo_relay:
+        # Servo -> relay -> JTC. The pass-through plugin keeps Servo's output velocity equal to the commanded one (the
+        # default Butterworth filter would remove ~25 % of it). The JTC topic is servo.yaml's, made absolute.
+        jtc_topic = "/" + str(servo_context["command_out_topic"]).lstrip("/")
+        servo_context["command_out_topic"] = RELAY_INPUT_TOPIC
+        servo_context["smoothing_filter_plugin_name"] = SERVO_PASS_THROUGH_PLUGIN
+        servo_relay_node = Node(
+            condition=IfCondition(LaunchConfiguration("run_teleop")),
+            package="rebel_servo_relay", executable="servo_trajectory_relay", name="trajectory_relay",
+            parameters=[{
+                "input_topic": RELAY_INPUT_TOPIC, "output_topic": jtc_topic, "joint_states_topic": "/joint_states",
+                "publish_period_s": float(servo_context["publish_period"]),
+                "max_lead_rad": relay_max_lead, "lead_time_s": relay_lead_time,
+                # rebel.launch.py's robot_state_publisher holds the single-arm URDF (joint limits)
+                "robot_description_node": "/robot_state_publisher",
+            }],
+            output="screen")
+
     moveit_servo_libexec = os.path.join(get_package_prefix("moveit_servo"), "lib", "moveit_servo")
     servo_executable = (
         "servo_node"
@@ -386,10 +471,12 @@ def opaque_func(context, *args, **kwargs):
     )
 
     return [
+        *tcp_guard_actions(context, robot_description),
         move_group_node,
         camera_pole_node,
         calibration_node,
         servo_node,
+        *([servo_relay_node] if servo_relay_node is not None else []),
         start_servo_node,
         joy_node,
         teleop_twist_joy_node,
@@ -419,12 +506,29 @@ def generate_launch_description():
                         "holder (default), xeg32_knife_v1 = previous XEG-32 gripper + old knife. "
                         "Must match the rebel.launch.py robot_state_publisher.",
         ),
+        DeclareLaunchArgument(
+            "knife_tcp_arm",
+            default_value="left",
+            choices=["left", "right"],
+            description="Which arm's calibrated knife TCP the MoveIt model uses (xacro arg knife_tcp_arm of the "
+                        "single-arm wrapper). move_group has no robot_ip, so pass right when the driver runs "
+                        "robot_ip:=192.168.3.12. With hardware_protocol:=rebel a guard compares it with the "
+                        "driver's /robot_description and shuts the launch down on a mismatch.",
+        ),
         DeclareLaunchArgument("use_gui", default_value="true"),
         DeclareLaunchArgument("rviz_config",
                               default_value=os.path.join(share, "launch", "moveit.rviz")),
         DeclareLaunchArgument(
             "run_teleop", default_value="false",
             description="Start MoveIt Servo (needed by keyboard and gamepad teleop)"),
+        DeclareLaunchArgument(
+            "servo_relay", default_value="true", choices=["true", "false"],
+            description="run_teleop: true = pass-through Servo smoothing + rebel_servo_relay between Servo and the JTC "
+                        "(arm moves at the commanded speed, no overshoot on release); false = old direct wiring"),
+        DeclareLaunchArgument("relay_max_lead_rad", default_value="0.05",
+                              description="servo_relay: bound on |reference - measured| in rad, in (0, 0.15]"),
+        DeclareLaunchArgument("relay_lead_time_s", default_value="0.2",
+                              description="servo_relay: lead per rad/s of joint velocity in s, in [0, 1]"),
         DeclareLaunchArgument(
             "run_gamepad", default_value="false",
             description="Start joy_node + gamepad teleop (also needs run_teleop:=true); "

@@ -41,6 +41,41 @@ Status checkBoxConsistency(
   const Eigen::Vector3d & b_size, double tol_m, double tol_rad, double * center_error_m = nullptr,
   double * rotation_error_rad = nullptr);
 
+// ---- operator toward-offset shrink of the detected carton (executor carton_face_shrink.hpp) ------
+
+/// What an executor tagged on its shrunk `detected_carton` (CollisionObject.type.key
+/// "carton_shrink/v1 axis=<0|1> sign=<1|-1> toward_m=<m>"): which face of the box (local axis, side) moved
+/// inward by toward_m. `present == false`: the box is not shrunk.
+struct CartonShrink
+{
+  bool present = false;
+  int axis = 0;
+  double sign = 1.0;
+  double toward_m = 0.0;
+};
+
+/// Fail closed: `param_toward_m` is the executor's CURRENT left_cut_offset_toward_m. toward > 0 needs a tag
+/// whose toward_m equals it (1e-9); toward <= 0 needs NO tag (a tag left from another setting means the
+/// executor's box is stale: re-run the arm's planning).
+Status parseCartonShrink(const std::string & type_key, double param_toward_m, CartonShrink & out);
+
+/// Moves the face (axis, sign) of the box (pose, size) by `delta_m` along its inward direction: size[axis] -= delta_m
+/// and the centre shifts delta_m / 2 away from the face (negative delta_m undoes a shrink).
+void shiftBoxFace(Eigen::Isometry3d & pose, Eigen::Vector3d & size, int axis, double sign, double delta_m);
+
+/// Undoes `shrink` (no-op when not present).
+void unshrinkBox(Eigen::Isometry3d & pose, Eigen::Vector3d & size, const CartonShrink & shrink);
+
+/// Dual world carton from both arms' imported boxes (world frame): undo each arm's shrink, run
+/// checkBoxConsistency (unchanged tolerances) on the unshrunk boxes, then take the LEFT unshrunk box and apply
+/// both arms' face shrinks (the right arm's face is mapped by its world direction onto the nearest local
+/// axis of the left box). Both shrinks absent: the result is exactly the left box, as before.
+Status buildDualCarton(
+  const Eigen::Isometry3d & left_world, const Eigen::Vector3d & left_size, const CartonShrink & left_shrink,
+  const Eigen::Isometry3d & right_world, const Eigen::Vector3d & right_size, const CartonShrink & right_shrink,
+  double tol_m, double tol_rad, Eigen::Isometry3d & out_world, Eigen::Vector3d & out_size,
+  double * center_error_m = nullptr, double * rotation_error_rad = nullptr);
+
 // ---- cut lines and the tip-on-line gate ---------------------------------------------------------
 
 /// Top (middle_only) cut sag (executor planning parameter middle_cut_sag_m): the CUT stroke is bent down by

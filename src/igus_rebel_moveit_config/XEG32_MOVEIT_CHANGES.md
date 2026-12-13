@@ -577,6 +577,17 @@ band. This is `left_varying::bestVerifiedEndCovering` (longest verified chain am
 station range; also used inside the repair loop, so a repaired profile still covers it); the unconstrained
 `bestVerifiedEnd` is unchanged for the non-extended path. Minimum length = `left_varying_min_cut_fraction` x the
 NOMINAL |B - A| (not the extended span); the failure message gives the numbers (and the longest interval anywhere).
+
+`left_cut_tape_window_m` (planning, 2026-11-25 operator request "plan the side cut into 10 cm with the middle seam as the
+middle point"; default 0.0 = off, plans bit-identical; 0 or [2*`left_cut_seam_cover_m` + 0.01, 0.40] m): needs
+`left_cut_extend_to_corners` and is refused with `left_cut_patch_enabled`. `left_varying::computeExtendedSpan` narrows the
+span to [s_seam - w/2, s_seam + w/2] intersected with the corner-margin span (the corner-span checks run first, so a seam
+outside the span or a corner span not containing the nominal segment still fail; the windowed span itself need not contain
+the nominal segment). Everything downstream uses the windowed span: station spacing, seam band, the blade-cap profile
+(start ramp ends at the band entry, the END ramp runs from the band exit to the end of the window), trims, reverse travel.
+Minimum kept length = `left_varying_min_cut_fraction` x min(nominal, window). A seam near a corner gives a one-sided,
+shorter window. Only `plan_h_cut` planning (leftVaryingConflict path) reads the window; the staged / hand-off / continue entry points keep
+refusing the extended mode (`refuseLeftVarying`) as before, so the window is never silently ignored there.
 The plan summary states: extended span length, kept length (and % of nominal and its position relative to
 back_middle_left), trim at the back and front end of the span (mm), that the seam band is covered, plus the
 unchanged theta_p / blade deviation / knots / stroke time. Everything downstream (joint-branch hover goal, hover
@@ -833,3 +844,34 @@ Pure code + gtests: `include/igus_rebel_moveit_config/left_contact_travel.hpp`, 
   attribution (same `Failure::Kind::kTravel` machinery): travel rules keep `headTailTravel`; the others trim the end the first failing waypoint lies on.
 - The plan message gets "left contact travel gate <mode> (cut stroke travel rad j1..j6 [...], min|joint5| ..., IK branch (...) constant, min boundary margin shoulder ... mm, elbow ... deg,
   wrist ... deg)"; `validateLeftContactJointTravel` logs the same line per stroke.
+
+## Left side cut: hold the blade crossing height (2026-11-30)
+
+Opt-in planning parameters `left_cut_hold_crossing_enabled` (default false) and `left_cut_crossing_max_lift_m` (0.005 m);
+definition and rules in `CONTEXT.md` ("Blade crossing of the side face"). With the flag off the plans are unchanged; one
+INFO line per varying left plan (`Left varying blade crossing: hold off (log only), ...`) is new. Only MOCK-tested
+(`mock_components`) on the run21-24 snapshots; not run on a real arm.
+
+## Rotated carton, left angled side cut: theta_p / pitch / band-angle ranking and shallower start (2026-12-04)
+
+Opt-in planning parameters, all default OFF (plans bit-identical; mock/gtest only, NOT run on the real arm):
+`left_parallel_max_theta_p_deg` (0 or [`left_parallel_target_down_deg`, 60]), `left_parallel_max_pitch_deg` (0 or (0, 45]),
+`left_varying_rank_band_angle_first` (bool), `left_varying_start_shallower_m` ([0, 0.004] m). Why: with a rotated carton the arm reaches
+the back of the tape band only by pitching the blade, and pitch and down angle share the `theta_p <= target + step` budget, so the
+longest (flattest) stroke wins. Lever A (`max_theta_p` + `rank_band_angle_first`, used together): theta_p may reach the lever value
+(candidate pre-filter AND one constant station/validator cap replacing the `left_varying_*max_theta_p_deg` caps; the candidate's
+|down angle| must still be within target + step), pitch can be capped on its own, and among chains that cover the seam band the one
+with the highest worst down angle inside the band is chosen before length. Lever B: station positions at and before the band start
+(travel coordinates) are moved out of the carton by `left_varying_start_shallower_m`, linearly to 0 at the seam crossing (0 after it); only
+for the angled left cut on the extended span, refused with `left_cut_patch_enabled`, <= `left_cut_inward_m`. IK, collision, crossing
+hold, travel and blade-angle gates run unchanged on the resulting poses. One INFO line `rotated-box levers active: ...` per plan and
+the "achieved min / median / max" line gains "down-angle minimum inside the tape band".
+
+**`middle_debug_stop_at_cut_start`** (2026-12-08, planning parameter, default false; `cut_pattern middle_only` only, mutually
+exclusive with the left debug stops; every other planning entry point refuses while it is true). Top-cut twin of
+`left_debug_stop_at_cut_start`: the full top cut is planned and validated as usual, then a second task (`stop_at_cut_start`) is retained
+that ends after the penetration (`descend from aligned ... start`) and the `top_cut_post_penetration_dwell_s` hold. Fail-closed checks:
+end joints equal the full plan's penetration-end joints (2e-3 rad), tip within 1 mm of the cut start target. No return home; the
+contact allowance stays active after the stop; execution needs `execution_enabled` AND `debug_motion_execution_enabled`. Plan message
+includes a stop report (depth below the top plane, mm along the seam). See `CONTEXT.md`. NOT yet built or run (needs the real build +
+mock run); with the flag false the planning path is unchanged.

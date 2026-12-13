@@ -8,7 +8,7 @@ from launch.substitutions import (
     PathJoinSubstitution,
     PythonExpression,
 )
-from launch.actions import (DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction,
+from launch.actions import (DeclareLaunchArgument, IncludeLaunchDescription, LogInfo, OpaqueFunction,
                             RegisterEventHandler)
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.conditions import IfCondition
@@ -33,6 +33,26 @@ def _gripper_setup(context):
             "arm": "",
             "init_on_start": LaunchConfiguration("gripper_init_on_start").perform(context),
         }.items())]
+
+
+KNIFE_TCP_XYZ = {"left": "-0.042069 -0.089590 0.104551", "right": "-0.046600 -0.092300 0.103500"}
+RIGHT_ARM_ROBOT_IP = "192.168.3.12"
+
+
+def resolve_knife_tcp_arm(knife_tcp_arm, robot_ip):
+    """auto -> right for the right arm's controller (192.168.3.12), else left; left/right as given."""
+    if knife_tcp_arm == "auto":
+        return "right" if robot_ip.strip() == RIGHT_ARM_ROBOT_IP else "left"
+    return knife_tcp_arm
+
+
+def _knife_tcp_setup(context):
+    """Log the resolved knife TCP once (the xacro gets the same resolution through knife_tcp_arm_resolved)."""
+    arm = resolve_knife_tcp_arm(LaunchConfiguration("knife_tcp_arm").perform(context),
+                                LaunchConfiguration("robot_ip").perform(context))
+    return [LogInfo(msg=f"[INFO] knife TCP: knife_tcp_arm={arm} ({LaunchConfiguration('knife_tcp_arm').perform(context)}, "
+                        f"robot_ip={LaunchConfiguration('robot_ip').perform(context)}) -> "
+                        f"{KNIFE_TCP_XYZ[arm]} m in igus_tool0 (applies to tool_variant knife_c)")]
 
 
 def generate_launch_description():
@@ -76,6 +96,20 @@ def generate_launch_description():
                     "the robot moves 0.600 deg/s per jog %, exact scale 1.667, 10-100 %; the C++ fallback "
                     "when the parameter is absent stays 2.0). controller.yaml gains assume this scale.",
     )
+
+    knife_tcp_arm_arg = DeclareLaunchArgument(
+        "knife_tcp_arm",
+        default_value="auto",
+        choices=["auto", "left", "right"],
+        description="Whose calibrated knife TCP the driver URDF carries (xacro arg knife_tcp_arm; tool_variant "
+                    "knife_c only). auto = right when robot_ip is 192.168.3.12, else left. move_group.launch.py "
+                    "must get the same arm (its guard compares the two).",
+    )
+    knife_tcp_arm_resolved = PythonExpression([
+        "('right' if '", LaunchConfiguration("robot_ip"), "'.strip() == '", RIGHT_ARM_ROBOT_IP,
+        "' else 'left') if '", LaunchConfiguration("knife_tcp_arm"), "' == 'auto' else '",
+        LaunchConfiguration("knife_tcp_arm"), "'",
+    ])
 
     tool_variant_arg = DeclareLaunchArgument(
         "tool_variant",
@@ -131,6 +165,8 @@ def generate_launch_description():
                 LaunchConfiguration("jog_velocity_scale"),
                 " tool_variant:=",
                 LaunchConfiguration("tool_variant"),
+                " knife_tcp_arm:=",
+                knife_tcp_arm_resolved,
                 " move_joint_max_velocity_percent:=",
                 LaunchConfiguration("move_joint_max_velocity_percent"),
             ]
@@ -226,9 +262,11 @@ def generate_launch_description():
         jog_velocity_scale_arg,
         move_joint_vel_arg,
         tool_variant_arg,
+        knife_tcp_arm_arg,
         mock_move_joint_arg,
         run_gripper_arg,
         gripper_init_arg,
+        OpaqueFunction(function=_knife_tcp_setup),
         ros2_control_node,
         robot_state_pub_node,
         joint_state_broadcaster_spawner,

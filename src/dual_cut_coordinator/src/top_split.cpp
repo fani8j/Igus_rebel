@@ -76,20 +76,51 @@ std::string pct(double fraction)
 
 const char * toString(TopSplitMode mode)
 {
-  return mode == TopSplitMode::LeftMax ? "left_max" : "half";
+  switch (mode)
+  {
+    case TopSplitMode::LeftMax: return "left_max";
+    case TopSplitMode::Fixed: return "fixed";
+    default: return "half";
+  }
 }
 
 Status topSplitModeFromString(const std::string & text, TopSplitMode & out)
 {
   if (text == "left_max") out = TopSplitMode::LeftMax;
   else if (text == "half") out = TopSplitMode::Half;
-  else return Status::Error("top_split_mode '" + text + "' must be left_max or half");
+  else if (text == "fixed") out = TopSplitMode::Fixed;
+  else return Status::Error("top_split_mode '" + text + "' must be left_max, half or fixed");
   return Status::Ok();
 }
 
+bool derivedSplitMode(TopSplitMode mode) { return mode == TopSplitMode::LeftMax || mode == TopSplitMode::Fixed; }
+
 double effectiveRightEndExtension(const TopSplitParams & p)
 {
-  return p.mode == TopSplitMode::LeftMax ? p.right_end_extension_m : 0.0;
+  return derivedSplitMode(p.mode) ? p.right_end_extension_m : 0.0;
+}
+
+bool isTopSplitGridFraction(double fraction)
+{
+  if (!finite(fraction) || fraction < 0.05 - 1e-9 || fraction > 1.0 + 1e-9) return false;
+  const double steps = (1.0 - fraction) / 0.05;
+  return std::abs(steps - std::round(steps)) <= 1e-6;
+}
+
+bool skipRightTopFor(const TopSplitParams & p, double left_reach_fraction)
+{
+  if (p.mode == TopSplitMode::Fixed) return false;
+  return skipRightTop(left_reach_fraction, p.skip_right_top_fraction);
+}
+
+Status checkFixedLeftReach(const TopSplitParams & p, double exported_fraction)
+{
+  if (p.mode != TopSplitMode::Fixed) return Status::Ok();
+  if (!finite(exported_fraction) || std::abs(exported_fraction - p.fixed_left_fraction) > 1e-6)
+    return Status::Error(
+      "top_split_mode fixed: the left top cut was exported as " + pct(exported_fraction) + " % of the seam, not the fixed " +
+      pct(p.fixed_left_fraction) + " %; the fixed split is not reachable for this box (or was not honoured), refusing the plan");
+  return Status::Ok();
 }
 
 Status validateTopSplitParams(const TopSplitParams & p)
@@ -103,6 +134,12 @@ Status validateTopSplitParams(const TopSplitParams & p)
     return Status::Error("top_split_end_tolerance_m must be within (0, 0.05] m");
   if (!in(p.skip_right_top_fraction, 0.9, 1.0)) return Status::Error("top_split_skip_right_top_fraction must be within [0.9, 1.0]");
   if (!in(p.right_end_extension_m, 0.0, 0.02)) return Status::Error("top_split_right_end_extension_m must be within [0, 0.02] m");
+  if (!in(p.fixed_left_fraction, 0.5, 0.95) || !isTopSplitGridFraction(p.fixed_left_fraction))
+    return Status::Error("top_split_fixed_left_fraction must be within [0.5, 0.95] on the 5 % grid");
+  if (p.mode == TopSplitMode::Fixed && 1.0 - p.fixed_left_fraction < p.right_min_tail - 1e-9)
+    return Status::Error(
+      "top_split_mode fixed: the right tail " + pct(1.0 - p.fixed_left_fraction) + " % (1 - top_split_fixed_left_fraction) is below top_split_right_min_tail " +
+      pct(p.right_min_tail) + " %");
   const fs::path f(p.snapshot_file);
   if (!f.is_absolute() || f.extension() != ".json" || !f.has_filename())
     return Status::Error("top_split_snapshot_file must be an absolute .json path");
@@ -120,7 +157,20 @@ Status topSplitStartFraction(double a, double seam_length_m, const TopSplitParam
   if (!s) return s;
   if (!finite(a) || a < 0.0 || a > 1.0 + 1e-9) return Status::Error("left reach fraction " + std::to_string(a) + " is not within [0, 1]");
   if (!finite(seam_length_m) || !(seam_length_m > 0.05)) return Status::Error("the top seam is shorter than 50 mm or not finite");
-  out = std::clamp(a - p.overlap_m / seam_length_m, 0.05, 1.0 - p.right_min_tail);
+  const double raw = a - p.overlap_m / seam_length_m;
+  if (p.mode == TopSplitMode::Fixed)
+  {
+    // the fixed split must never be silently moved by the clamp
+    s = checkFixedLeftReach(p, a);
+    if (!s) return s;
+    if (raw < 0.05 - 1e-12 || raw > 1.0 - p.right_min_tail + 1e-12)
+      return Status::Error(
+        "top_split_mode fixed: the right start " + pct(raw) + " % of the seam (fixed left " + pct(a) + " % minus the " + mm(p.overlap_m) +
+        " mm overlap on a " + mm(seam_length_m) + " mm seam) is outside [5 %, " + pct(1.0 - p.right_min_tail) + " %]; refusing to clamp it");
+    out = raw;
+    return Status::Ok();
+  }
+  out = std::clamp(raw, 0.05, 1.0 - p.right_min_tail);
   return Status::Ok();
 }
 

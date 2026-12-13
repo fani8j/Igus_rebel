@@ -122,6 +122,7 @@ void CoordinatorNode::declareParameters()
   declare_parameter<double>("top_split_end_tolerance_m", TopSplitParams{}.end_tolerance_m);
   declare_parameter<double>("top_split_skip_right_top_fraction", TopSplitParams{}.skip_right_top_fraction);
   declare_parameter<double>("top_split_right_end_extension_m", TopSplitParams{}.right_end_extension_m);
+  declare_parameter<double>("top_split_fixed_left_fraction", TopSplitParams{}.fixed_left_fraction);
   declare_parameter<std::string>("top_split_snapshot_file", TopSplitParams{}.snapshot_file);
   // --- schedule mode (planning scope) ---
   declare_parameter<std::string>("schedule_mode", "phases");
@@ -129,6 +130,26 @@ void CoordinatorNode::declareParameters()
   declare_parameter<double>("sequence_delay_step_s", 1.0);
   declare_parameter<double>("sequence_max_delay_s", 60.0);
   declare_parameter<double>("sequence_dispatch_lead_s", 0.05);
+  // --- side-probe correction (planning scope; sequence schedule mode only; see side_probe.hpp and coordinator.yaml) ---
+  declare_parameter<std::string>("side_probe_mode_left", "off");       // off | measure_only | apply
+  declare_parameter<std::string>("side_probe_mode_right", "off");
+  declare_parameter<std::string>("side_probe_on_fail", "original");    // original | stop
+  declare_parameter<double>("side_probe_dwell_s", SideProbeParams{}.dwell_s);
+  declare_parameter<double>("side_probe_shift_move_s", SideProbeParams{}.shift_move_s);
+  declare_parameter<double>("side_probe_settle_s", SideProbeParams{}.settle_s);
+  declare_parameter<int>("side_probe_min_frames", SideProbeParams{}.min_frames);
+  declare_parameter<double>("side_probe_max_sd_mm", SideProbeParams{}.max_sd_mm);
+  declare_parameter<double>("side_probe_max_dev_mm", SideProbeParams{}.max_dev_mm);
+  declare_parameter<double>("side_probe_target_below_edge_mm", SideProbeParams{}.target_below_edge_mm);
+  declare_parameter<double>("side_probe_toward_mm_min", SideProbeParams{}.toward_min_mm);
+  declare_parameter<double>("side_probe_toward_mm_max", SideProbeParams{}.toward_max_mm);
+  declare_parameter<double>("side_probe_up_mm_min", SideProbeParams{}.up_min_mm);
+  declare_parameter<double>("side_probe_up_mm_max", SideProbeParams{}.up_max_mm);
+  declare_parameter<double>("side_probe_pose_tol_rad", SideProbeParams{}.pose_tol_rad);
+  declare_parameter<double>("side_probe_still_tol_rad", SideProbeParams{}.still_tol_rad);
+  declare_parameter<double>("side_probe_max_vel_rad_s", SideProbeParams{}.max_vel_rad_s);
+  declare_parameter<double>("side_probe_max_acc_rad_s2", SideProbeParams{}.max_acc_rad_s2);
+  declare_parameter<double>("side_probe_reserve_s", SideProbeParams{}.reserve_s);   // 0 = automatic
   // --- monitor / barriers (runtime) ---
   declare_parameter<double>("monitor_stop_distance_m", 0.03);
   declare_parameter<double>("joint_state_stale_s", 0.4);
@@ -145,6 +166,10 @@ void CoordinatorNode::declareParameters()
   declare_parameter<bool>("execution_enabled", false);
   declare_parameter<bool>("execute_phase_a_enabled", false);
   declare_parameter<bool>("execute_phase_b_enabled", false);
+  // debug stop: "none" | "approach" | "cut_start" (runtime; refused while executing). See debug_stop.hpp.
+  declare_parameter<std::string>("debug_stop_at", "none");
+  declare_parameter<double>("debug_start_tolerance_rad", 0.003);   // debug executions: barrier start-state error limit (> 0, <= barrier_start_tolerance_rad)
+  declare_parameter<double>("debug_return_max_age_s", 600.0);   // ~/debug_return only this long after the debug stop finished
   // --- wiring (read only) ---
   declare_parameter<std::string>("left_executor_ns", "/arm_left/box_h_cut_executor");
   declare_parameter<std::string>("right_executor_ns", "/arm_right/box_h_cut_executor");
@@ -206,7 +231,7 @@ rcl_interfaces::msg::SetParametersResult CoordinatorNode::onSetParameters(const 
     "execution_enabled", "execute_phase_a_enabled", "execute_phase_b_enabled", "monitor_stop_distance_m",
     "joint_state_stale_s", "tracking_stop_rad", "tracking_warn_rad", "barrier_joint_state_age_s",
     "barrier_start_tolerance_rad", "barrier_rest_velocity", "barrier_rest_duration_s", "barrier_timeout_s",
-    "start_delay_s", "external_snapshot_max_age_s", "allow_blocked_detection"};
+    "start_delay_s", "external_snapshot_max_age_s", "allow_blocked_detection", "debug_stop_at", "debug_return_max_age_s", "debug_start_tolerance_rad"};
   {
     // top_split_*: validate the resulting set as a whole (ranges, mode, absolute .json path)
     TopSplitParams cand = topSplitParams();
@@ -237,6 +262,7 @@ rcl_interfaces::msg::SetParametersResult CoordinatorNode::onSetParameters(const 
         else if (n == "top_split_end_tolerance_m") cand.end_tolerance_m = v;
         else if (n == "top_split_skip_right_top_fraction") cand.skip_right_top_fraction = v;
         else if (n == "top_split_right_end_extension_m") cand.right_end_extension_m = v;
+        else if (n == "top_split_fixed_left_fraction") cand.fixed_left_fraction = v;
       }
     }
     if (touched && (planning_.load() || executing_.load()))
@@ -251,9 +277,70 @@ rcl_interfaces::msg::SetParametersResult CoordinatorNode::onSetParameters(const 
       if (!vs) { r.successful = false; r.reason = vs.message; return r; }
     }
   }
+  {
+    // side_probe_*: validate the resulting set as a whole (modes, ranges); planning scope: rejected while busy
+    SideProbeMode ml = SideProbeMode::Off, mr = SideProbeMode::Off;
+    SideProbeFail pf = SideProbeFail::Original;
+    SideProbeParams cand;
+    Status cs = sideProbeConfig(ml, mr, pf, cand);   // the CURRENT values (a callback sees the old ones)
+    bool touched = false;
+    for (const auto & p : params)
+    {
+      const std::string & n = p.get_name();
+      if (n.rfind("side_probe_", 0) != 0) continue;
+      touched = true;
+      const auto t = p.get_type();
+      if (n == "side_probe_mode_left" || n == "side_probe_mode_right" || n == "side_probe_on_fail")
+      {
+        if (t != rclcpp::ParameterType::PARAMETER_STRING) { r.successful = false; r.reason = n + " must be a string"; return r; }
+        Status ms = n == "side_probe_on_fail" ? sideProbeFailFromString(p.as_string(), pf)
+                                              : sideProbeModeFromString(p.as_string(), n == "side_probe_mode_left" ? ml : mr);
+        if (!ms) { r.successful = false; r.reason = n + ": " + ms.message; return r; }
+      }
+      else if (n == "side_probe_min_frames")
+      {
+        if (t != rclcpp::ParameterType::PARAMETER_INTEGER) { r.successful = false; r.reason = n + " must be an integer"; return r; }
+        cand.min_frames = static_cast<int>(p.as_int());
+      }
+      else
+      {
+        if (t != rclcpp::ParameterType::PARAMETER_DOUBLE) { r.successful = false; r.reason = n + " must be a double"; return r; }
+        const double v = p.as_double();
+        if (n == "side_probe_dwell_s") cand.dwell_s = v;
+        else if (n == "side_probe_settle_s") cand.settle_s = v;
+        else if (n == "side_probe_shift_move_s") cand.shift_move_s = v;
+        else if (n == "side_probe_max_sd_mm") cand.max_sd_mm = v;
+        else if (n == "side_probe_max_dev_mm") cand.max_dev_mm = v;
+        else if (n == "side_probe_target_below_edge_mm") cand.target_below_edge_mm = v;
+        else if (n == "side_probe_toward_mm_min") cand.toward_min_mm = v;
+        else if (n == "side_probe_toward_mm_max") cand.toward_max_mm = v;
+        else if (n == "side_probe_up_mm_min") cand.up_min_mm = v;
+        else if (n == "side_probe_up_mm_max") cand.up_max_mm = v;
+        else if (n == "side_probe_pose_tol_rad") cand.pose_tol_rad = v;
+        else if (n == "side_probe_still_tol_rad") cand.still_tol_rad = v;
+        else if (n == "side_probe_max_vel_rad_s") cand.max_vel_rad_s = v;
+        else if (n == "side_probe_max_acc_rad_s2") cand.max_acc_rad_s2 = v;
+        else if (n == "side_probe_reserve_s") cand.reserve_s = v;
+        else { r.successful = false; r.reason = n + " is not a side_probe parameter"; return r; }
+      }
+    }
+    if (touched)
+    {
+      if (planning_.load() || executing_.load())
+      {
+        r.successful = false;
+        r.reason = "side_probe_* rejected: busy (planning or executing)";
+        return r;
+      }
+      const Status vs = validateSideProbeParams(cand);
+      if (!vs) { r.successful = false; r.reason = vs.message; return r; }
+    }
+    (void)cs;
+  }
   for (const auto & p : params)
   {
     const std::string & n = p.get_name();
+    if (n.rfind("side_probe_", 0) == 0) continue;   // validated above (negative values are legal here)
     if (n == "plan_retries")
     {
       if (p.get_type() != rclcpp::ParameterType::PARAMETER_INTEGER || p.as_int() < 0 || p.as_int() > 5)
@@ -269,6 +356,34 @@ rcl_interfaces::msg::SetParametersResult CoordinatorNode::onSetParameters(const 
       {
         r.successful = false;
         r.reason = "phase_order must be 'top_first' or 'side_first'";
+        return r;
+      }
+    }
+    else if (n == "debug_stop_at")
+    {
+      DebugStop m;
+      if (p.get_type() != rclcpp::ParameterType::PARAMETER_STRING)
+      {
+        r.successful = false;
+        r.reason = "debug_stop_at must be a string";
+        return r;
+      }
+      const Status ds = debugStopFromString(p.as_string(), m);
+      if (!ds) { r.successful = false; r.reason = ds.message; return r; }
+      if (executing_.load())
+      {
+        r.successful = false;
+        r.reason = "debug_stop_at rejected: busy (executing)";
+        return r;
+      }
+    }
+    else if (n == "debug_start_tolerance_rad")
+    {
+      if (p.get_type() != rclcpp::ParameterType::PARAMETER_DOUBLE || !std::isfinite(p.as_double()) || !(p.as_double() > 0.0) ||
+          p.as_double() > get_parameter("barrier_start_tolerance_rad").as_double())
+      {
+        r.successful = false;
+        r.reason = "debug_start_tolerance_rad must be a number > 0 and <= barrier_start_tolerance_rad";
         return r;
       }
     }
@@ -360,7 +475,7 @@ rcl_interfaces::msg::SetParametersResult CoordinatorNode::onSetParameters(const 
       const bool positive = n == "exact_distance_tolerance_m" || n == "sample_dt_s" || n == "max_joint_step_rad" ||
                             n == "external_snapshot_max_age_s" || n == "tip_on_line_tolerance_m" ||
                             n == "monitor_stop_distance_m" || n == "joint_state_stale_s" || n == "tracking_stop_rad" ||
-                            n == "barrier_joint_state_age_s" || n == "barrier_rest_duration_s";
+                            n == "barrier_joint_state_age_s" || n == "barrier_rest_duration_s" || n == "debug_return_max_age_s" || n == "debug_start_tolerance_rad";
       if (!std::isfinite(v) || v < 0.0 || (positive && v <= 0.0))
       {
         r.successful = false;
@@ -440,6 +555,9 @@ CoordinatorNode::CoordinatorNode(const rclcpp::NodeOptions & options) : rclcpp::
   srv_rearm_ = create_service<Trigger>(
     "~/rearm", [this](const std::shared_ptr<Trigger::Request> q, std::shared_ptr<Trigger::Response> r) { handleRearm(q, r); },
     rmw_qos_profile_services_default, cbg_exec_);
+  srv_debug_return_ = create_service<Trigger>(
+    "~/debug_return", [this](const std::shared_ptr<Trigger::Request> q, std::shared_ptr<Trigger::Response> r) { handleDebugReturn(q, r); },
+    rmw_qos_profile_services_default, cbg_exec_);
 
   report_pub_ = create_publisher<std_msgs::msg::String>("~/plan_report", rclcpp::QoS(1).reliable().transient_local());
   exec_report_pub_ = create_publisher<std_msgs::msg::String>("~/exec_report", rclcpp::QoS(20).reliable().transient_local());
@@ -450,6 +568,16 @@ CoordinatorNode::CoordinatorNode(const rclcpp::NodeOptions & options) : rclcpp::
   sub_opts.callback_group = cbg_js_;
   js_sub_ = create_subscription<sensor_msgs::msg::JointState>(
     "/joint_states", rclcpp::QoS(10), [this](const sensor_msgs::msg::JointState::SharedPtr m) { onJointState(m); }, sub_opts);
+
+  // Side-probe measurements (passive; only stored while an execution is in a measure dwell, see sequence_mode.cpp)
+  rclcpp::SubscriptionOptions probe_opts;
+  probe_opts.callback_group = cbg_io_;
+  for (size_t i = 0; i < 2; ++i)
+  {
+    const std::string topic = std::string("/side_cut_vision/arm_") + (i == 0 ? "left" : "right") + "/measurement";
+    probe_sub_[i] = create_subscription<std_msgs::msg::String>(
+      topic, rclcpp::QoS(20).reliable(), [this, i](const std_msgs::msg::String::SharedPtr m) { onProbeMeasurement(i, m); }, probe_opts);
+  }
 
   const double rate = std::max(1.0, pd("monitor_rate_hz"));
   monitor_timer_ = create_wall_timer(std::chrono::duration<double>(1.0 / rate), [this]() { monitorTick(); }, cbg_monitor_);
@@ -589,6 +717,7 @@ Status CoordinatorNode::addCartonFromArmScenes(planning_scene::PlanningScenePtr 
     bool found = false;
     Eigen::Isometry3d world = Eigen::Isometry3d::Identity();
     Eigen::Vector3d size = Eigen::Vector3d::Zero();
+    CartonShrink shrink;
   } seen[2];
   int k = 0;
   for (ArmIo * io : {&left_, &right_})
@@ -617,6 +746,21 @@ Status CoordinatorNode::addCartonFromArmScenes(planning_scene::PlanningScenePtr 
       // The per-arm scene's `world` is that arm's base frame: bring the box into the dual world.
       seen[k].world = urdfBaseToWorld(*io) * toIso(o.pose) * toIso(o.primitive_poses[0]);
       seen[k].size = Eigen::Vector3d(o.primitives[0].dimensions[0], o.primitives[0].dimensions[1], o.primitives[0].dimensions[2]);
+      // Operator toward offset: the executor's box is shrunk on its left face; read the CURRENT offset and
+      // refuse on any mismatch with the box's tag (fail closed, also if the parameter is unreadable).
+      auto preq = std::make_shared<rcl_interfaces::srv::GetParameters::Request>();
+      preq->names = {"left_cut_offset_toward_m"};
+      std::string perr;
+      auto presp = callService<rcl_interfaces::srv::GetParameters>(io->get_params, preq, 10.0, perr);
+      if (!presp) return Status::Error(io->side + " executor left_cut_offset_toward_m: " + perr);
+      double toward = 0.0;
+      if ((*presp)->values.size() != 1) return Status::Error(io->side + " executor left_cut_offset_toward_m: bad reply");
+      const auto & pv = (*presp)->values[0];
+      if (pv.type == rcl_interfaces::msg::ParameterType::PARAMETER_DOUBLE) toward = pv.double_value;
+      else if (pv.type == rcl_interfaces::msg::ParameterType::PARAMETER_INTEGER) toward = static_cast<double>(pv.integer_value);
+      else return Status::Error(io->side + " executor left_cut_offset_toward_m is not readable (type " + std::to_string(pv.type) + ")");
+      Status ts = parseCartonShrink(o.type.key, toward, seen[k].shrink);
+      if (!ts) return Status::Error(io->side + ": " + ts.message);
       seen[k].found = true;
     }
     ++k;
@@ -627,14 +771,17 @@ Status CoordinatorNode::addCartonFromArmScenes(planning_scene::PlanningScenePtr 
       return Status::Error(std::string("carton '") + id + "' missing in the " + (seen[0].found ? "right" : "left") + " arm's scene");
     return Status::Ok();
   }
-  Status s = checkBoxConsistency(
-    seen[0].world, seen[0].size, seen[1].world, seen[1].size, pd("carton_consistency_tol_m"),
-    pd("carton_consistency_tol_rad"), &center_diff_m, &rot_diff_rad);
+  // Un-shrink each arm's box, check consistency on the real carton, then build the dual world carton with both
+  // arms' face shrinks (left arm: carton left face, right arm: carton right face). No shrink: the left box as before.
+  Eigen::Isometry3d dual_world;
+  Eigen::Vector3d dual_size;
+  Status s = buildDualCarton(
+    seen[0].world, seen[0].size, seen[0].shrink, seen[1].world, seen[1].size, seen[1].shrink,
+    pd("carton_consistency_tol_m"), pd("carton_consistency_tol_rad"), dual_world, dual_size, &center_diff_m, &rot_diff_rad);
   if (!s) return s;
-  // The left arm's scene IS the dual world; the consistency check above ties the right arm's to it.
   scene->getWorldNonConst()->removeObject(id);
   scene->getWorldNonConst()->addToObject(
-    id, std::make_shared<shapes::Box>(seen[0].size.x(), seen[0].size.y(), seen[0].size.z()), seen[0].world);
+    id, std::make_shared<shapes::Box>(dual_size.x(), dual_size.y(), dual_size.z()), dual_world);
   return Status::Ok();
 }
 
@@ -675,6 +822,8 @@ template std::optional<dual_cut_msgs::srv::PlanFromState::Response::SharedPtr> C
   rclcpp::Client<dual_cut_msgs::srv::PlanFromState>::SharedPtr, dual_cut_msgs::srv::PlanFromState::Request::SharedPtr, double, std::string &);
 template std::optional<dual_cut_msgs::srv::GetPlannedSolution::Response::SharedPtr> CoordinatorNode::callService<dual_cut_msgs::srv::GetPlannedSolution>(
   rclcpp::Client<dual_cut_msgs::srv::GetPlannedSolution>::SharedPtr, dual_cut_msgs::srv::GetPlannedSolution::Request::SharedPtr, double, std::string &);
+template std::optional<rcl_interfaces::srv::GetParameters::Response::SharedPtr> CoordinatorNode::callService<rcl_interfaces::srv::GetParameters>(
+  rclcpp::Client<rcl_interfaces::srv::GetParameters>::SharedPtr, rcl_interfaces::srv::GetParameters::Request::SharedPtr, double, std::string &);
 
 Status CoordinatorNode::setExecutorParams(ArmIo & io, const std::vector<std::string> & kv)
 {
@@ -761,6 +910,7 @@ TopSplitParams CoordinatorNode::topSplitParams() const
   p.end_tolerance_m = pd("top_split_end_tolerance_m");
   p.skip_right_top_fraction = pd("top_split_skip_right_top_fraction");
   p.right_end_extension_m = pd("top_split_right_end_extension_m");
+  p.fixed_left_fraction = pd("top_split_fixed_left_fraction");
   p.snapshot_file = ps("top_split_snapshot_file");
   return p;
 }
@@ -995,6 +1145,7 @@ void CoordinatorNode::handlePlanChain(const std::shared_ptr<Trigger::Request>, s
         // every attempt starts clean (rearm-equivalent reset of the retained plan state), same snapshot
         std::lock_guard<std::mutex> lk(data_mutex_);
         retained_ = Retained{};
+        debug_ret_ = DebugReturn{};   // a new plan: the debug return of an earlier test is gone
         phase_validated_ = false;
       }
       {
@@ -1075,6 +1226,7 @@ void CoordinatorNode::handlePlanChain(const std::shared_ptr<Trigger::Request>, s
                      "' used" + how + " (" + describeAttempts(failed) + "); " + res->message;
       RCLCPP_WARN(get_logger(), "plan order fallback: '%s' used after %zu refused attempt(s): %s", chain[used].name.c_str(), failed.size(), describeAttempts(failed, 400).c_str());
     }
+    if (side_probe_phases_ignored_) res->message += " [SIDE PROBE NOT PERFORMED: phases-schedule plan]";
     std::ostringstream pt;
     pt << std::fixed << std::setprecision(1) << " [planning " << total_s << " s]";
     res->message += pt.str();
@@ -1100,6 +1252,8 @@ void CoordinatorNode::handlePlanChain(const std::shared_ptr<Trigger::Request>, s
     o << std::setprecision(6) << "\"plan_total_s\":" << total_s << ",\"plan_variant_used\":"
       << (s.ok && used < chain.size() ? "\"" + jsonEscape(chain[used].name) + "\"" : std::string("null")) << ",\"plan_attempts_failed\":"
       << failed.size() << ",\"plan_attempts_summary\":\"" << jsonEscape(describeAttempts(failed, 400)) << "\"";
+    if (s.ok && side_probe_phases_ignored_)
+      o << ",\"side_probe_ignored\":\"the plan is a phases-schedule plan: the side-probe correction works in the sequence schedule only and is NOT performed\"";
     amendPlanReport(o.str());
   }
   if (detection_.state == DetectionPermission::State::Blocked)
@@ -1128,13 +1282,13 @@ void CoordinatorNode::amendPlanReport(const std::string & members)
   report_pub_->publish(m);
 }
 
-Status CoordinatorNode::verifyExecutorPlans(uint64_t left_seq, uint64_t right_seq)
+Status CoordinatorNode::verifyExecutorPlans(uint64_t left_seq, uint64_t right_seq, double timeout_s)
 {
   for (auto [io, want] : {std::pair<ArmIo *, uint64_t>{&left_, left_seq}, std::pair<ArmIo *, uint64_t>{&right_, right_seq}})
   {
     std::string err;
     auto r = callService<dual_cut_msgs::srv::GetPlannedSolution>(
-      io->get_plan, std::make_shared<dual_cut_msgs::srv::GetPlannedSolution::Request>(), 30.0, err);
+      io->get_plan, std::make_shared<dual_cut_msgs::srv::GetPlannedSolution::Request>(), timeout_s, err);
     if (!r) return Status::Error(io->side + " executor plan mismatch: cannot read the executor's retained plan: " + err);
     if (!(*r)->success)
       return Status::Error(io->side + " retained executor plan is missing (expected plan_seq " + std::to_string(want) + "): " + (*r)->message);
@@ -1152,6 +1306,7 @@ Status CoordinatorNode::planImpl(const PlanVariant & variant, std::string & summ
   detection_ = DetectionPermission{};
   detection_json_.clear();
   attempt_detail_json_.clear();
+  side_probe_phases_ignored_ = false;
   Status s = ensureModel();
   if (!s) return s;
 
@@ -1202,7 +1357,9 @@ Status CoordinatorNode::planImpl(const PlanVariant & variant, std::string & summ
   // the detector's cut_permission of the source snapshot: the plan runs, the report and ~/execute carry the verdict
   detection_ = parseDetectionPermission(source_text);
   detection_json_ = detectionPermissionJson(detection_, pb("honor_detection_override"));
-  const bool left_max = tsp.mode == TopSplitMode::LeftMax;
+  // "derived split": left_max and fixed both derive the right snapshot from the left reach (fixed: the reach is the fixed fraction)
+  const bool left_max = derivedSplitMode(tsp.mode);
+  const bool fixed_split = tsp.mode == TopSplitMode::Fixed;
   // sequence variants never reach the phases code below; the phase order of a phases variant comes from the chain entry
   const std::string phase_order = variant.sequence ? ps("phase_order") : variant.phase_order;
   if (phase_order != "top_first" && phase_order != "side_first")
@@ -1215,6 +1372,9 @@ Status CoordinatorNode::planImpl(const PlanVariant & variant, std::string & summ
   // Executor parameter lists. Every list ends with middle_cut_reverse_travel=false unless it is the right arm's
   // phase B of left_max (a previous left_max run must never leak "true" into another pattern).
   const std::string kReverseOff = "middle_cut_reverse_travel=false";
+  // Every list sets top_cut_max_cut_fraction back to 1.0 except the fixed-mode left top list, so a fixed run never leaks
+  // into a later plan (the executor refuses every other cut path while it is < 1.0).
+  const std::string kMaxOff = "top_cut_max_cut_fraction=1.0";
   auto fmt = [](double v)
   {
     std::ostringstream o;
@@ -1230,6 +1390,19 @@ Status CoordinatorNode::planImpl(const PlanVariant & variant, std::string & summ
     return base;
   };
   const std::string src_param = "external_snapshot_file=" + source_path;
+  // left top list (phase A of top_first / the top job of the sequence schedule): left_max = reach as far as possible down to
+  // left_min_fraction; fixed = exactly the fixed fraction (min = max); half = the configured list
+  auto leftTopList = [&]() -> std::vector<std::string>
+  {
+    if (fixed_split)
+      return with(configured("left_phase_a_params"),
+                  {"cut_pattern=middle_only", "middle_seam_stop=end", kReverseOff, "top_cut_min_cut_fraction=" + fmt(tsp.fixed_left_fraction),
+                   "top_cut_max_cut_fraction=" + fmt(tsp.fixed_left_fraction)});
+    if (left_max)
+      return with(configured("left_phase_a_params"),
+                  {"cut_pattern=middle_only", "middle_seam_stop=end", kReverseOff, "top_cut_min_cut_fraction=" + fmt(tsp.left_min_fraction), kMaxOff});
+    return with(configured("left_phase_a_params"), {kReverseOff, kMaxOff});
+  };
 
   // shared state of the left_max hand-off (left phase A export -> right phase B derived snapshot)
   struct LeftReach
@@ -1252,19 +1425,26 @@ Status CoordinatorNode::planImpl(const PlanVariant & variant, std::string & summ
   std::function<void(const Status &, const ArmPlan &)> left_after_a;
   if (left_max)
   {
-    left_a = with(configured("left_phase_a_params"),
-                  {"cut_pattern=middle_only", "middle_seam_stop=end", kReverseOff,
-                   "top_cut_min_cut_fraction=" + fmt(tsp.left_min_fraction)});
-    left_b = [&](std::vector<std::string> & out) { out = with(configured("left_phase_b_params"), {kReverseOff}); return Status::Ok(); };
+    left_a = leftTopList();
+    left_b = [&](std::vector<std::string> & out) { out = with(configured("left_phase_b_params"), {kReverseOff, kMaxOff}); return Status::Ok(); };
     left_after_a = [&](const Status & st, const ArmPlan & plan)
     {
       LeftReach r;
       r.ok = st.ok;
       r.fraction = plan.middle_cut_fraction;
       r.message = st.message;
+      if (r.ok)
+      {
+        const Status fs = checkFixedLeftReach(tsp, r.fraction);   // fixed mode: fail closed if the left did not cut exactly F
+        if (!fs)
+        {
+          r.ok = false;
+          r.message = fs.message;
+        }
+      }
       left_a_promise.set_value(r);
     };
-    right_a = with(configured("right_phase_a_params"), {kReverseOff, src_param});
+    right_a = with(configured("right_phase_a_params"), {kReverseOff, src_param, kMaxOff});
     right_b = [&](std::vector<std::string> & out) -> Status
     {
       if (left_a_future.wait_for(std::chrono::duration<double>(wait_s)) != std::future_status::ready)
@@ -1282,16 +1462,16 @@ Status CoordinatorNode::planImpl(const PlanVariant & variant, std::string & summ
       split_info.right_end_extension_m = tsp.right_end_extension_m;
       out = with(configured("right_phase_b_params"),
                  {"cut_pattern=middle_only", "middle_seam_stop=end", "middle_cut_reverse_travel=true", "top_cut_min_cut_fraction=1.0",
-                  "external_snapshot_file=" + tsp.snapshot_file});
+                  "external_snapshot_file=" + tsp.snapshot_file, kMaxOff});
       return Status::Ok();
     };
   }
   else
   {
-    left_a = with(configured("left_phase_a_params"), {kReverseOff});
-    left_b = [&](std::vector<std::string> & out) { out = with(configured("left_phase_b_params"), {kReverseOff}); return Status::Ok(); };
-    right_a = with(configured("right_phase_a_params"), {kReverseOff, src_param});
-    right_b = [&](std::vector<std::string> & out) { out = with(configured("right_phase_b_params"), {kReverseOff, src_param}); return Status::Ok(); };
+    left_a = leftTopList();
+    left_b = [&](std::vector<std::string> & out) { out = with(configured("left_phase_b_params"), {kReverseOff, kMaxOff}); return Status::Ok(); };
+    right_a = with(configured("right_phase_a_params"), {kReverseOff, src_param, kMaxOff});
+    right_b = [&](std::vector<std::string> & out) { out = with(configured("right_phase_b_params"), {kReverseOff, src_param, kMaxOff}); return Status::Ok(); };
   }
 
   // --- 1c. schedule mode: sequence (each arm back to back, see sequence_mode.cpp) or today's phases ---
@@ -1318,18 +1498,15 @@ Status CoordinatorNode::planImpl(const PlanVariant & variant, std::string & summ
     in.max_delay_s = pd("sequence_max_delay_s");
     // the LEFT arm's job order: face then top (today), or top then face (variant sequence_left_top_first). The right
     // arm keeps its order (top remainder, then face).
-    const std::vector<std::string> left_face_list = with(configured("left_phase_b_params"), {kReverseOff});
-    const std::vector<std::string> left_top_list =
-      left_max ? with(configured("left_phase_a_params"),
-                      {"cut_pattern=middle_only", "middle_seam_stop=end", kReverseOff, "top_cut_min_cut_fraction=" + fmt(tsp.left_min_fraction)})
-               : with(configured("left_phase_a_params"), {kReverseOff});
+    const std::vector<std::string> left_face_list = with(configured("left_phase_b_params"), {kReverseOff, kMaxOff});
+    const std::vector<std::string> left_top_list = leftTopList();
     const LeftJobOrder left_order = orderLeftJobs(variant.left_top_first, left_face_list, left_top_list, kHomeOff, kHomeOn);
     in.left_job1 = left_order.job1;
     in.left_job2 = left_order.job2;
     in.left_job1_label = left_order.job1_label;
     in.left_job2_label = left_order.job2_label;
     in.left_top_first = left_order.top_first;
-    in.right_job2 = with(configured("right_phase_a_params"), {kReverseOff, src_param, kHomeOn});
+    in.right_job2 = with(configured("right_phase_a_params"), {kReverseOff, src_param, kMaxOff, kHomeOn});
     if (left_max)
     {
       in.left_after_top = [&](const Status & st, const ArmPlan & plan)
@@ -1338,6 +1515,15 @@ Status CoordinatorNode::planImpl(const PlanVariant & variant, std::string & summ
         r.ok = st.ok;
         r.fraction = plan.middle_cut_fraction;
         r.message = st.message;
+        if (r.ok)
+        {
+          const Status fs = checkFixedLeftReach(tsp, r.fraction);   // fixed mode: fail closed if the left did not cut exactly F
+          if (!fs)
+          {
+            r.ok = false;
+            r.message = fs.message;
+          }
+        }
         seq_promise.set_value(r);
       };
       in.right_job1 = [&](std::vector<std::string> & out, bool & skip) -> Status
@@ -1347,7 +1533,7 @@ Status CoordinatorNode::planImpl(const PlanVariant & variant, std::string & summ
           return Status::Error("right job 1: timeout waiting for the left arm's top job export");
         const LeftReach lr = seq_future.get();
         if (!lr.ok) return Status::Error("right job 1 not planned: the left arm's top job failed (" + lr.message + ")");
-        if (skipRightTop(lr.fraction, tsp.skip_right_top_fraction))
+        if (skipRightTopFor(tsp, lr.fraction))   // never in fixed mode
         {
           // the left top covers the seam: no right top, no derived snapshot
           skip = true;
@@ -1367,7 +1553,7 @@ Status CoordinatorNode::planImpl(const PlanVariant & variant, std::string & summ
         split_info.right_end_extension_m = tsp.right_end_extension_m;
         out = with(configured("right_phase_b_params"),
                    {"cut_pattern=middle_only", "middle_seam_stop=end", "middle_cut_reverse_travel=true", "top_cut_min_cut_fraction=1.0",
-                    "external_snapshot_file=" + tsp.snapshot_file, kHomeOff});
+                    "external_snapshot_file=" + tsp.snapshot_file, kMaxOff, kHomeOff});
         return Status::Ok();
       };
     }
@@ -1376,7 +1562,7 @@ Status CoordinatorNode::planImpl(const PlanVariant & variant, std::string & summ
       in.right_job1 = [&](std::vector<std::string> & out, bool & skip) -> Status
       {
         skip = false;
-        out = with(configured("right_phase_b_params"), {kReverseOff, src_param, kHomeOff});
+        out = with(configured("right_phase_b_params"), {kReverseOff, src_param, kMaxOff, kHomeOff});
         return Status::Ok();
       };
     }
@@ -1398,6 +1584,24 @@ Status CoordinatorNode::planImpl(const PlanVariant & variant, std::string & summ
     const SeqOutcome so = planSequence(in, summary);
     attempt_detail_json_ = so.fallback_json;
     return so.status;   // a refused sequence attempt (also "no safe schedule") is handled by the plan fallback chain
+  }
+
+  // The side-probe correction exists in the sequence schedule only. A phases plan (also the fallback after a refused sequence attempt) cannot do
+  // it: policy stop refuses the plan (fail closed), policy original plans it without the probe and says so loudly (log, report, plan message).
+  {
+    SideProbeMode ml = SideProbeMode::Off, mr = SideProbeMode::Off;
+    SideProbeFail pf = SideProbeFail::Original;
+    SideProbeParams pp;
+    const Status sc = sideProbeConfig(ml, mr, pf, pp);
+    if (!sc) return Status::Error("side probe parameters: " + sc.message);
+    if (ml != SideProbeMode::Off || mr != SideProbeMode::Off)
+    {
+      const std::string note = "side probe requested (left " + std::string(toString(ml)) + ", right " + toString(mr) +
+                               ") but this is a phases-schedule plan: the side probe works in the sequence schedule only";
+      if (pf == SideProbeFail::Stop) return Status::Error(note + "; side_probe_on_fail=stop refuses the plan");
+      RCLCPP_ERROR(get_logger(), "SIDE PROBE NOT PERFORMED: %s. The side strokes run as planned.", note.c_str());
+      side_probe_phases_ignored_ = true;
+    }
   }
 
   // From here on: schedule_mode phases. A previous (sequence) attempt may have left return_home_after_cut=false on an
@@ -1477,6 +1681,7 @@ Status CoordinatorNode::planImpl(const PlanVariant & variant, std::string & summ
   rep << "{\"executor_calls\":{\"wall_s\":" << plan_wall_s << ",\"left\":{\"A_s\":" << pl.a_seconds << ",\"B_s\":" << pl.b_seconds
       << "},\"right\":{\"A_s\":" << pr.a_seconds << ",\"B_s\":" << pr.b_seconds << "}}";
   rep << ",\"phase_order\":\"" << phase_order << "\"";
+  rep << ",\"debug_stop_at\":\"" << ps("debug_stop_at") << "\"";
   rep << ",\"plan_retry\":" << (retry_json_.empty() ? std::string("null") : retry_json_);
   rep << ",\"plan_fallback\":" << (fallback_json_.empty() ? std::string("null") : fallback_json_);
   rep << ",\"detection\":" << (detection_json_.empty() ? std::string("null") : detection_json_);
@@ -1486,6 +1691,7 @@ Status CoordinatorNode::planImpl(const PlanVariant & variant, std::string & summ
     rep << ",\"left_reach_fraction\":" << split_info.left_reach << ",\"start_fraction\":" << split_info.start_fraction
         << ",\"derived_file\":\"" << jsonEscape(tsp.snapshot_file) << "\"";
   if (split_info.derived && split_info.right_end_extension_m > 0.0) rep << ",\"right_end_extension_m\":" << split_info.right_end_extension_m;
+  if (fixed_split) rep << ",\"fixed_left_fraction\":" << tsp.fixed_left_fraction;
   rep << "}";
   auto finishReport = [&](bool ok, const std::string & msg)
   {
@@ -1551,7 +1757,8 @@ Status CoordinatorNode::planImpl(const PlanVariant & variant, std::string & summ
       return projectCutLineOnSeam(lines[0], w0, w1, iv);
     };
     SeamInterval li, ri;
-    Status st = topInterval(side_first ? pl.b : pl.a, left_, side_first ? "left phase B" : "left phase A", li);
+    Status st = checkFixedLeftReach(tsp, (side_first ? pl.b : pl.a).middle_cut_fraction);   // fixed mode: exactly the fixed fraction
+    if (st) st = topInterval(side_first ? pl.b : pl.a, left_, side_first ? "left phase B" : "left phase A", li);
     if (st) st = topInterval(side_first ? pr.a : pr.b, right_, side_first ? "right phase A" : "right phase B", ri);
     if (!st) return fail(st);
     TopCoverage cov;
@@ -1680,6 +1887,8 @@ Status CoordinatorNode::planImpl(const PlanVariant & variant, std::string & summ
   }
 
   // --- 7. retain and display ---
+  Retained dbg_check;   // debug_stop_at validation (outside the data lock: it runs the validator)
+  debugValidate(*validator, set.a, false, 0.0, dbg_check);
   {
     std::lock_guard<std::mutex> lk(data_mutex_);
     retained_.valid = true;
@@ -1694,6 +1903,11 @@ Status CoordinatorNode::planImpl(const PlanVariant & variant, std::string & summ
     retained_.measured_right = qr;
     retained_.snapshot_age_at_plan_s = age_max;
     retained_.summary = sum.str();
+    retained_.debug_goals = dbg_check.debug_goals;
+    retained_.debug_checked_mode = dbg_check.debug_checked_mode;
+    retained_.debug_stop_ok = dbg_check.debug_stop_ok;
+    retained_.debug_return_ok = dbg_check.debug_return_ok;
+    retained_.debug_message = dbg_check.debug_message;
     phase_validated_ = true;
   }
   publishDisplay(set, ql, qr);

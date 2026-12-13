@@ -24,6 +24,8 @@
 #include <moveit/task_constructor/stages/move_to.h>
 #include <moveit/task_constructor/stages/move_relative.h>
 #include <moveit/task_constructor/task.h>
+#include <igus_step_msgs/srv/execute_step.hpp>
+#include <moveit_task_constructor_msgs/action/execute_task_solution.hpp>
 #include <moveit_task_constructor_msgs/msg/solution.hpp>
 #include <moveit_task_constructor_msgs/msg/task_description.hpp>
 #include <moveit_msgs/msg/collision_object.hpp>
@@ -32,6 +34,7 @@
 #include <dual_cut_msgs/srv/get_planned_solution.hpp>
 #include <dual_cut_msgs/srv/plan_from_state.hpp>
 #include <rclcpp/rclcpp.hpp>
+#include <rclcpp_action/rclcpp_action.hpp>
 #include <sensor_msgs/msg/joint_state.hpp>
 #include <std_msgs/msg/string.hpp>
 #include <std_srvs/srv/trigger.hpp>
@@ -40,23 +43,34 @@
 #include <boost/property_tree/ptree.hpp>
 #include "igus_rebel_moveit_config/carton_height.hpp"
 #include "igus_rebel_moveit_config/rebel_analytic_ik.hpp"
+#include "igus_rebel_moveit_config/left_angled_blade.hpp"
+#include "igus_rebel_moveit_config/left_diagonal_entry.hpp"
+#include "igus_rebel_moveit_config/side_edge_lift.hpp"
 #include "igus_rebel_moveit_config/left_blade_cap.hpp"
 #include "igus_rebel_moveit_config/left_contact_travel.hpp"
 #include "igus_rebel_moveit_config/left_cut_direction.hpp"
 #include "igus_rebel_moveit_config/left_cut_gate_trim.hpp"
+#include "igus_rebel_moveit_config/left_crossing_hold.hpp"
 #include "igus_rebel_moveit_config/left_cut_patch.hpp"
 #include "igus_rebel_moveit_config/left_varying_chain.hpp"
 #include "igus_rebel_moveit_config/middle_cut_sag.hpp"
+#include "igus_rebel_moveit_config/carton_face_shrink.hpp"
+#include "igus_rebel_moveit_config/side_cut_offset.hpp"
+#include "igus_rebel_moveit_config/top_cut_offset.hpp"
 #include "igus_rebel_moveit_config/snapshot_frame.hpp"
 #include "igus_rebel_moveit_config/snapshot_top_face.hpp"
 #include "igus_rebel_moveit_config/top_cut_descent.hpp"
+#include "igus_rebel_moveit_config/middle_cut_start_stop.hpp"
 #include "igus_rebel_moveit_config/plan_export.hpp"
+#include "igus_rebel_moveit_config/step_exec.hpp"
 #include "igus_rebel_moveit_config/probe_scene_objects.hpp"
 #include "igus_rebel_moveit_config/transit_unwind.hpp"
 #include <algorithm>
 #include <array>
 #include <atomic>
 #include <chrono>
+#include <deque>
+#include <random>
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
@@ -1043,6 +1057,9 @@ struct SegmentPlanOptions {
   // Staged top cut approach: stop after the aligned hover above the segment start (and the
   // pre-cut dwell); the hover pose is returned through hover_start_out.
   bool stop_at_hover_start{false};
+  // left_debug_stop_at_cut_start second run: plan up to and including the ENTRY stage only (no cut stroke, no finish,
+  // no restore of the contact allowance, no return home).
+  bool stop_at_cut_start{false};
   geometry_msgs::msg::PoseStamped* hover_start_out{nullptr};
   // Taught top-cut depth (metres, + = deeper along -surface_normal): added to the MIDDLE seam
   // cut start/end targets only (hover poses unchanged). The lift/finish hover stays at
@@ -1111,6 +1128,10 @@ struct LeftVaryingStation {
   double tilt_deg{0.0}, pitch_deg{0.0}, yaw_deg{0.0}, theta_p_deg{0.0}, blade_deviation_deg{0.0};
   std::size_t station_index{0};  // index within the FULL station list s_0..s_N
   std::vector<double> joints;    // the replayed stroke's IK branch at this station (group order)
+  // left_crossing_hold.hpp: shift along the surface normal already contained in `position` (0 with the hold off)
+  // and the crossing depth below the top edge of the reference (target down-angle, zero deviation) stroke here.
+  double crossing_lift_m{0.0};
+  double crossing_reference_depth_m{0.0};
 };
 struct LeftVaryingPlan {
   std::vector<LeftVaryingStation> stations;  // the planned interval [s_i, s_j] only
@@ -1152,6 +1173,13 @@ struct LeftVaryingPlan {
   // front): physical = physical_origin_m + physical_sign * s; the search's minimum kept length.
   bool travel_reverse{false};
   double physical_origin_m{0.0}, physical_sign{1.0}, min_kept_length_m{0.0};
+  // Blade crossing (left_crossing_hold.hpp). Measured and logged on the retained stroke whenever
+  // crossing_face_valid; the positions are only changed when crossing_hold is set. Seam and band are travel
+  // coordinates (s = 0 at span_origin, along travel_dir). crossing_reference_valid: target down-angle > 0.
+  bool crossing_face_valid{false}, crossing_hold{false}, crossing_reference_valid{false};
+  left_crossing_hold::Face crossing_face;
+  double crossing_seam_s_m{0.0}, crossing_band_lo_m{0.0}, crossing_band_hi_m{0.0};
+  double crossing_target_down_deg{0.0}, crossing_max_lift_cap_m{0.0};
 };
 // left_cut_extend_to_corners geometry handed to searchLeftVaryingOrientation. Arc positions are
 // metres along the candidate line measured from its START (the first point the blade reaches:
@@ -1243,6 +1271,12 @@ struct Snapshot {
   bool has_support_depth{false};
   double support_depth_below_top_m{std::numeric_limits<double>::quiet_NaN()};
   std::string support_depth_source;
+  // Optional snapshot key side_edge_lift_m (side_edge_lift.hpp), stored for the EXECUTOR-labelled left /
+  // right face (swapped with snapshot_relabel rotate_180). Absent or malformed = no lift.
+  bool has_side_edge_lift{false};
+  double side_edge_lift_left_m{0.0};
+  double side_edge_lift_right_m{0.0};
+  std::string side_edge_lift_note;  // set when the key was present but malformed (ignored)
 };
 // Staged cut-debug session: start planned -> start executed (explicit dispatch) ->
 // start observation saved (teleop to the endpoint, then save completes the record).
@@ -1339,10 +1373,14 @@ struct TopCutStagedInfo {
 // entries change only through the parameter callback, under plan_mutex_, and clear any
 // retained plan. See kParameterTable in BoxHCutExecutor for scopes and defaults.
 struct PlannerSettings {
+  std::string left_entry_mode{"lateral"};
   std::string planning_group, planning_frame, tool_link, planning_pipeline, chomp_pipeline,
     pilz_pipeline, carton_collision_id, camera_pole_topic, side_cut_orientation_mode;
+  // Step execution (~/execute_next_planned_step) and replan-from-pose: see step_exec.hpp.
+  double step_start_tolerance_rad{0.005}, step_session_max_snapshot_age_s{900.0}, step_settle_s{0.3},
+    step_max_velocity_rad_s{0.01}, step_debug_pre_send_delay_s{0.0};
   double external_snapshot_max_age_s{0.0}, carton_height_m{0.0}, carton_height_max_m{2.0}, hover_clearance_m{0.0},
-    left_lateral_standoff_m{0.0}, cut_clearance_m{0.0}, middle_cut_clearance_m{0.0},
+    left_lateral_standoff_m{0.0}, left_entry_hover_height_m{0.020}, cut_clearance_m{0.0}, middle_cut_clearance_m{0.0},
     middle_entry_alignment_m{0.0}, debug_motion_distance_m{0.0},
     debug_motion_clearance_m{0.0}, cartesian_step_m{0.0}, planning_timeout_s{0.0},
     velocity_scaling{0.0}, acceleration_scaling{0.0}, transit_velocity_scaling{0.0},
@@ -1398,6 +1436,7 @@ struct PlannerSettings {
   double side_tape_withdraw_min_clearance_m{0.001};
   double top_cut_pre_transit_lift_min_fraction{0.5};
   double top_cut_min_cut_fraction{0.5};
+  double top_cut_max_cut_fraction{1.0};
   // middle_only fraction descent (plan_h_cut): a failure BEFORE the cut stroke whose inputs do not depend on the cut
   // length (approach/align transit, its wrist gate) ends the 5 % descent early (top_cut_descent.hpp).
   bool top_cut_fraction_descent_stop_on_fraction_independent_failure{true};
@@ -1414,6 +1453,16 @@ struct PlannerSettings {
   // Left side cut reverse patch (left_cut_patch.hpp): after the forward corner-to-corner stroke, a
   // short REVERSE stroke covers an uncut back end larger than left_cut_patch_min_gap_m.
   bool left_cut_patch_enabled{false};
+  // Opt-in side edge lift (side_edge_lift.hpp): the side cut's `up` offset also adds the snapshot's
+  // measured side_edge_lift_m of this face. Varying-orientation search only.
+  bool left_cut_side_edge_lift_enabled{false};
+  // Opt-in blade-crossing hold (left_crossing_hold.hpp): each station of the varying left cut is shifted along the
+  // surface normal so the knife axis crosses the side face at the height of a target_down_deg / zero-deviation stroke.
+  // A shift above left_cut_crossing_max_lift_m is refused, never clamped.
+  bool left_cut_hold_crossing_enabled{false};
+  // Rotated-carton levers for the left angled side cut (all OFF by default = plans unchanged).
+  bool left_varying_rank_band_angle_first{false};
+  double left_cut_crossing_max_lift_m{0.005};
   double left_cut_patch_min_gap_m{0.015}, left_cut_patch_overlap_m{0.015};
   // Left cut gate trim (left_cut_gate_trim.hpp): after a collision-gate contact inside the forward
   // left cut stroke of the varying corner-to-corner cut, shorten the cut at the nearer end to
@@ -1443,12 +1492,17 @@ struct PlannerSettings {
   double pre_cut_stabilization_duration_s{0.0}, left_side_cut_tilt_deg{0.0},
     right_side_cut_tilt_deg{0.0}, left_adaptive_orientation_max_deg{0.0},
     left_adaptive_orientation_step_deg{0.0}, t_cut_middle_handoff_fraction{0.0},
-    left_parallel_max_tilt_deg{0.0}, left_parallel_max_yaw_deg{0.0},
+    left_parallel_max_tilt_deg{0.0}, left_parallel_max_yaw_deg{0.0}, left_parallel_target_down_deg{0.0},
     left_parallel_step_deg{0.0}, left_parallel_min_joint_margin_deg{0.0},
     left_parallel_search_timeout_s{0.0}, left_varying_station_spacing_m{0.0},
     left_varying_max_step_deg{0.0}, left_varying_min_cut_fraction{0.0},
-    left_cut_corner_margin_m{0.0}, left_cut_seam_cover_m{0.0},
+    left_cut_corner_margin_m{0.0}, left_cut_seam_cover_m{0.0}, left_cut_tape_window_m{0.0},
     left_varying_start_extra_inward_m{0.0}, left_cut_inward_m{0.0},
+    left_parallel_max_theta_p_deg{0.0}, left_parallel_max_pitch_deg{0.0},
+    left_varying_start_shallower_m{0.0},
+    left_cut_offset_toward_m{0.0}, left_cut_offset_up_m{0.0}, left_cut_offset_end_out_m{0.0},
+    left_cut_offset_back_up_m{0.0},
+    side_cut_max_total_inward_m{0.012}, middle_cut_offset_across_m{0.0},
     left_varying_max_theta_p_deg{0.0}, left_varying_end_max_theta_p_deg{0.0},
     left_varying_start_max_theta_p_deg{0.0}, left_varying_start_ramp_m{0.0},
     left_varying_theta_p_tolerance_deg{0.0};
@@ -1456,7 +1510,8 @@ struct PlannerSettings {
     cut_debug_correction_enabled{false}, left_adaptive_orientation_enabled{true},
     left_parallel_orientation_enabled{false}, left_cut_reverse_travel{false},
     left_parallel_varying_orientation_enabled{false}, left_cut_extend_to_corners{false},
-    left_debug_stop_at_approach{false}, middle_cut_reverse_travel{false},
+    left_debug_stop_at_approach{false}, left_debug_stop_at_cut_start{false}, middle_debug_stop_at_cut_start{false},
+    middle_cut_reverse_travel{false},
     return_home_after_cut{false}, left_varying_diagnostics{false};
   double middle_cut_tilt_deg{0.0};
   double middle_transit_extra_lift_m{0.0};
@@ -1544,6 +1599,16 @@ public:
         std::lock_guard<std::mutex> lock(state_mutex_);
         current_joint_state_ = *message;
         joint_state_received_ = now();
+        step_exec::JointSample sample;
+        sample.t = rclcpp::Time(message->header.stamp).seconds();
+        sample.names = message->name;
+        sample.position = message->position;
+        sample.velocity = message->velocity;
+        joint_history_.push_back(std::move(sample));
+        while (joint_history_.size() > 1U && joint_history_.back().t - joint_history_.front().t > 3.0) {
+          joint_history_.pop_front();
+        }
+        if (joint_history_.size() > 2000U) joint_history_.pop_front();
       });
     camera_pole_sub_ = create_subscription<moveit_msgs::msg::CollisionObject>(
       settings_.camera_pole_topic, rclcpp::QoS(1).reliable().transient_local(),
@@ -1560,6 +1625,13 @@ public:
         camera_pole_ = *message;
       });
     callback_group_ = create_callback_group(rclcpp::CallbackGroupType::Reentrant);
+    step_status_pub_ = create_publisher<std_msgs::msg::String>(
+      "~/step_status", rclcpp::QoS(1).reliable().transient_local());
+    step_heartbeat_pub_ = create_publisher<std_msgs::msg::String>("~/step_heartbeat", rclcpp::QoS(1).reliable());
+    step_session_id_ = newSessionId();
+    step_machine_.setSession(step_session_id_);
+    step_heartbeat_timer_ = create_wall_timer(std::chrono::milliseconds(500), [this]() { publishStepHeartbeat(); });
+    publishStepStatus("executor started");
     marker_pub_ = create_publisher<visualization_msgs::msg::MarkerArray>(
       "/box_motion/h_cut_markers", rclcpp::QoS(1).reliable().transient_local());
     target_pose_pub_ = create_publisher<geometry_msgs::msg::PoseArray>(
@@ -1702,6 +1774,41 @@ public:
         "~/execute_planned_h_cut", "another H-cut plan operation is active",
         [this](std::string& message) { return executeRetainedPlan(message); },
         /*reject_during_execution=*/false);
+      // Bound dispatch: the request carries the confirmed (session, plan digest, step index).
+      step_execute_service_ = create_service<igus_step_msgs::srv::ExecuteStep>(
+        "~/execute_next_planned_step",
+        [this](
+          const std::shared_ptr<igus_step_msgs::srv::ExecuteStep::Request> request,
+          std::shared_ptr<igus_step_msgs::srv::ExecuteStep::Response> response) {
+          response->success = false;
+          std::unique_lock<std::mutex> lock(plan_mutex_, std::try_to_lock);
+          if (!lock.owns_lock()) {
+            response->message = "another H-cut plan operation is active";
+            return;
+          }
+          if (t_cut_running_.load()) {
+            response->message = "a T cut sequence is running (execute_t_cut)";
+            return;
+          }
+          try {
+            response->success = executeNextPlannedStep(
+              request->session_id, request->plan_digest, request->step_index, response->message);
+          } catch (const std::exception& exception) {
+            response->success = false;
+            response->message = std::string("step dispatch failed: ") + exception.what();
+          }
+        },
+        rmw_qos_profile_services_default, callback_group_);
+      // Not guarded (like abort_t_cut): it must work while a step is running.
+      step_abort_service_ = create_service<std_srvs::srv::Trigger>(
+        "~/abort_planned_step",
+        [this](
+          const std::shared_ptr<std_srvs::srv::Trigger::Request>,
+          std::shared_ptr<std_srvs::srv::Trigger::Response> response) {
+          response->message = abortPlannedStep();
+          response->success = true;
+        },
+        rmw_qos_profile_services_default, callback_group_);
     }
     clear_service_ = guardedTrigger(
       "~/clear_plan",
@@ -1769,6 +1876,10 @@ public:
           response->message = "cannot plan while another planning or execution operation is active";
           return;
         }
+        if (unresolved_motion_.load()) {
+          response->message = "UNRESOLVED MOTION: no planning while a step's goal may still be active";
+          return;
+        }
         if (t_cut_running_.load()) {
           response->message = "a T cut sequence is running (execute_t_cut); only abort_t_cut is "
             "accepted until it finishes or stops";
@@ -1818,6 +1929,7 @@ public:
   ~BoxHCutExecutor() override
   {
     t_cut_abort_ = true;
+    step_abort_requested_ = true;
     if (t_cut_thread_.joinable()) t_cut_thread_.join();
     if (execution_thread_.joinable()) execution_thread_.join();
   }
@@ -1864,6 +1976,20 @@ private:
       field<str>("motion_profile", kPlan, "ompl_pilz", &S::motion_profile),
       runtime("external_snapshot_file", rclcpp::ParameterValue(str())),
       field<double>("external_snapshot_max_age_s", kRO, 30.0, &S::external_snapshot_max_age_s),
+      // Step execution. step_start_tolerance_rad: before every step the measured joints must be within this
+      // of the first trajectory point of the step, and a plan whose first transit goal is already within it
+      // plans no transit. step_session_max_snapshot_age_s: steps after the first one refuse (abort) when the
+      // snapshot is older than this (the first step uses external_snapshot_max_age_s like the full execute).
+      field<double>("step_start_tolerance_rad", kRO, 0.005, &S::step_start_tolerance_rad),
+      field<double>(
+        "step_session_max_snapshot_age_s", kRO, 900.0, &S::step_session_max_snapshot_age_s),
+      // The arm must have been at rest (|v| < step_max_velocity_rad_s on every joint, every sample, positions within
+      // step_start_tolerance_rad of the step start) for step_settle_s seconds, by fresh SOURCE stamps, at dispatch.
+      field<double>("step_settle_s", kRO, 0.3, &S::step_settle_s),
+      field<double>("step_max_velocity_rad_s", kRO, 0.01, &S::step_max_velocity_rad_s),
+      // MOCK TEST HOOK (default 0 = off): wait this long between the first pose proof and the final pose check + send
+      // gate of a step, so a STOP during preparation can be exercised. Only delays; never skips a check.
+      field<double>("step_debug_pre_send_delay_s", kRO, 0.0, &S::step_debug_pre_send_delay_s),
       field<bool>("debug_allow_stale_snapshot", kPlan, false, &S::debug_allow_stale_snapshot),
       field<str>("carton_collision_id", kRO, "detected_carton", &S::carton_collision_id),
       field<bool>("allow_tool_carton_contact", kRO, false, &S::allow_tool_carton_contact),
@@ -1879,6 +2005,12 @@ private:
       field<double>("carton_height_max_m", kRO, 2.0, &S::carton_height_max_m),
       field<double>("hover_clearance_m", kRO, 0.10, &S::hover_clearance_m),
       field<double>("left_lateral_standoff_m", kRO, 0.010, &S::left_lateral_standoff_m),
+      // Opt-in top approach + diagonal entry of the left side cut (operator 2026-11-25). lateral (default) = today's
+      // horizontal lateral entry from the standoff pose. diagonal = hover left_entry_hover_height_m above the top
+      // plane, entry stroke in the blade plane, perpendicular to the cut line, inward and down at the blade's
+      // down-angle. Planning parameters (not read-only like the standoff): the operator CLI sets them per plan.
+      field<str>("left_entry_mode", kPlan, "lateral", &S::left_entry_mode),
+      field<double>("left_entry_hover_height_m", kPlan, 0.020, &S::left_entry_hover_height_m),
       field<double>("cut_clearance_m", kRO, 0.05, &S::cut_clearance_m),
       // Default follows cut_clearance_m (substituted at declaration).
       field<double>("middle_cut_clearance_m", kRO, 0.05, &S::middle_cut_clearance_m),
@@ -1959,6 +2091,14 @@ private:
         "left_parallel_orientation_enabled", kPlan, false, &S::left_parallel_orientation_enabled),
       field<double>("left_parallel_max_tilt_deg", kPlan, 45.0, &S::left_parallel_max_tilt_deg),
       field<double>("left_parallel_max_yaw_deg", kPlan, 30.0, &S::left_parallel_max_yaw_deg),
+      // Opt-in ANGLED blade (left parallel search, fixed and varying): target tilt of the blade
+      // tip BELOW the horizontal about the travel axis, [0, 45] deg. 0 (default) = off: the
+      // candidate order and the plans are unchanged (flattest feasible blade first). > 0: the
+      // candidates are ranked by |down-angle - target| first (blade deviation / total rotation
+      // stay the tie-breakers). Planning is refused when left_parallel_max_tilt_deg or a
+      // left_varying_*max_theta_p_deg cap is below the target (nothing is loosened).
+      field<double>(
+        "left_parallel_target_down_deg", kPlan, 0.0, &S::left_parallel_target_down_deg),
       field<double>("left_parallel_step_deg", kPlan, 5.0, &S::left_parallel_step_deg),
       field<double>(
         "left_parallel_min_joint_margin_deg", kPlan, 5.0, &S::left_parallel_min_joint_margin_deg),
@@ -2018,6 +2158,59 @@ private:
       // left_parallel_varying_orientation_enabled. Operator 2026-10-15: with the hover-corrected
       // calibration the blade ran exactly on the detected face and no longer cut the side.
       field<double>("left_cut_inward_m", kPlan, 0.0, &S::left_cut_inward_m),
+      // Rotated-carton levers for the LEFT ANGLED side cut (all default OFF = plans unchanged; see the
+      // YAML header). left_parallel_max_theta_p_deg (0 = off, else [left_parallel_target_down_deg, 60]):
+      // with the angled blade the blade-plane angle theta_p may reach this value instead of
+      // target + step (candidate pre-filter) and instead of the left_varying_*max_theta_p_deg caps
+      // (replaced by one constant cap over the whole stroke); a candidate's |down-angle| must still be
+      // within target + step. left_parallel_max_pitch_deg (0 = off, else (0, 45]): candidates with
+      // |pitch| above it are skipped. left_varying_rank_band_angle_first: among the chains that cover
+      // the seam band, prefer the one whose WORST down-angle inside the band is highest (before
+      // length). left_varying_start_shallower_m [0, 0.004] m: tip shallower by this much at the band
+      // start (and before it), tapering linearly to 0 at the seam crossing (never shallower there).
+      field<double>("left_parallel_max_theta_p_deg", kPlan, 0.0, &S::left_parallel_max_theta_p_deg),
+      field<double>("left_parallel_max_pitch_deg", kPlan, 0.0, &S::left_parallel_max_pitch_deg),
+      field<bool>(
+        "left_varying_rank_band_angle_first", kPlan, false, &S::left_varying_rank_band_angle_first),
+      field<double>(
+        "left_varying_start_shallower_m", kPlan, 0.0, &S::left_varying_start_shallower_m),
+      // Operator side-cut offsets (side_cut_offset.hpp), runtime settable, default 0 = plans
+      // unchanged. Added to every station of the varying left/side cut (hover, entry, stroke,
+      // lift and exported cut targets follow); the middle/top cut never reads them. Non-zero
+      // needs left_parallel_varying_orientation_enabled. toward [-0.010,0.015] m: INTO the
+      // carton along the face's inward horizontal normal; up [-0.008,0.010] m: along the
+      // snapshot surface normal; end_out [-0.010,0.010] m: the stroke END is this much further
+      // OUT than the start (linear, a yaw about the start). With left_debug_stop_at_approach the
+      // approach-only plan uses them too (they do not compound: the parameters are absolute).
+      field<double>("left_cut_offset_toward_m", kPlan, 0.0, &S::left_cut_offset_toward_m),
+      field<double>("left_cut_offset_up_m", kPlan, 0.0, &S::left_cut_offset_up_m),
+      field<double>("left_cut_offset_end_out_m", kPlan, 0.0, &S::left_cut_offset_end_out_m),
+      // back_up [-0.010,0.010] m: extra height (+ = up) at the face's ORIGINAL back corner (detector
+      // labels, independent of travel direction and snapshot_relabel), linear to 0 at the face middle.
+      field<double>("left_cut_offset_back_up_m", kPlan, 0.0, &S::left_cut_offset_back_up_m),
+      // Opt-in (default false = plans bit-identical): the side cut's up offset becomes
+      // left_cut_offset_up_m + the snapshot's optional side_edge_lift_m of this cut's face; a lift
+      // outside [-0.003, +0.008] m or a sum outside [-0.008, 0.010] m refuses planning. Needs
+      // left_parallel_varying_orientation_enabled (like the other side-cut offsets). The plan
+      // summary and log carry a "side edge lift:" line. The middle/top cut never reads it.
+      field<bool>("left_cut_side_edge_lift_enabled", kPlan, false, &S::left_cut_side_edge_lift_enabled),
+      // Opt-in (default false = plans unchanged): hold the height at which the blade edge (knife axis through the TCP)
+      // crosses the side face plane. Per station and tool orientation the TCP moves along the surface normal by
+      // d_in * (tan(left_parallel_target_down_deg) - tan(knife-axis elevation seen from the face)), so that the crossing
+      // is where a zero-blade-deviation stroke at the target down-angle would have it. A station/orientation that needs
+      // more than left_cut_crossing_max_lift_m [0, 0.010] m, or that would leave the TCP less than 1 mm below the
+      // detected top edge, is refused (never clamped). IK, collision, travel, blade-angle and wrist gates run unchanged
+      // on the shifted poses. Needs left_parallel_varying_orientation_enabled and left_parallel_target_down_deg > 0;
+      // refused with left_cut_patch_enabled and left_cut_direction reverse.
+      field<bool>("left_cut_hold_crossing_enabled", kPlan, false, &S::left_cut_hold_crossing_enabled),
+      field<double>("left_cut_crossing_max_lift_m", kPlan, 0.005, &S::left_cut_crossing_max_lift_m),
+      // Operator across-the-seam offset of the TOP (middle seam) cut only (top_cut_offset.hpp),
+      // [-0.010, 0.010] m, default 0 = plans unchanged. Positive = toward the box FRONT of the
+      // ORIGINAL snapshot (independent of snapshot_relabel). The side cut never reads it.
+      field<double>("middle_cut_offset_across_m", kPlan, 0.0, &S::middle_cut_offset_across_m),
+      // READ-ONLY cap [0, 0.020] m on left_cut_inward_m + left_varying_start_extra_inward_m + max(0, left_cut_offset_toward_m),
+      // checked while toward > 0 (so a configuration without a positive toward offset is unchanged).
+      field<double>("side_cut_max_total_inward_m", kRO, 0.012, &S::side_cut_max_total_inward_m),
       // Opt-in (operator-approved): the varying search runs over the whole left edge (back_left
       // + margin -> front_left - margin, on the nominal cut line) and keeps the longest
       // reachable interval that covers the seam crossing +/- left_cut_seam_cover_m. Requires
@@ -2082,11 +2275,31 @@ private:
         "left_contact_min_shoulder_margin_m", kPlan, 0.05, &S::left_contact_min_shoulder_margin_m),
       field<double>("left_cut_corner_margin_m", kPlan, 0.020, &S::left_cut_corner_margin_m),
       field<double>("left_cut_seam_cover_m", kPlan, 0.030, &S::left_cut_seam_cover_m),
+      // Operator request 2026-11-25: 0 = off (the span is the whole left edge, bit-identical to
+      // before). > 0 (needs left_cut_extend_to_corners): the candidate span is only
+      // [seam crossing - w/2, seam crossing + w/2] intersected with the corner-margin span.
+      field<double>("left_cut_tape_window_m", kPlan, 0.0, &S::left_cut_tape_window_m),
       // Debug (operator-approved): with cut_pattern left_only, plan the full left cut as usual
       // but retain only the approach to the left hover pose (after the pre-cut dwell). Executing
       // that plan additionally requires debug_motion_execution_enabled. Default off.
       field<bool>(
         "left_debug_stop_at_approach", kPlan, false, &S::left_debug_stop_at_approach),
+      // Debug (operator 2026-11-25), same family: plan and verify the FULL left cut as usual but retain only the
+      // motion up to and including the ENTRY stage, so the blade stops at the start point of the cut stroke
+      // (inside the face by the entry depth). Mutually exclusive with left_debug_stop_at_approach. Executing
+      // it needs execution_enabled AND debug_motion_execution_enabled. The tool/carton contact allowance of the
+      // entry stays ACTIVE after the stop (see CONTEXT.md). Default off.
+      field<bool>(
+        "left_debug_stop_at_cut_start", kPlan, false, &S::left_debug_stop_at_cut_start),
+      // Debug (operator 2026-12-08), the TOP-cut twin of left_debug_stop_at_cut_start: with cut_pattern middle_only,
+      // plan and validate the FULL top cut as usual (fraction descent and every gate included) but retain only the
+      // motion up to and including the PENETRATION stage (transit, align, pre-cut dwell, contact allowance, descend
+      // to the cut start, post-penetration dwell): the blade stops at the start of the cut stroke inside the
+      // material. No cut stroke, lift, restore or return home. Mutually exclusive with both left debug stops.
+      // Executing it needs execution_enabled AND debug_motion_execution_enabled. The tool/carton contact allowance
+      // stays ACTIVE after the stop (see CONTEXT.md). Default off.
+      field<bool>(
+        "middle_debug_stop_at_cut_start", kPlan, false, &S::middle_debug_stop_at_cut_start),
       // Phase 1 speed-up: see PlannerSettings::left_search_ik_backend above. Read-only
       // (restart to change) because it selects which IK code path runs, not a planning
       // input.
@@ -2232,6 +2445,9 @@ private:
       // Planning parameter (was read-only) [0.05, 1.0]: operator 2026-10-15, the right arm's top cut
       // (tools/right_arm_single) keeps whatever it reaches from the right end, down to 5 %.
       field<double>("top_cut_min_cut_fraction", kPlan, 0.5, &S::top_cut_min_cut_fraction),
+      // Planning parameter (2026-12-12): first fraction of the plan_h_cut middle_only descent (5 % grid, default 1.0 =
+      // unchanged). < 1.0 gives a fixed top-seam split (see top_cut_descent.hpp planConflict for the plan-time rules).
+      field<double>("top_cut_max_cut_fraction", kPlan, 1.0, &S::top_cut_max_cut_fraction),
       // Planning parameter (2026-10-24, search reduction only): see top_cut_descent.hpp. false = the plain 5 % descent.
       field<bool>(
         "top_cut_fraction_descent_stop_on_fraction_independent_failure", kPlan, true,
@@ -2252,9 +2468,15 @@ private:
   }
   static constexpr double kMaxSnapshotAgeS = 600.0;
   // Shared by startup and every runtime change: returns the first violated rule.
+  static side_cut_offset::Offsets sideCutOffsets(const PlannerSettings& s)
+  {
+    return side_cut_offset::Offsets{
+      s.left_cut_offset_toward_m, s.left_cut_offset_up_m, s.left_cut_offset_end_out_m,
+      s.left_cut_offset_back_up_m};
+  }
   static std::optional<std::string> validateSettings(const PlannerSettings& s)
   {
-    const std::array<std::pair<const char*, double>, 42> doubles{{
+    const std::array<std::pair<const char*, double>, 53> doubles{{
       {"left_contact_min_elbow_margin_deg", s.left_contact_min_elbow_margin_deg},
       {"left_contact_min_shoulder_margin_m", s.left_contact_min_shoulder_margin_m},
       {"left_contact_arm_travel_max_rad", s.left_contact_arm_travel_max_rad},
@@ -2266,13 +2488,24 @@ private:
       {"left_varying_start_ramp_m", s.left_varying_start_ramp_m},
       {"left_varying_theta_p_tolerance_deg", s.left_varying_theta_p_tolerance_deg},
       {"left_cut_inward_m", s.left_cut_inward_m},
+      {"left_parallel_max_theta_p_deg", s.left_parallel_max_theta_p_deg},
+      {"left_parallel_max_pitch_deg", s.left_parallel_max_pitch_deg},
+      {"left_varying_start_shallower_m", s.left_varying_start_shallower_m},
+      {"left_cut_offset_toward_m", s.left_cut_offset_toward_m},
+      {"left_cut_offset_up_m", s.left_cut_offset_up_m},
+      {"left_cut_offset_end_out_m", s.left_cut_offset_end_out_m},
+      {"left_cut_offset_back_up_m", s.left_cut_offset_back_up_m},
+      {"left_cut_crossing_max_lift_m", s.left_cut_crossing_max_lift_m},
+      {"side_cut_max_total_inward_m", s.side_cut_max_total_inward_m},
       {"left_cut_corner_margin_m", s.left_cut_corner_margin_m},
       {"left_cut_seam_cover_m", s.left_cut_seam_cover_m},
+      {"left_cut_tape_window_m", s.left_cut_tape_window_m},
       {"left_varying_station_spacing_m", s.left_varying_station_spacing_m},
       {"left_varying_max_step_deg", s.left_varying_max_step_deg},
       {"left_varying_min_cut_fraction", s.left_varying_min_cut_fraction},
       {"left_parallel_max_tilt_deg", s.left_parallel_max_tilt_deg},
       {"left_parallel_max_yaw_deg", s.left_parallel_max_yaw_deg},
+      {"left_parallel_target_down_deg", s.left_parallel_target_down_deg},
       {"left_parallel_step_deg", s.left_parallel_step_deg},
       {"left_parallel_min_joint_margin_deg", s.left_parallel_min_joint_margin_deg},
       {"left_parallel_search_timeout_s", s.left_parallel_search_timeout_s},
@@ -2323,6 +2556,59 @@ private:
     if (s.external_snapshot_max_age_s <= 0.0 || s.external_snapshot_max_age_s > kMaxSnapshotAgeS) {
       return "external_snapshot_max_age_s must be within (0," + formatDouble(kMaxSnapshotAgeS, 0) +
         "] seconds";
+    }
+    if (!std::isfinite(s.step_start_tolerance_rad) || s.step_start_tolerance_rad <= 0.0 ||
+        s.step_start_tolerance_rad > 0.02) {
+      return std::string("step_start_tolerance_rad must be within (0, 0.02] rad");
+    }
+    if (s.left_entry_mode != "lateral" && s.left_entry_mode != "diagonal" && s.left_entry_mode != "raised") {
+      return std::string("left_entry_mode must be 'lateral', 'diagonal' or 'raised'");
+    }
+    if (s.left_entry_mode == "raised") {
+      if (!s.left_parallel_varying_orientation_enabled) {
+        return std::string("left_entry_mode raised needs left_parallel_varying_orientation_enabled=true (the "
+                           "hover must be verified by the varying search)");
+      }
+      if (s.left_cut_patch_enabled) {
+        return std::string("left_entry_mode raised is refused with left_cut_patch_enabled=true");
+      }
+    }
+    if (!(std::isfinite(s.left_entry_hover_height_m) && s.left_entry_hover_height_m >= 0.005 &&
+          s.left_entry_hover_height_m <= 0.06)) {
+      return std::string("left_entry_hover_height_m must be within [0.005,0.06] m");
+    }
+    if (s.left_entry_mode == "diagonal") {
+      if (!s.left_parallel_varying_orientation_enabled) {
+        return std::string("left_entry_mode diagonal needs left_parallel_varying_orientation_enabled=true (the "
+                           "hover must be verified by the varying search)");
+      }
+      if (s.left_cut_patch_enabled) {
+        return std::string("left_entry_mode diagonal is refused with left_cut_patch_enabled=true (the reverse patch "
+                           "has its own lateral entry)");
+      }
+      if (s.left_parallel_target_down_deg < 10.0) {
+        return std::string("left_entry_mode diagonal needs left_parallel_target_down_deg >= 10 (the diagonal follows "
+                           "the blade down-angle; below 10 deg it cannot rise to the hover height)");
+      }
+    }
+    if (s.left_debug_stop_at_approach && s.left_debug_stop_at_cut_start) {
+      return std::string("left_debug_stop_at_approach and left_debug_stop_at_cut_start are mutually exclusive");
+    }
+    if (s.middle_debug_stop_at_cut_start && (s.left_debug_stop_at_approach || s.left_debug_stop_at_cut_start)) {
+      return std::string(
+        "middle_debug_stop_at_cut_start and left_debug_stop_at_approach / left_debug_stop_at_cut_start are "
+        "mutually exclusive");
+    }
+    if (!std::isfinite(s.step_settle_s) || s.step_settle_s < 0.2 || s.step_settle_s > 5.0 ||
+        !std::isfinite(s.step_max_velocity_rad_s) || s.step_max_velocity_rad_s <= 0.0 ||
+        s.step_max_velocity_rad_s > 0.05) {
+      return std::string("step_settle_s must be within [0.2, 5] s and step_max_velocity_rad_s within (0, 0.05] rad/s");
+    }
+    if (!std::isfinite(s.step_session_max_snapshot_age_s) ||
+        s.step_session_max_snapshot_age_s < s.external_snapshot_max_age_s ||
+        s.step_session_max_snapshot_age_s > 3600.0) {
+      return std::string(
+        "step_session_max_snapshot_age_s must be within [external_snapshot_max_age_s, 3600] s");
     }
     if (s.carton_height_m <= 0.0) return std::string("carton_height_m must be positive");
     if (!std::isfinite(s.carton_height_max_m) || s.carton_height_max_m < s.carton_height_m) {
@@ -2475,13 +2761,15 @@ private:
       return std::string(
         "left adaptive orientation bounds must satisfy 0 < step <= max <= 90 degrees");
     }
-    if (!within(s.left_parallel_max_tilt_deg, 0.0, 45.0) ||
+    if (!within(s.left_parallel_max_tilt_deg, 0.0, 55.0) ||
         !within(s.left_parallel_max_yaw_deg, 0.0, 45.0) ||
+        !within(s.left_parallel_target_down_deg, 0.0, 55.0) ||
         !within(s.left_parallel_step_deg, 1.0, 15.0) ||
         !within(s.left_parallel_min_joint_margin_deg, 0.0, 20.0) ||
         !within(s.left_parallel_search_timeout_s, 1.0, 600.0)) {
       return std::string(
-        "left parallel orientation bounds: max_tilt and max_yaw within [0,45] deg, step within "
+        "left parallel orientation bounds: max_tilt and target_down within [0,55] deg (raised from 45 for the real angle trial, "
+        "operator 2026-11-25), max_yaw within [0,45] deg, step within "
         "[1,15] deg, min_joint_margin within [0,20] deg, search_timeout within [1,600] s");
     }
     if (!within(s.left_varying_station_spacing_m, 0.005, 0.030) ||
@@ -2491,15 +2779,15 @@ private:
         "left varying orientation bounds: station_spacing within [0.005,0.030] m, max_step "
         "within [1,15] deg, min_cut_fraction within [0.2,1.0]");
     }
-    if (!within(s.left_varying_max_theta_p_deg, 5.0, 45.0) ||
+    if (!within(s.left_varying_max_theta_p_deg, 5.0, 55.0) ||
         !within(s.left_varying_theta_p_tolerance_deg, 0.0, 3.0)) {
       return std::string(
-        "left varying blade-angle bounds: left_varying_max_theta_p_deg within [5,45] deg, "
+        "left varying blade-angle bounds: left_varying_max_theta_p_deg within [5,55] deg, "
         "left_varying_theta_p_tolerance_deg within [0,3] deg");
     }
-    if (!within(s.left_varying_end_max_theta_p_deg, s.left_varying_max_theta_p_deg, 45.0)) {
+    if (!within(s.left_varying_end_max_theta_p_deg, s.left_varying_max_theta_p_deg, 55.0)) {
       return std::string(
-        "left_varying_end_max_theta_p_deg must be within [left_varying_max_theta_p_deg, 45] deg "
+        "left_varying_end_max_theta_p_deg must be within [left_varying_max_theta_p_deg, 55] deg "
         "(the end cap may not be below the band cap)");
     }
     {
@@ -2514,14 +2802,64 @@ private:
     if (!within(s.left_cut_inward_m, 0.0, 0.008)) {
       return std::string("left_cut_inward_m must be within [0,0.008] m");
     }
+    {
+      // Rotated-carton levers (all 0 / false = off, nothing below fires).
+      std::string lever_error = left_angled_blade::validateThetaPLever(
+        s.left_parallel_target_down_deg, s.left_parallel_max_theta_p_deg,
+        s.left_parallel_max_pitch_deg);
+      if (lever_error.empty()) {
+        lever_error = left_angled_blade::validateStartShallower(
+          s.left_varying_start_shallower_m, s.left_parallel_target_down_deg, s.left_cut_inward_m,
+          s.left_parallel_varying_orientation_enabled, s.left_cut_extend_to_corners,
+          s.left_cut_patch_enabled);
+      }
+      if (lever_error.empty() && s.left_varying_rank_band_angle_first &&
+          !(s.left_parallel_varying_orientation_enabled && s.left_cut_extend_to_corners)) {
+        lever_error = "left_varying_rank_band_angle_first needs left_parallel_varying_orientation_enabled and "
+          "left_cut_extend_to_corners (the tape band is only known on the extended span)";
+      }
+      if (!lever_error.empty()) return lever_error;
+    }
+    if (!within(s.left_cut_crossing_max_lift_m, 0.0, left_crossing_hold::kMaxLiftLimitM)) {
+      return std::string("left_cut_crossing_max_lift_m must be within [0,0.010] m");
+    }
+    if (s.left_cut_hold_crossing_enabled) {
+      if (s.left_cut_patch_enabled) {
+        return std::string("left_cut_hold_crossing_enabled is refused with left_cut_patch_enabled=true (the reverse "
+                           "patch is not verified with the crossing hold)");
+      }
+      if (s.left_cut_direction == "reverse") {
+        return std::string("left_cut_hold_crossing_enabled is refused with left_cut_direction reverse (not verified; "
+                           "the reverse frames do not keep the knife axis pointing into the side face)");
+      }
+    }
+    {
+      const std::string across_error = top_cut_offset::validate(s.middle_cut_offset_across_m);
+      if (!across_error.empty()) return across_error;
+      const std::string offset_error = side_cut_offset::validate(sideCutOffsets(s));
+      if (!offset_error.empty()) return offset_error;
+      const std::string depth_error = side_cut_offset::validateDepth(
+        sideCutOffsets(s), s.left_cut_inward_m, s.left_varying_start_extra_inward_m, s.side_cut_max_total_inward_m);
+      if (!depth_error.empty()) return depth_error;
+    }
     if (!within(s.top_cut_min_cut_fraction, 0.05, 1.0)) {
       return std::string("top_cut_min_cut_fraction must be within [0.05,1.0]");
+    }
+    {
+      const std::string max_error = top_cut_descent::validateMaxFraction(s.top_cut_max_cut_fraction);
+      if (!max_error.empty()) return max_error;
     }
     if (!within(s.left_cut_corner_margin_m, 0.005, 0.10) ||
         !within(s.left_cut_seam_cover_m, 0.0, 0.10)) {
       return std::string(
         "left cut extension bounds: left_cut_corner_margin_m within [0.005,0.10] m, "
         "left_cut_seam_cover_m within [0,0.10] m");
+    }
+    if (!std::isfinite(s.left_cut_tape_window_m) ||
+        (s.left_cut_tape_window_m != 0.0 &&
+        !within(s.left_cut_tape_window_m, 2.0 * s.left_cut_seam_cover_m + 0.01, 0.40))) {
+      return std::string(
+        "left_cut_tape_window_m must be 0 (off) or within [2*left_cut_seam_cover_m + 0.01, 0.40] m");
     }
     for (const double scaling : {s.velocity_scaling, s.acceleration_scaling,
                                  s.transit_velocity_scaling, s.transit_acceleration_scaling}) {
@@ -2783,13 +3121,20 @@ private:
   {
     return create_service<std_srvs::srv::Trigger>(
       name,
-      [this, busy_message, reject_during_execution, body = std::move(body)](
+      [this, name, busy_message, reject_during_execution, body = std::move(body)](
         const std::shared_ptr<std_srvs::srv::Trigger::Request>,
         std::shared_ptr<std_srvs::srv::Trigger::Response> response) {
         std::unique_lock<std::mutex> lock(plan_mutex_, std::try_to_lock);
         if (!lock.owns_lock() || (reject_during_execution && execution_in_progress_)) {
           response->success = false;
           response->message = busy_message;
+          return;
+        }
+        // A step whose motion is not confirmed over blocks every service except the harmless ones.
+        if (unresolved_motion_.load() && name != "~/clear_plan" && name != "~/diagnose_external_snapshot_sections") {
+          response->success = false;
+          response->message = "UNRESOLVED MOTION: a step's goal may still be active (see ~/step_status); "
+            "no planning or execution service is accepted until the arm is confirmed stopped";
           return;
         }
         // While a T cut sequence runs (it releases plan_mutex_ between steps) every other
@@ -2804,9 +3149,14 @@ private:
       },
       rmw_qos_profile_services_default, callback_group_);
   }
-  bool executeRetainedPlan(std::string& message)
+  // The gates shared by ~/execute_planned_h_cut and ~/execute_next_planned_step, in the order the full
+  // execute always applied them (moved here unchanged; plan_mutex_ held by the caller).
+  bool checkExecuteGates(std::string& message, bool in_debug_session)
   {
-    const bool in_debug_session = cut_debug_stage_ != CutDebugStage::kNone;
+    if (unresolved_motion_.load()) {
+      message = "UNRESOLVED MOTION: a step's goal may still be active; no execution is accepted";
+      return false;
+    }
     // Checked before every other gate: a snapshot loaded under the plan-only stale
     // override (or the override being on now) can never be dispatched, on any path.
     if (settings_.debug_allow_stale_snapshot || retained_with_stale_override_) {
@@ -2842,9 +3192,10 @@ private:
       return false;
     }
     if (retained_debug_motion_ && !debug_motion_execution_enabled_.load()) {
-      message = "the retained plan is an approach-only left debug plan "
-        "(left_debug_stop_at_approach): its execution requires both execution_enabled and "
-        "debug_motion_execution_enabled";
+      message = "the retained plan is an approach-only / cut-start debug plan "
+        "(left_debug_stop_at_approach / left_debug_stop_at_cut_start / middle_debug_stop_at_cut_start): its "
+        "execution requires both "
+        "execution_enabled and debug_motion_execution_enabled";
       return false;
     }
     if (execution_in_progress_) {
@@ -2874,6 +3225,19 @@ private:
       message = "no valid planned H-cut is available to execute";
       return false;
     }
+    return true;
+  }
+  bool executeRetainedPlan(std::string& message)
+  {
+    const bool in_debug_session = cut_debug_stage_ != CutDebugStage::kNone;
+    if (!checkExecuteGates(message, in_debug_session)) return false;
+    if (step_machine_.started()) {
+      message = "step-by-step execution has started on the retained plan (state " +
+        std::string(step_exec::phaseName(step_machine_.phase())) +
+        "); full execution and step mode never mix on one plan: continue with "
+        "execute_next_planned_step, or clear_plan and plan again";
+      return false;
+    }
     // Normal retained plans refuse a stale snapshot so a previous carton's result
     // can never dispatch. A staged session instead freezes its snapshot at session
     // start and each stage is planned from the live state seconds before its
@@ -2898,7 +3262,11 @@ private:
     const bool dispatched_is_top_cut = top_cut_pending_;
     top_cut_pending_ = false;
     const bool dispatched_is_left_debug_approach = retained_debug_motion_;
+    const bool dispatched_is_cut_start = retained_debug_cut_start_;
+    const bool dispatched_is_middle_cut_start = retained_debug_middle_cut_start_;
     retained_debug_motion_ = false;
+    retained_debug_cut_start_ = false;
+    retained_debug_middle_cut_start_ = false;
     auto task = std::move(planned_task_);
     planned_snapshot_.reset();
     execution_thread_ = std::thread(
@@ -2976,15 +3344,533 @@ private:
       message = "cut debug start dispatch accepted for cut " + dispatched_cut +
         "; monitor controller execution, then teleop correct and call save_cut_debug_point; no further motion is automatic";
     } else {
-      message = dispatched_is_left_debug_approach ?
+      message = dispatched_is_middle_cut_start ?
+        "top (middle seam) debug CUT-START trajectory dispatch accepted (stops with the blade inside the material at "
+        "the start of the cut stroke; the knife is NOT switched here); monitor controller execution" :
+        dispatched_is_cut_start ?
+        "left debug CUT-START trajectory dispatch accepted (stops with the blade at the start of the cut "
+        "stroke; the knife is NOT switched here); monitor controller execution" :
+        dispatched_is_left_debug_approach ?
         "left debug APPROACH-ONLY trajectory dispatch accepted (stops at the left hover pose); "
         "monitor controller execution" :
         "H-cut trajectory dispatch accepted; monitor controller execution";
     }
     return true;
   }
+  // ---------------------------------------------------------------------------------------------
+  // Step-by-step execution (~/execute_next_planned_step, ~/abort_planned_step, topics ~/step_status and
+  // ~/step_heartbeat). Unit of execution: one stage trajectory with the scene-only stages in front of it
+  // (step_exec.hpp). Nothing here changes planning; the full ~/execute_planned_h_cut is untouched (it is only
+  // refused once step mode has started on the same plan, or while a step's motion is UNRESOLVED).
+  // No other motion source (teleop, Servo, another controller client) may run while step mode is used: the
+  // executor proves only that the arm is at rest at the step start, it cannot see other clients' goals.
+  static std::vector<const mtc::SubTrajectory*> collectSolutionLeaves(const mtc::SolutionBase& solution)
+  {
+    std::vector<const mtc::SubTrajectory*> leaves;
+    std::function<void(const mtc::SolutionBase*)> collect = [&](const mtc::SolutionBase* node) {
+      if (node == nullptr) return;
+      if (const auto* wrapped = dynamic_cast<const mtc::WrappedSolution*>(node)) {
+        collect(wrapped->wrapped());
+        return;
+      }
+      if (const auto* nested = dynamic_cast<const mtc::SolutionSequence*>(node)) {
+        for (const auto* child : nested->solutions()) collect(child);
+        return;
+      }
+      if (const auto* sub = dynamic_cast<const mtc::SubTrajectory*>(node)) leaves.push_back(sub);
+    };
+    collect(&solution);
+    return leaves;
+  }
+  // Joint values at the end of the full task's lateral ENTRY stage (planning group order); empty if absent.
+  // `stage_prefix` selects the stage: the left lateral entry (default) or the top cut's penetration descent.
+  void entryEndJoints(
+    const mtc::Task& task, std::vector<double>& out, const std::string& stage_prefix = "enter laterally into ") const
+  {
+    out.clear();
+    if (task.solutions().empty() || !robot_model_) return;
+    const auto* group = robot_model_->getJointModelGroup(settings_.planning_group);
+    if (group == nullptr) return;
+    for (const auto* leaf : collectSolutionLeaves(*task.solutions().front())) {
+      const auto* creator = leaf->creator();
+      if (creator == nullptr || creator->name().rfind(stage_prefix, 0) != 0U) continue;
+      if (!leaf->trajectory() || leaf->trajectory()->getWayPointCount() == 0U) return;
+      leaf->trajectory()->getLastWayPoint().copyJointGroupPositions(group, out);
+      return;
+    }
+  }
+  static std::vector<step_exec::Leaf> stepLeafInfos(
+    const std::vector<const mtc::SubTrajectory*>& leaves,
+    const moveit_task_constructor_msgs::msg::Solution& raw)
+  {
+    std::vector<step_exec::Leaf> infos;
+    for (std::size_t index = 0; index < leaves.size(); ++index) {
+      step_exec::Leaf info;
+      const mtc::Stage* creator = leaves[index]->creator();
+      info.name = creator != nullptr ? creator->name() : std::string();
+      const auto& trajectory = raw.sub_trajectory[index].trajectory;
+      info.has_trajectory = !trajectory.joint_trajectory.points.empty();
+      info.multi_dof = !trajectory.multi_dof_joint_trajectory.points.empty();
+      infos.push_back(std::move(info));
+    }
+    return infos;
+  }
+  // Identifies the retained trajectories (and the plan / snapshot they belong to) for the operator's confirmation.
+  static std::string planDigest(
+    const moveit_task_constructor_msgs::msg::Solution& raw, const std::string& snapshot_id,
+    std::uint64_t plan_seq)
+  {
+    step_exec::Digest digest;
+    digest.update(snapshot_id);
+    digest.update(plan_seq);
+    for (const auto& sub : raw.sub_trajectory) {
+      const auto& joint_trajectory = sub.trajectory.joint_trajectory;
+      for (const auto& name : joint_trajectory.joint_names) digest.update(name);
+      for (const auto& point : joint_trajectory.points) {
+        for (const double value : point.positions) digest.update(value);
+        digest.update(
+          static_cast<double>(point.time_from_start.sec) + 1e-9 * static_cast<double>(point.time_from_start.nanosec));
+      }
+      digest.update(static_cast<std::uint64_t>(joint_trajectory.points.size()));
+    }
+    return digest.hex();
+  }
+  static std::string newSessionId()
+  {
+    std::random_device device;
+    std::ostringstream out;
+    for (int i = 0; i < 4; ++i) out << std::hex << std::setw(8) << std::setfill('0') << device();
+    return out.str();
+  }
+  // After a failed / stopped step the scene may still hold the scoped tool/carton contact allowance of
+  // the executed scene diffs (the restore stage was not reached). Removing the carton object also drops
+  // its ACM entries, so a later plan (which adds the carton again) can never inherit the allowance.
+  void removeCartonFromScene()
+  {
+    moveit_msgs::msg::CollisionObject remove_carton;
+    remove_carton.id = settings_.carton_collision_id;
+    remove_carton.header.frame_id = settings_.planning_frame;
+    remove_carton.operation = moveit_msgs::msg::CollisionObject::REMOVE;
+    carton_collision_pub_->publish(remove_carton);
+  }
+  void publishStepStatus(const std::string& note)
+  {
+    if (!step_status_pub_) return;
+    std_msgs::msg::String message;
+    message.data = step_machine_.statusJson(
+      planned_snapshot_ ? planned_snapshot_->snapshot_id : std::string(),
+      static_cast<bool>(planned_task_), note);
+    step_status_pub_->publish(message);
+  }
+  // Lock free liveness / safety beacon for the knife supervisor (2 Hz): the supervisor switches the knife OFF
+  // when it stops arriving, or when it reports unresolved motion.
+  void publishStepHeartbeat()
+  {
+    if (!step_heartbeat_pub_) return;
+    std_msgs::msg::String message;
+    message.data = "{\"session_id\":\"" + step_session_id_ + "\",\"seq\":" + std::to_string(++step_heartbeat_seq_) +
+      ",\"running\":" + (step_running_.load() ? "true" : "false") + ",\"unresolved\":" +
+      (unresolved_motion_.load() ? "true" : "false") + ",\"stop_requested\":" +
+      (step_abort_requested_.load() ? "true" : "false") + "}";
+    step_heartbeat_pub_->publish(message);
+  }
+  // Pose proof at the start of a step (and again right before the goal is sent): see step_exec::settledRefusal.
+  std::string stepPoseRefusal(const std::vector<std::string>& names, const std::vector<double>& positions)
+  {
+    std::deque<step_exec::JointSample> history;
+    {
+      std::lock_guard<std::mutex> lock(state_mutex_);
+      history = joint_history_;
+    }
+    return step_exec::settledRefusal(
+      history, now().seconds(), names, positions, settings_.step_start_tolerance_rad, settings_.step_settle_s,
+      0.5, settings_.step_max_velocity_rad_s);
+  }
+  // The arm is at rest right now (used to confirm a stop): same buffer, expected = its own newest sample.
+  std::string armStationaryRefusal()
+  {
+    std::deque<step_exec::JointSample> history;
+    {
+      std::lock_guard<std::mutex> lock(state_mutex_);
+      history = joint_history_;
+    }
+    if (history.empty()) return "no joint states";
+    const auto last = history.back();
+    return step_exec::settledRefusal(
+      history, now().seconds(), last.names, last.position, 0.003, settings_.step_settle_s, 0.5,
+      settings_.step_max_velocity_rad_s);
+  }
+  // Called by retainPlan (plan_mutex_ held): the step list exists only for a full left_only plan that
+  // plan_h_cut retained from the robot's measured state. Anything else leaves it empty (steps refused).
+  void prepareStepList()
+  {
+    step_machine_.reset();
+    if (step_machine_.phase() == step_exec::Phase::kUnresolved) return;
+    step_abort_requested_ = false;
+    std::string note;
+    if (settings_.cut_pattern != "left_only" || settings_.left_debug_stop_at_approach ||
+        settings_.left_debug_stop_at_cut_start || start_state_override_.has_value()) {
+      publishStepStatus("step execution is only available for a full left_only plan from the measured state");
+      return;
+    }
+    try {
+      const mtc::SolutionBase& solution = *planned_task_->solutions().front();
+      moveit_task_constructor_msgs::msg::Solution raw;
+      solution.toMsg(raw, &planned_task_->introspection());
+      const auto leaves = collectSolutionLeaves(solution);
+      std::vector<step_exec::Step> steps;
+      if (leaves.size() != raw.sub_trajectory.size()) {
+        note = "step list unavailable: solution leaf count does not match its message";
+      } else if (!step_exec::groupSteps(stepLeafInfos(leaves, raw), steps, note)) {
+        note = "step list unavailable: " + note;
+      } else {
+        step_machine_.prepare(plan_seq_, std::move(steps), planDigest(raw, planned_snapshot_->snapshot_id, plan_seq_));
+        note = "step list ready";
+      }
+    } catch (const std::exception& exception) {
+      note = std::string("step list unavailable: ") + exception.what();
+    }
+    publishStepStatus(note);
+  }
+  // ~/execute_next_planned_step (plan_mutex_ held). Every gate of the full execute applies (checkExecuteGates,
+  // the stale-snapshot check at the FIRST step), plus: the operator's confirmation (session, digest, index)
+  // matches NOW; left_only full plan from the measured state only; the step machine (no dispatch after a
+  // failure / stop / unresolved motion / plan change / while running); the session snapshot age for later
+  // steps; no stop request; the arm proven at rest at the first trajectory point (settled, fresh source stamps).
+  bool executeNextPlannedStep(
+    const std::string& session, const std::string& digest, std::uint64_t index_request, std::string& message)
+  {
+    // Capture the abort generation FIRST (abort sets the flag, then bumps the generation): an abort that
+    // happens after this point is caught at the send, one before it is caught by the flag below.
+    const std::uint64_t gate_generation = step_gate_.capture();
+    if (unresolved_motion_.load()) {
+      message = "UNRESOLVED MOTION: a step's goal may still be active; nothing is accepted until it is confirmed finished/cancelled and the arm at rest";
+      return false;
+    }
+    if (cut_debug_stage_ != CutDebugStage::kNone) {
+      message = "step execution is not available during a cut debug session";
+      return false;
+    }
+    if (!checkExecuteGates(message, false)) return false;
+    if (retained_debug_motion_ || side_tape_handoff_pending_ || top_cut_pending_ ||
+        planned_task_.get() != exportable_task_ || retained_cut_pattern_ != "left_only") {
+      message = "step execution needs the full left_only plan retained by plan_h_cut (not an approach-only, "
+        "hand-off, staged top-cut or debug plan)";
+      return false;
+    }
+    if (step_abort_requested_.load()) {
+      step_machine_.abort("stop requested");
+      publishStepStatus("stop requested");
+      message = "a stop was requested (abort_planned_step); no further step: clear_plan and plan again";
+      return false;
+    }
+    const std::string refusal = step_machine_.refusal(plan_seq_);
+    if (!refusal.empty()) {
+      message = refusal;
+      return false;
+    }
+    const std::string binding = step_machine_.requestRefusal(session, digest, index_request);
+    if (!binding.empty()) {
+      message = "confirmation refused: " + binding;
+      return false;
+    }
+    if (!step_machine_.started()) {
+      std::string freshness_error;
+      if (!snapshotIsFresh(*planned_snapshot_, freshness_error)) {
+        clearRetainedPlan();
+        message = freshness_error + "; retained plan was cleared";
+        return false;
+      }
+    } else {
+      const auto age_ns = nowNs() - planned_snapshot_->acquisition_stamp_ns;
+      if (planned_snapshot_->acquisition_stamp_ns <= 0 || age_ns < -1'000'000'000LL ||
+          age_ns > static_cast<std::int64_t>(settings_.step_session_max_snapshot_age_s * 1e9)) {
+        step_machine_.abort("snapshot older than step_session_max_snapshot_age_s");
+        publishStepStatus("snapshot too old");
+        message = "the planned snapshot is older than step_session_max_snapshot_age_s (" +
+          formatDouble(settings_.step_session_max_snapshot_age_s, 0) +
+          " s); no further step: plan again from the current pose with a fresh snapshot";
+        return false;
+      }
+    }
+    const mtc::SolutionBase& solution = *planned_task_->solutions().front();
+    moveit_task_constructor_msgs::msg::Solution raw;
+    solution.toMsg(raw, &planned_task_->introspection());
+    {
+      moveit_task_constructor_msgs::msg::TaskDescription description;
+      planned_task_->introspection().fillTaskDescription(description);
+      raw.task_id = description.task_id;
+    }
+    const auto leaves = collectSolutionLeaves(solution);
+    std::vector<step_exec::Step> regrouped;
+    std::string error;
+    if (leaves.size() != raw.sub_trajectory.size() ||
+        !step_exec::groupSteps(stepLeafInfos(leaves, raw), regrouped, error)) {
+      message = "step execution refused: cannot rebuild the step list (" + error + ")";
+      return false;
+    }
+    if (planDigest(raw, planned_snapshot_->snapshot_id, plan_seq_) != step_machine_.digest()) {
+      message = "step execution refused: the retained trajectories differ from the digest that was confirmed";
+      return false;
+    }
+    const auto& steps = step_machine_.steps();
+    bool same = regrouped.size() == steps.size();
+    for (std::size_t i = 0; same && i < steps.size(); ++i) {
+      same = regrouped[i].first_leaf == steps[i].first_leaf && regrouped[i].last_leaf == steps[i].last_leaf &&
+        regrouped[i].trajectory_leaf == steps[i].trajectory_leaf &&
+        regrouped[i].stage_name == steps[i].stage_name;
+    }
+    if (!same) {
+      message = "step execution refused: the rebuilt step list differs from the prepared one";
+      return false;
+    }
+    const std::size_t index = step_machine_.next();
+    const step_exec::Step step = steps[index];
+    const auto& joint_trajectory = raw.sub_trajectory[step.trajectory_leaf].trajectory.joint_trajectory;
+    if (joint_trajectory.points.size() < 2U) {
+      message = "step " + std::to_string(index) + " '" + step.stage_name + "' has fewer than 2 trajectory points";
+      return false;
+    }
+    const std::vector<std::string> first_names = joint_trajectory.joint_names;
+    const std::vector<double> first_positions = joint_trajectory.points.front().positions;
+    if (const std::string pose = stepPoseRefusal(first_names, first_positions); !pose.empty()) {
+      message = "step execution refused: " + pose + " (tolerance step_start_tolerance_rad " +
+        formatDouble(settings_.step_start_tolerance_rad, 4) + ", settle " + formatDouble(settings_.step_settle_s, 2) +
+        " s, |v| < " + formatDouble(settings_.step_max_velocity_rad_s, 3) +
+        " rad/s); the arm is not where this plan expects it: clear_plan and plan again (replan from this pose)";
+      return false;
+    }
+    if (leaves[step.first_leaf]->start() == nullptr || !leaves[step.first_leaf]->start()->scene()) {
+      message = "step execution refused: the step has no start scene";
+      return false;
+    }
+    moveit_task_constructor_msgs::action::ExecuteTaskSolution::Goal goal;
+    goal.solution.task_id = raw.task_id;
+    if (step.first_leaf == 0U) {
+      goal.solution.start_scene = raw.start_scene;
+    } else {
+      leaves[step.first_leaf]->start()->scene()->getPlanningSceneMsg(goal.solution.start_scene);
+    }
+    goal.solution.sub_trajectory.assign(
+      raw.sub_trajectory.begin() + static_cast<std::ptrdiff_t>(step.first_leaf),
+      raw.sub_trajectory.begin() + static_cast<std::ptrdiff_t>(step.last_leaf) + 1);
+    const auto& last_time = joint_trajectory.points.back().time_from_start;
+    const double duration_s = static_cast<double>(last_time.sec) + 1e-9 * static_cast<double>(last_time.nanosec);
+    if (execution_thread_.joinable()) execution_thread_.join();
+    execution_in_progress_ = true;
+    step_running_ = true;
+    step_machine_.dispatch();
+    publishStepStatus("running step " + std::to_string(index) + " '" + step.stage_name + "'");
+    const bool is_last = index + 1U == steps.size();
+    execution_thread_ = std::thread(
+      [this, goal = std::move(goal), step, index, duration_s, is_last, first_names, first_positions,
+       gate_generation]() mutable {
+        runStep(std::move(goal), step, index, duration_s, is_last, first_names, first_positions, gate_generation);
+      });
+    message = "step " + std::to_string(index) + " of " + std::to_string(steps.size()) + " '" + step.stage_name +
+      "' (" + step.kind + ") dispatch accepted; completion is reported on ~/step_status";
+    return true;
+  }
+  void runStep(
+    moveit_task_constructor_msgs::action::ExecuteTaskSolution::Goal goal, const step_exec::Step& step,
+    std::size_t index, double duration_s, bool is_last, const std::vector<std::string>& first_names,
+    const std::vector<double>& first_positions, std::uint64_t gate_generation)
+  {
+    using Action = moveit_task_constructor_msgs::action::ExecuteTaskSolution;
+    using Clock = std::chrono::steady_clock;
+    bool sent = false;           // the goal was handed to the action client
+    bool terminal = false;       // a terminal action result (or a rejection) was received
+    bool succeeded = false;
+    bool unresolved = false;     // the latch was set by this step
+    std::string detail;
+    const auto mark_unresolved = [&](const std::string& reason) {
+      if (unresolved) return;
+      unresolved = true;
+      std::lock_guard<std::mutex> lock(plan_mutex_);
+      unresolved_motion_ = true;
+      step_machine_.markUnresolved(reason);
+      removeCartonFromScene();
+      publishStepStatus("UNRESOLVED MOTION: " + reason);
+      RCLCPP_ERROR(get_logger(), "UNRESOLVED MOTION in step %zu: %s", index, reason.c_str());
+    };
+    try {
+      rclcpp::NodeOptions options;
+      options.use_global_arguments(false);
+      auto node = std::make_shared<rclcpp::Node>("box_h_cut_step_exec", get_namespace(), options);
+      auto client = rclcpp_action::create_client<Action>(node, "execute_task_solution");
+      rclcpp::executors::SingleThreadedExecutor spinner;
+      spinner.add_node(node);
+      if (!client->wait_for_action_server(std::chrono::seconds(5))) {
+        throw std::runtime_error("execute_task_solution action server not available (nothing sent)");
+      }
+      if (settings_.step_debug_pre_send_delay_s > 0.0) {
+        std::this_thread::sleep_for(std::chrono::duration<double>(std::min(settings_.step_debug_pre_send_delay_s, 5.0)));
+      }
+      // Re-prove the pose after the (possibly long) wait, then send under the abort gate.
+      if (const std::string pose = stepPoseRefusal(first_names, first_positions); !pose.empty()) {
+        throw std::runtime_error("pose check right before the send failed: " + pose + " (nothing sent)");
+      }
+      std::shared_future<rclcpp_action::ClientGoalHandle<Action>::SharedPtr> goal_future;
+      std::string why;
+      if (!step_gate_.trySend(
+            gate_generation, execution_enabled_.load() && !step_abort_requested_.load(),
+            [&] {
+              goal_future = client->async_send_goal(goal);
+              sent = true;
+            },
+            why)) {
+        throw std::runtime_error(why + " (nothing sent)");
+      }
+      rclcpp_action::ClientGoalHandle<Action>::SharedPtr handle;
+      std::shared_future<rclcpp_action::ClientGoalHandle<Action>::WrappedResult> result_future;
+      bool handle_known = false, cancelled = false, cancel_all_sent = false, result_requested = false;
+      const auto t_sent = Clock::now();
+      Clock::time_point t_cancel = t_sent, t_last_cancel_all = t_sent;
+      const double plan_deadline_s = 2.0 * duration_s + 30.0;
+      const auto hard_deadline = t_sent + std::chrono::milliseconds(static_cast<long>((plan_deadline_s + 150.0) * 1000.0));
+      while (Clock::now() < hard_deadline) {
+        spinner.spin_some(std::chrono::milliseconds(20));
+        const double since = std::chrono::duration<double>(Clock::now() - t_sent).count();
+        const bool stop = step_abort_requested_.load();
+        if (!handle_known && goal_future.wait_for(std::chrono::milliseconds(0)) == std::future_status::ready) {
+          handle = goal_future.get();
+          handle_known = true;
+          if (!handle) {
+            terminal = true;   // rejected: nothing is active
+            detail = "the execute_task_solution goal was rejected";
+            break;
+          }
+          std::lock_guard<std::mutex> lock(step_goal_mutex_);
+          step_cancel_ = [client, handle]() { client->async_cancel_goal(handle); };
+        }
+        if (handle_known && handle && !result_requested) {
+          result_future = client->async_get_result(handle);
+          result_requested = true;
+        }
+        if (!handle_known && since > 10.0) mark_unresolved("goal response not received within 10 s (the goal may be active)");
+        if (handle_known && handle && !cancelled && (stop || since > plan_deadline_s)) {
+          cancelled = true;
+          t_cancel = Clock::now();
+          client->async_cancel_goal(handle);
+          detail = stop ? "cancel requested by stop" : "step timeout, cancel requested";
+        }
+        if (!handle_known && (stop || unresolved) &&
+            (!cancel_all_sent || Clock::now() - t_last_cancel_all > std::chrono::seconds(2))) {
+          cancel_all_sent = true;
+          t_last_cancel_all = Clock::now();
+          client->async_cancel_all_goals();
+        }
+        if (cancelled && Clock::now() - t_cancel > std::chrono::seconds(30)) {
+          mark_unresolved("no terminal result 30 s after the cancel request");
+        }
+        if (result_requested && result_future.wait_for(std::chrono::milliseconds(0)) == std::future_status::ready) {
+          const auto wrapped = result_future.get();
+          terminal = true;
+          succeeded = !cancelled && !unresolved && wrapped.code == rclcpp_action::ResultCode::SUCCEEDED &&
+            wrapped.result && wrapped.result->error_code.val == moveit_msgs::msg::MoveItErrorCodes::SUCCESS;
+          if (!succeeded && (detail.empty() || cancelled)) {
+            detail += std::string(detail.empty() ? "" : "; ") + "execute_task_solution result code " +
+              std::to_string(static_cast<int>(wrapped.code)) + ", error code " +
+              std::to_string(wrapped.result ? wrapped.result->error_code.val : 0);
+          }
+          break;
+        }
+      }
+      if (!terminal) mark_unresolved("no terminal action result before the hard deadline");
+    } catch (const std::exception& exception) {
+      detail = std::string("threw exception: ") + exception.what();
+      succeeded = false;
+      if (sent) {
+        mark_unresolved(detail);   // the goal left the node: whatever happened, motion is not proven over
+      } else {
+        terminal = true;           // nothing was sent: no motion can be active
+      }
+    }
+    {
+      std::lock_guard<std::mutex> lock(step_goal_mutex_);
+      step_cancel_ = nullptr;
+    }
+    // A terminal result is not enough after a failure or cancel: fresh telemetry must show the arm at rest.
+    std::string rest = "";
+    if (terminal && (!succeeded || unresolved)) {
+      const auto t_rest = Clock::now();
+      do {
+        rest = armStationaryRefusal();
+        if (rest.empty()) break;
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+      } while (Clock::now() - t_rest < std::chrono::seconds(10));
+    }
+    const bool stop_confirmed = terminal && (succeeded || rest.empty());
+    if (succeeded) {
+      detail = "ok";
+      RCLCPP_INFO(get_logger(), "Step %zu '%s' completed", index, step.stage_name.c_str());
+    } else {
+      RCLCPP_ERROR(get_logger(), "Step %zu '%s' did NOT complete: %s", index, step.stage_name.c_str(), detail.c_str());
+    }
+    std::lock_guard<std::mutex> completion_lock(plan_mutex_);
+    execution_in_progress_ = false;
+    step_running_ = false;
+    if (unresolved) {
+      if (stop_confirmed) {
+        step_machine_.resolveUnresolved("terminal result received and the arm is at rest: " + detail);
+        unresolved_motion_ = false;
+        removeCartonFromScene();
+        publishStepStatus("unresolved motion resolved: stop confirmed");
+      } else {
+        publishStepStatus("UNRESOLVED MOTION persists: the arm is not confirmed stopped; restart the executor "
+                          "only after the arm is confirmed at rest (pendant / e-stop)");
+      }
+      return;
+    }
+    step_machine_.complete(succeeded, detail);
+    if (succeeded && step_abort_requested_.load()) {
+      step_machine_.abort("stop requested");   // a stop that arrived while the step finished anyway ends the sequence
+    }
+    if (!succeeded || step_abort_requested_.load()) removeCartonFromScene();
+    if (!succeeded && stop_confirmed) step_machine_.confirmStop("terminal result received and the arm is at rest: " + detail);
+    if (succeeded && step_abort_requested_.load()) step_machine_.confirmStop("step finished; stop requested; arm at rest");
+    publishStepStatus(
+      std::string("step ") + std::to_string(index) + (succeeded ? " done" : " FAILED") +
+      (is_last && succeeded ? "; all steps done" : ""));
+  }
+  // ~/abort_planned_step: lock free (it must work while a step runs). Sets the stop flag, bumps the abort
+  // generation (a goal that has not been sent yet will not be sent) and REQUESTS the cancel of the running
+  // goal through the execute_task_solution action. It does not know the outcome: ~/step_status
+  // "stop_confirmed" turns true only after a terminal result AND fresh telemetry showing the arm at rest.
+  std::string abortPlannedStep()
+  {
+    step_abort_requested_ = true;
+    step_gate_.abort();
+    bool cancel_requested = false;
+    {
+      std::lock_guard<std::mutex> lock(step_goal_mutex_);
+      if (step_cancel_) {
+        step_cancel_();
+        cancel_requested = true;
+      }
+    }
+    std::unique_lock<std::mutex> lock(plan_mutex_, std::try_to_lock);
+    if (lock.owns_lock() && !execution_in_progress_) {
+      if (step_machine_.started()) removeCartonFromScene();
+      step_machine_.abort("stop requested");
+      if (step_machine_.phase() == step_exec::Phase::kAborted && armStationaryRefusal().empty()) {
+        step_machine_.confirmStop("stop requested; no step running; arm at rest");
+      }
+      publishStepStatus("stop requested");
+    }
+    return cancel_requested ?
+      "stop requested: CANCEL REQUESTED for the running step (not confirmed yet: watch ~/step_status stop_confirmed); "
+      "no further step will be dispatched" :
+      "stop requested: no goal to cancel is known (a goal that was not yet sent will not be sent); "
+      "no further step will be dispatched for this plan; see ~/step_status stop_confirmed";
+  }
   void clearRetainedPlan()
   {
+    // Never reached while a step runs (every caller refuses during execution); the step thread only
+    // holds message copies, not the task.
+    step_machine_.reset();
+    step_abort_requested_ = false;
+    publishStepStatus("no plan");
     planned_task_.reset();
     planned_snapshot_.reset();
     retained_with_stale_override_ = false;
@@ -3001,6 +3887,8 @@ private:
     side_tape_handoff_pending_ = false;
     top_cut_pending_ = false;
     retained_debug_motion_ = false;
+    retained_debug_cut_start_ = false;
+    retained_debug_middle_cut_start_ = false;
     t_cut_plan_ready_ = false;
     if (!topCutStagedInProgress()) {
       top_cut_info_ = TopCutStagedInfo{};
@@ -3251,6 +4139,27 @@ private:
       "middle_cut_sag_m 0";
     return true;
   }
+  // top_cut_max_cut_fraction < 1.0 is implemented only by plan_h_cut middle_only (planSnapshot, reached by plan_h_cut and
+  // plan_h_cut_from_state); every other middle-cutting entry point calls this next to refuseMiddleDebugStop, so none of
+  // them silently starts at 100 %.
+  bool refuseTopCutMax(const char* what, std::string& message) const
+  {
+    if (!(settings_.top_cut_max_cut_fraction < 1.0 - 1e-9)) return false;
+    message = std::string(what) + " refused: top_cut_max_cut_fraction is " +
+      formatDouble(settings_.top_cut_max_cut_fraction * 100.0, 0) + " % and this path does not implement it (only "
+      "plan_h_cut with cut_pattern middle_only does); set top_cut_max_cut_fraction 1.0 first";
+    return true;
+  }
+  // middle_debug_stop_at_cut_start is implemented only by plan_h_cut with cut_pattern middle_only (planSnapshot). Every
+  // other planning entry point would silently plan something else, so each one calls this and refuses instead.
+  bool refuseMiddleDebugStop(const char* what, std::string& message) const
+  {
+    if (!settings_.middle_debug_stop_at_cut_start) return false;
+    message = std::string(what) + " refused: middle_debug_stop_at_cut_start is true and this path does not "
+      "implement the top-cut start-stop debug plan (only plan_h_cut with cut_pattern middle_only does); set "
+      "middle_debug_stop_at_cut_start false first";
+    return true;
+  }
   // For the staged / side-tape hand-off entry points, which are all back -> front only.
   bool refuseLeftReverseTravel(const char* what, std::string& message) const
   {
@@ -3265,6 +4174,14 @@ private:
   // planned through planSnapshot may use it.
   std::string leftVaryingConflict(const std::string& pattern) const
   {
+    if (settings_.left_cut_tape_window_m > 0.0 && !settings_.left_cut_extend_to_corners) {
+      return "left_cut_tape_window_m > 0 requires left_cut_extend_to_corners=true (the window is "
+        "cut out of the extended left span around the seam crossing); set it or set the window to 0";
+    }
+    if (settings_.left_cut_tape_window_m > 0.0 && settings_.left_cut_patch_enabled) {
+      return "left_cut_tape_window_m > 0 is refused with left_cut_patch_enabled=true (the reverse "
+        "patch is defined on the full extended span, not on the tape window); set one of them off";
+    }
     if (settings_.left_cut_extend_to_corners &&
         !settings_.left_parallel_varying_orientation_enabled) {
       return "left_cut_extend_to_corners requires left_parallel_varying_orientation_enabled=true "
@@ -3288,6 +4205,21 @@ private:
           " mm but left_parallel_varying_orientation_enabled is false (the inward offset exists "
           "only for the varying-orientation left cut); enable it or set left_cut_inward_m to 0";
       }
+      if (!sideCutOffsets(settings_).isZero()) {
+        return "left_cut_offset_toward_m/up_m/end_out_m/back_up_m are not all 0 but "
+          "left_parallel_varying_orientation_enabled is false (the side-cut offsets exist only "
+          "for the varying-orientation left cut); enable it or set them to 0";
+      }
+      if (settings_.left_cut_side_edge_lift_enabled) {
+        return "left_cut_side_edge_lift_enabled is true but left_parallel_varying_orientation_enabled "
+          "is false (the side edge lift exists only for the varying-orientation left cut); enable "
+          "it or set left_cut_side_edge_lift_enabled false";
+      }
+      if (settings_.left_cut_hold_crossing_enabled) {
+        return "left_cut_hold_crossing_enabled is true but left_parallel_varying_orientation_enabled "
+          "is false (the crossing hold exists only for the varying-orientation left cut); enable "
+          "it or set left_cut_hold_crossing_enabled false";
+      }
       return std::string();
     }
     if (!settings_.left_parallel_orientation_enabled) {
@@ -3306,8 +4238,8 @@ private:
         return "left_cut_direction reverse requires left_cut_extend_to_corners=true (the reverse "
           "stations, seam band and blade-angle profile are defined on the extended span)";
       }
-      if (settings_.left_debug_stop_at_approach) {
-        return "left_cut_direction reverse cannot be combined with left_debug_stop_at_approach "
+      if (settings_.left_debug_stop_at_approach || settings_.left_debug_stop_at_cut_start) {
+        return "left_cut_direction reverse cannot be combined with left_debug_stop_at_approach / _cut_start "
           "(the approach-only debug plan is not direction-aware)";
       }
       if (pattern != "left_only" && pattern != "t_cut") {
@@ -3361,13 +4293,19 @@ private:
       return head + "left_cut_direction is reverse (the patch is the reverse part of a forward cut)";
     }
     if (settings_.left_cut_reverse_travel) return head + "left_cut_reverse_travel is true";
-    if (settings_.left_debug_stop_at_approach) return head + "left_debug_stop_at_approach is true";
+    if (settings_.left_debug_stop_at_approach || settings_.left_debug_stop_at_cut_start) {
+      return head + "left_debug_stop_at_approach / left_debug_stop_at_cut_start is true";
+    }
     if (settings_.cut_debug_correction_enabled &&
         !settings_.cut_debug_left_correction_file.empty()) {
       return head + "a left correction record is active";
     }
     if (cut_debug_stage_ != CutDebugStage::kNone) return head + "a cut-debug session is active";
     if (side_tape_handoff_info_.inProgress()) return head + "a side-tape hand-off is active";
+    if (settings_.left_cut_offset_end_out_m != 0.0) {
+      return head + "left_cut_offset_end_out_m is not 0 (the end-out yaw is defined on the full "
+        "searched line, not on the patch sub-span)";
+    }
     if (settings_.left_varying_start_extra_inward_m > 0.0) {
       return head + "left_varying_start_extra_inward_m is above 0 (the inward taper window is not "
         "defined for the patch)";
@@ -3423,7 +4361,7 @@ private:
     }
     const auto span = left_varying::computeExtendedSpan(
       nominal_length, s_back, s_front, s_seam, settings_.left_cut_corner_margin_m,
-      settings_.left_cut_seam_cover_m);
+      settings_.left_cut_seam_cover_m, settings_.left_cut_tape_window_m);
     if (!span.ok) {
       error = "left_cut_extend_to_corners refused: " + span.error;
       return false;
@@ -3461,8 +4399,8 @@ private:
         "keeps the nominal left cut segment; set it false first";
       return true;
     }
-    if (settings_.left_debug_stop_at_approach) {
-      message = std::string(what) + " refused: left_debug_stop_at_approach is true and this path "
+    if (settings_.left_debug_stop_at_approach || settings_.left_debug_stop_at_cut_start) {
+      message = std::string(what) + " refused: left_debug_stop_at_approach / _cut_start is true and this path "
         "does not implement the approach-only debug plan (only plan_h_cut with cut_pattern "
         "left_only does); set it false first";
       return true;
@@ -3480,6 +4418,24 @@ private:
           formatDouble(settings_.left_cut_inward_m * 1000.0, 1) +
           " mm and this path does not apply it (it exists only for the varying-orientation left "
           "cut); set left_cut_inward_m to 0 first";
+        return true;
+      }
+      if (!sideCutOffsets(settings_).isZero()) {
+        message = std::string(what) + " refused: left_cut_offset_toward_m/up_m/end_out_m/back_up_m are not "
+          "all 0 and this path does not apply them (they exist only for the varying-orientation "
+          "left cut); set them to 0 first";
+        return true;
+      }
+      if (settings_.left_cut_side_edge_lift_enabled) {
+        message = std::string(what) + " refused: left_cut_side_edge_lift_enabled is true and this "
+          "path does not apply it (it exists only for the varying-orientation left cut); set "
+          "left_cut_side_edge_lift_enabled false first";
+        return true;
+      }
+      if (settings_.left_cut_hold_crossing_enabled) {
+        message = std::string(what) + " refused: left_cut_hold_crossing_enabled is true and this "
+          "path does not apply it (it exists only for the varying-orientation left cut); set "
+          "left_cut_hold_crossing_enabled false first";
         return true;
       }
       return false;
@@ -3534,6 +4490,45 @@ private:
       toPoint(toEigen(pose.pose.position) + sign * distance_m * basis.across);
     return true;
   }
+  // left_entry_mode diagonal: the entry stroke of the left cut at `station_position` with tool orientation `rotation`
+  // (cut line direction `cut_dir`), see left_diagonal_entry.hpp. Top plane = the mean of the four top corners.
+  bool leftDiagonalEntry(
+    const Snapshot& snapshot, const Eigen::Vector3d& station_position, const Eigen::Matrix3d& rotation,
+    const Eigen::Vector3d& cut_dir, left_diagonal_entry::Result& out, std::string& error) const
+  {
+    geometry_msgs::msg::PoseStamped probe;
+    probe.pose.orientation.w = 1.0;
+    if (!offsetLeftPoseOutward(snapshot, probe, 1.0, error)) return false;
+    const Eigen::Vector3d inward = -toEigen(probe.pose.position);
+    const Eigen::Vector3d top_center = (toEigen(snapshot.back_left) + toEigen(snapshot.back_right) +
+      toEigen(snapshot.front_left) + toEigen(snapshot.front_right)) / 4.0;
+    const Eigen::Vector3d normal = toEigen(snapshot.surface_normal).normalized();
+    left_diagonal_entry::Params params;
+    params.hover_height_m = settings_.left_entry_hover_height_m;
+    return left_diagonal_entry::compute(
+      rotation, cut_dir, inward.normalized(), normal, (station_position - top_center).dot(normal), params, out, error);
+  }
+  // left_entry_mode raised: today's lateral hover moved left_entry_hover_height_m up along the surface normal.
+  bool leftRaisedEntry(
+    const Snapshot& snapshot, const Eigen::Vector3d& station_position, left_diagonal_entry::RaisedResult& out,
+    std::string& error) const
+  {
+    geometry_msgs::msg::PoseStamped probe;
+    probe.pose.orientation.w = 1.0;
+    if (!offsetLeftPoseOutward(snapshot, probe, settings_.left_lateral_standoff_m, error)) return false;
+    const Eigen::Vector3d lateral = toEigen(probe.pose.position);
+    const Eigen::Vector3d inward = -lateral.normalized();
+    const Eigen::Vector3d top_center = (toEigen(snapshot.back_left) + toEigen(snapshot.back_right) +
+      toEigen(snapshot.front_left) + toEigen(snapshot.front_right)) / 4.0;
+    const Eigen::Vector3d normal = toEigen(snapshot.surface_normal).normalized();
+    const Eigen::Vector3d face_point = 0.5 * (toEigen(snapshot.back_left) + toEigen(snapshot.front_left));
+    return left_diagonal_entry::computeRaised(
+      lateral, normal, settings_.left_entry_hover_height_m, (station_position - top_center).dot(normal),
+      (station_position - face_point).dot(inward), out, error);
+  }
+  mutable std::string last_diagonal_entry_error_;
+  mutable std::array<std::size_t, 2> last_diagonal_entry_counts_{0U, 0U};
+  std::string last_left_entry_summary_;   // set per plan when left_entry_mode diagonal (plan message)
   template<std::size_t N>
   static bool readArray(
     const boost::property_tree::ptree& document, const std::string& field,
@@ -4413,6 +5408,8 @@ private:
   // Shared by the fixed search and the varying-orientation search so both use the SAME set.
   struct LeftParallelCandidate {
     double tilt, pitch, yaw, theta_p, blade_deviation, total, rotation;
+    // Blade tip down-angle (left_angled_blade.hpp: -asin(tool Z . normal)); ranking only.
+    double down_deg{0.0};
     Eigen::Quaterniond orientation;
   };
   // `basis` is the TRAVEL basis (along = travel direction): the canonical back -> front basis for
@@ -4430,6 +5427,7 @@ private:
     travel.across = basis.across;
     travel.normal = basis.normal;
     const Eigen::Matrix3d reference = left_cut_direction::referenceFrame(travel, convention);
+    const bool theta_lever = !handoff_mode && leftThetaPLeverActive();
     const auto multiples = [&](double max_deg) {
       std::vector<double> values;
       const double step = settings_.left_parallel_step_deg;
@@ -4465,6 +5463,29 @@ private:
             std::acos(std::min(1.0, std::abs(rotation.col(0).dot(basis.normal)))) / kDeg;
           candidate.blade_deviation =
             std::acos(std::clamp(rotation.col(1).dot(-basis.along), -1.0, 1.0)) / kDeg;
+          candidate.down_deg = left_angled_blade::downAngleDeg(rotation, basis.normal);
+          // Angled blade (target > 0, not hand-off): keep the blade-plane angle near the target.
+          // theta_p >= |down| always (equal at pitch 0), so this drops only pitched/steeper
+          // candidates; the fixed search has no theta_p cap of its own. Target 0: no change.
+          if (!handoff_mode && settings_.left_parallel_target_down_deg > 0.0 && !theta_lever &&
+              candidate.theta_p >
+                settings_.left_parallel_target_down_deg + settings_.left_parallel_step_deg + 1e-6) {
+            continue;
+          }
+          // Opt-in lever left_parallel_max_theta_p_deg (theta_lever false = the branch above, untouched):
+          // theta_p may reach the lever value, the down-angle keeps today's limit (|down| <= target + step,
+          // which theta_p <= target + step used to imply).
+          if (theta_lever &&
+              (candidate.theta_p > settings_.left_parallel_max_theta_p_deg + 1e-6 ||
+               std::abs(candidate.down_deg) >
+                 settings_.left_parallel_target_down_deg + settings_.left_parallel_step_deg + 1e-6)) {
+            continue;
+          }
+          // Opt-in lever left_parallel_max_pitch_deg (0 = off): pitch limit of its own.
+          if (!handoff_mode && settings_.left_parallel_max_pitch_deg > 0.0 &&
+              std::abs(pitch) > settings_.left_parallel_max_pitch_deg + 1e-9) {
+            continue;
+          }
           candidate.total = std::abs(tilt) + std::abs(pitch) + std::abs(yaw);
           candidate.orientation = Eigen::Quaterniond(rotation).normalized();
           candidates.push_back(candidate);
@@ -4483,13 +5504,37 @@ private:
           };
           return hkey(a) < hkey(b);
         }
+        // Primary key: theta_p (flattest first); with left_parallel_target_down_deg > 0 the
+        // distance of the true blade down-angle to the target (target 0 = today's key exactly).
+        const double target_down = settings_.left_parallel_target_down_deg;
         const auto key = [&](const Candidate& c) {
           return std::make_tuple(
-            rounded(c.theta_p), rounded(c.blade_deviation), rounded(c.total), c.tilt, c.pitch, c.yaw);
+            rounded(left_angled_blade::primaryRank(c.theta_p, c.down_deg, target_down)),
+            rounded(c.blade_deviation), rounded(c.total), c.tilt, c.pitch, c.yaw);
         };
         return key(a) < key(b);
       });
     return candidates;
+  }
+  // left_parallel_target_down_deg > 0: the candidate grid must contain the target and (varying
+  // search) no theta_p cap may exclude it; empty = planning may proceed. Never loosens anything.
+  // left_parallel_max_theta_p_deg lever (angled blade only; 0 = off).
+  bool leftThetaPLeverActive() const
+  {
+    return settings_.left_parallel_target_down_deg > 0.0 && settings_.left_parallel_max_theta_p_deg > 0.0;
+  }
+  std::string leftAngledTargetError(bool caps_apply) const
+  {
+    if (leftThetaPLeverActive()) {
+      // The lever replaces every left_varying_*max_theta_p_deg cap by one constant, start cap off.
+      return left_angled_blade::validateTarget(
+        settings_.left_parallel_target_down_deg, settings_.left_parallel_max_tilt_deg,
+        settings_.left_parallel_max_theta_p_deg, settings_.left_parallel_max_theta_p_deg, 0.0, caps_apply);
+    }
+    return left_angled_blade::validateTarget(
+      settings_.left_parallel_target_down_deg, settings_.left_parallel_max_tilt_deg,
+      settings_.left_varying_max_theta_p_deg, settings_.left_varying_end_max_theta_p_deg,
+      settings_.left_varying_start_max_theta_p_deg, caps_apply);
   }
   bool searchLeftParallelOrientation(
     const Snapshot& snapshot,
@@ -4500,6 +5545,10 @@ private:
   {
     constexpr double kDeg = 3.14159265358979323846 / 180.0;
     last_left_parallel_selection_ = LeftParallelSelection{};
+    if (!handoff_mode) {
+      error = leftAngledTargetError(false);
+      if (!error.empty()) return false;
+    }
     constexpr double kMaxStrokeJointStepRad = 5.0 * kDeg;
     constexpr int kRandomBranchAttempts = 3;  // fixed-seed restarts
     constexpr double kIkTimeoutS = 0.1;
@@ -5036,12 +6085,22 @@ private:
     constexpr double kDeg = kPi / 180.0;
     constexpr double kMaxStrokeJointStepRad = 5.0 * kDeg;  // same gate as the fixed search
     constexpr double kMaxStationJointStepRad = 0.2;
+    constexpr double kMaxDiagonalHoverJointDiffRad = 0.8;   // diagonal entry only, see hover_for
     constexpr double kDeviationWeight = 0.01;
     constexpr double kTotalWeight = 1e-4;
     constexpr double kSmoothWeight = 0.01;
     constexpr int kMaxRepairs = 500;  // ~45 ms each; bounded by the search timeout
     constexpr double kStrokeRotationStepRad = 0.05;  // finer than MoveIt's default 0.1 rad
     plan = LeftVaryingPlan{};
+    // Side edge lift (opt-in): the executor-labelled left face's lift joins the operator up offset.
+    // Disabled = operator up untouched, no report. A bogus lift refuses before any search work.
+    const side_edge_lift::Result edge_lift = side_edge_lift::edgeLiftUp(
+      settings_.left_cut_offset_up_m, settings_.left_cut_side_edge_lift_enabled,
+      snapshot.has_side_edge_lift, snapshot.side_edge_lift_left_m);
+    if (!edge_lift.refusal.empty()) {
+      error = edge_lift.refusal;
+      return false;
+    }
     const auto started = std::chrono::steady_clock::now();
     const auto elapsed_s = [&]() {
         return std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
@@ -5141,6 +6200,8 @@ private:
     const std::size_t j6 = static_cast<std::size_t>(std::distance(variable_names.begin(), j6_it));
 
     // ---- candidates (the same set and order as the fixed search) and their neighbour table
+    error = leftAngledTargetError(true);
+    if (!error.empty()) return false;
     {
       // The neighbour table is quadratic in the candidate count: cap the grid before building it.
       const auto grid_points = [&](double max_deg) {
@@ -5169,7 +6230,8 @@ private:
     std::vector<Eigen::Matrix3d> candidate_rotation(candidates.size());
     for (std::size_t c = 0; c < candidates.size(); ++c) {
       const auto& cand = candidates[c];
-      candidate_score[c] = cand.theta_p + kDeviationWeight * cand.blade_deviation +
+      candidate_score[c] = left_angled_blade::primaryRank(
+        cand.theta_p, cand.down_deg, settings_.left_parallel_target_down_deg) + kDeviationWeight * cand.blade_deviation +
         kTotalWeight * cand.total;
       candidate_quat[c] = {cand.orientation.x(), cand.orientation.y(), cand.orientation.z(),
         cand.orientation.w()};
@@ -5214,18 +6276,49 @@ private:
           inward_extra_m, full_length_m * (static_cast<double>(k) / intervals), taper_lo_m,
           taper_hi_m);
       };
+    // Opt-in lever left_varying_start_shallower_m (default 0 = skipped): tip moved OUT of the carton by
+    // this much at and before the tape band start, tapering linearly to 0 at the seam crossing (travel
+    // coordinates of the extended span); only for the angled left cut on the extended span (never the
+    // reverse patch). 0 from the seam crossing on, so the crossing station is never made shallower.
+    const double shallower_m = settings_.left_varying_start_shallower_m;
+    const bool shallower_on = shallower_m > 0.0 && extension != nullptr && !patch_search &&
+      settings_.left_parallel_target_down_deg > 0.0;
+    const auto shallower_at = [&](std::size_t k) {
+        return shallower_on ?
+          left_varying::shallowerTaperM(
+            shallower_m, full_length_m * (static_cast<double>(k) / intervals), extension->band_lo_m,
+            extension->seam_m) : 0.0;
+      };
+    const Eigen::Vector3d normal = toEigen(snapshot.surface_normal).normalized();
+    side_cut_offset::Offsets side_cut_offset_values = sideCutOffsets(settings_);
+    if (edge_lift.enabled) side_cut_offset_values.up_m = edge_lift.effective_up_m;
+    // back_up: ORIGINAL back/front corners of this face (relabel rotate_180 swaps them).
+    const bool back_up_swapped = settings_.snapshot_relabel == "rotate_180";
+    const Eigen::Vector3d back_up_back =
+      toEigen(back_up_swapped ? snapshot.front_left : snapshot.back_left);
+    const Eigen::Vector3d back_up_front =
+      toEigen(back_up_swapped ? snapshot.back_left : snapshot.front_left);
     std::vector<Eigen::Vector3d> positions;
     for (std::size_t k = 0; k <= intervals; ++k) {
       positions.push_back(
         line_start + (line_end - line_start) * (static_cast<double>(k) / intervals));
+      const Eigen::Vector3d station_on_line = positions.back();
       if (inward_extra_m > 0.0) positions.back() += inward_unit * inward_at(k);
+      if (shallower_on) positions.back() -= inward_unit * shallower_at(k);
       // left_cut_inward_m: constant over the whole line, so every station, the entry, the
       // hover/lift poses and the replay use the shifted positions.
       if (settings_.left_cut_inward_m > 0.0) {
         positions.back() += inward_unit * settings_.left_cut_inward_m;
       }
+      // Operator side-cut offsets (default 0: skipped, positions bit-identical).
+      if (!side_cut_offset_values.isZero()) {
+        positions.back() += side_cut_offset::shift(
+          side_cut_offset_values, inward_unit, normal,
+          static_cast<double>(k) / static_cast<double>(intervals));
+        positions.back() += normal * side_cut_offset::backUpHeight(
+          side_cut_offset_values, back_up_back, back_up_front, station_on_line);
+      }
     }
-    const Eigen::Vector3d normal = toEigen(snapshot.surface_normal).normalized();
     const Eigen::Vector3d lift_vector =
       (settings_.hover_clearance_m - settings_.cut_clearance_m) * normal;
 
@@ -5241,6 +6334,13 @@ private:
     blade_cap.span_length_m = full_length_m;
     blade_cap.start_cap_deg = settings_.left_varying_start_max_theta_p_deg;
     blade_cap.start_ramp_m = settings_.left_varying_start_ramp_m;
+    if (leftThetaPLeverActive()) {
+      // Opt-in lever left_parallel_max_theta_p_deg: one constant theta_p cap for the whole stroke (the
+      // search, the Cartesian replay and validateLeftVaryingRetainedStroke all use this profile).
+      blade_cap.band_cap_deg = settings_.left_parallel_max_theta_p_deg;
+      blade_cap.end_cap_deg = settings_.left_parallel_max_theta_p_deg;
+      blade_cap.start_cap_deg = 0.0;
+    }
     if (extension != nullptr) {
       blade_cap.band_exit_m = left_blade_cap::bandExitTravel(
         full_length_m, extension->band_lo_m, extension->band_hi_m, /*reverse=*/false);  // travel coords
@@ -5278,9 +6378,57 @@ private:
         return blade_cap.capAtLocal(station_s(station));
       };
 
+    // ---- blade crossing (left_crossing_hold.hpp): the face through the DETECTED top edge. Measured on every
+    // plan (log only); left_cut_hold_crossing_enabled additionally shifts each station along the surface normal,
+    // by an amount that depends on the tool orientation used there.
+    const bool hold_crossing = settings_.left_cut_hold_crossing_enabled;
+    left_crossing_hold::Face crossing_face;
+    std::string crossing_face_error;
+    const bool crossing_face_ok = left_crossing_hold::makeFace(
+      toEigen(snapshot.back_middle_left), toEigen(snapshot.front_middle_left), inward_unit, normal,
+      crossing_face, crossing_face_error);
+    if (hold_crossing) {
+      if (!(settings_.left_parallel_target_down_deg > 0.0)) {
+        error = "left_cut_hold_crossing_enabled needs left_parallel_target_down_deg > 0 (the reference crossing is "
+          "that of a stroke at the requested down-angle); set it or set left_cut_hold_crossing_enabled false";
+        return false;
+      }
+      if (patch_search || reverse_travel) {
+        error = "left_cut_hold_crossing_enabled is not implemented for reverse travel / the reverse patch";
+        return false;
+      }
+      if (!crossing_face_ok) {
+        error = "left_cut_hold_crossing_enabled: " + crossing_face_error;
+        return false;
+      }
+    }
+    // Required shift of `station` for tool rotation `rotation` (only used with the hold on).
+    const auto station_lift = [&](std::size_t station, const Eigen::Matrix3d& rotation) {
+        return left_crossing_hold::solveLift(
+          crossing_face, positions[station], rotation.col(2), settings_.left_parallel_target_down_deg,
+          settings_.left_cut_crossing_max_lift_m);
+      };
+    // TCP position of a station for a tool rotation. Hold off: the nominal position, untouched.
+    const auto station_position = [&](std::size_t station, const Eigen::Matrix3d& rotation) -> Eigen::Vector3d {
+        if (!hold_crossing) return positions[station];
+        return positions[station] + crossing_face.up * station_lift(station, rotation).lift_m;
+      };
+    // Hold on: false (and counted) when this rotation needs a refused shift at this station.
+    left_crossing_hold::Refusals crossing_refusals;
+    const auto crossing_allowed = [&](std::size_t station, const Eigen::Matrix3d& rotation) {
+        if (!hold_crossing) return true;
+        const auto lift = station_lift(station, rotation);
+        crossing_refusals.add(lift);
+        return lift.ok();
+      };
+    const auto crossing_refusal_text = [&]() {
+        return hold_crossing ? "; left_cut_hold_crossing_enabled: " +
+               crossing_refusals.describe(settings_.left_cut_crossing_max_lift_m) : std::string();
+      };
+
     const auto pose_at = [&](std::size_t station, std::size_t candidate, const Eigen::Vector3d& offset) {
         Eigen::Isometry3d target = Eigen::Isometry3d::Identity();
-        target.translation() = positions[station] + offset;
+        target.translation() = station_position(station, candidate_rotation[candidate]) + offset;
         target.linear() = candidate_rotation[candidate];
         return target;
       };
@@ -5350,6 +6498,7 @@ private:
             ++cap_filtered_pairs;
             continue;
           }
+          if (!crossing_allowed(station, candidate_rotation[c])) continue;
           ++evaluated_pairs;
           const Eigen::Isometry3d target = pose_at(station, c, Eigen::Vector3d::Zero());
           for (const auto& values : analyticIkBranches(joint_group, target)) {
@@ -5376,6 +6525,44 @@ private:
     // transit this JOINT goal instead of the pose goal, so the branch the profile was verified
     // on is the branch that is executed (a pose goal lets NearestBranchTransitPlanner pick a
     // different, unverified branch, on which the jump-detection-free strokes can flip).
+    // Offset (hover - station) of the START hover of a chain beginning at (station, candidate): the lateral standoff
+    // (default) or, with left_entry_mode diagonal, the point on the in-blade-plane diagonal that stands
+    // left_entry_hover_height_m above the top plane. nullopt = this candidate cannot have a diagonal hover.
+    const bool diagonal_entry = settings_.left_entry_mode == "diagonal";
+    const bool raised_entry = settings_.left_entry_mode == "raised";
+    std::array<std::size_t, 2> diagonal_counts{0U, 0U};   // evaluated (station, candidate) pairs, rejected by the geometry
+    last_diagonal_entry_counts_ = diagonal_counts;
+    last_diagonal_entry_error_.clear();
+    std::map<std::pair<std::size_t, std::size_t>, std::optional<Eigen::Vector3d> > entry_offset_cache;
+    const auto entry_offset = [&](std::size_t station, std::size_t candidate) -> std::optional<Eigen::Vector3d> {
+        if (raised_entry) {
+          left_diagonal_entry::RaisedResult raised;
+          std::string raised_error;
+          if (!leftRaisedEntry(
+              snapshot, station_position(station, candidate_rotation[candidate]), raised, raised_error)) {
+            return std::nullopt;
+          }
+          return raised.offset;
+        }
+        if (!diagonal_entry) return outward;
+        const auto key = std::make_pair(station, candidate);
+        const auto found = entry_offset_cache.find(key);
+        if (found != entry_offset_cache.end()) return found->second;
+        left_diagonal_entry::Result diag;
+        std::string diag_error;
+        std::optional<Eigen::Vector3d> value;
+        ++diagonal_counts[0];
+        if (leftDiagonalEntry(
+            snapshot, station_position(station, candidate_rotation[candidate]), candidate_rotation[candidate], travel_dir,
+            diag, diag_error)) {
+          value = diag.offset;
+        } else {
+          ++diagonal_counts[1];
+          if (last_diagonal_entry_error_.empty()) last_diagonal_entry_error_ = diag_error;
+        }
+        last_diagonal_entry_counts_ = diagonal_counts;
+        return entry_offset_cache.emplace(key, value).first->second;
+      };
     std::map<std::pair<std::size_t, std::size_t>, std::optional<std::vector<double> > > hover_cache;
     const auto hover_for = [&](std::size_t station, std::size_t index, const left_varying::Node& node)
       -> const std::optional<std::vector<double> >& {
@@ -5384,10 +6571,16 @@ private:
         if (found != hover_cache.end()) return found->second;
         std::optional<std::vector<double> > best;
         double best_diff = std::numeric_limits<double>::infinity();
-        const Eigen::Isometry3d target = pose_at(station, node.candidate, outward);
+        const auto start_offset = entry_offset(station, node.candidate);
+        if (!start_offset) return hover_cache.emplace(key, std::nullopt).first->second;
+        const Eigen::Isometry3d target = pose_at(station, node.candidate, *start_offset);
+        // The lateral hover is 10-25 mm from the station (one station joint step); the diagonal hover is the whole
+        // entry stroke away (tens of mm), so its branch may differ more. That stroke is replayed and gated step by
+        // step (kMaxStrokeJointStepRad, collisions, contact joint travel) afterwards, nothing is skipped.
+        const double max_hover_diff = diagonal_entry ? kMaxDiagonalHoverJointDiffRad : kMaxStationJointStepRad;
         for (const auto& values : analyticIkBranches(joint_group, target)) {
           const double diff = max_diff(values, node.q);
-          if (diff > kMaxStationJointStepRad || diff >= best_diff) continue;
+          if (diff > max_hover_diff || diff >= best_diff) continue;
           if (std::abs(values[j6] - transit_seed[j6]) > kPi) continue;
           if (!inside_margin(values) || !branch_valid(values, target, *free_scene)) continue;
           best = values;
@@ -5563,6 +6756,7 @@ private:
             ++capx;
             continue;
           }
+          if (hold_crossing && !station_lift(station, candidate_rotation[c]).ok()) continue;
           ++pairs;
           const Eigen::Isometry3d target = pose_at(station, c, Eigen::Vector3d::Zero());
           const auto diagnosis = rebel_analytic_ik::diagnose(target, analytic_tool_offset_, alimits);
@@ -5741,7 +6935,7 @@ private:
           if (hover_for(station, n, node).has_value()) {
             ++hover_ok;
           } else {
-            ++hover_fail[classify_near(pose_at(station, node.candidate, outward), node.q, *free_scene, true)];
+            ++hover_fail[classify_near(pose_at(station, node.candidate, entry_offset(station, node.candidate).value_or(outward)), node.q, *free_scene, true)];
           }
           if (end_ok(station, n)) {
             ++end_good;
@@ -5855,8 +7049,13 @@ private:
     const double spacing_step_m = full_length_m / static_cast<double>(intervals);
     // Minimum kept length: left_varying_min_cut_fraction of the cut. In the extended mode that is
     // of the NOMINAL segment (back_middle_left -> front_middle_left), not of the extended span.
+    // left_cut_tape_window_m > 0: of min(nominal, window) so a window shorter than the nominal
+    // segment is not refused for being short of the nominal.
     const double min_kept_length_m = settings_.left_varying_min_cut_fraction *
-      (extension != nullptr ? extension->nominal_length_m : full_length_m);
+      (extension != nullptr ?
+        (settings_.left_cut_tape_window_m > 0.0 ?
+          std::min(extension->nominal_length_m, settings_.left_cut_tape_window_m) :
+          extension->nominal_length_m) : full_length_m);
     const std::size_t min_stations_needed = patch_search ? 2U : (extension == nullptr ?
       static_cast<std::size_t>(std::ceil(
         settings_.left_varying_min_cut_fraction * static_cast<double>(intervals) - 1e-9)) + 1U :
@@ -5877,8 +7076,12 @@ private:
                               left_varying::ChainDp::End& chosen, std::size_t min_length) {
         return extension == nullptr ?
           left_varying::bestVerifiedEnd(active_dp, end_ok, chosen, min_length) :
+          (settings_.left_varying_rank_band_angle_first && !patch_search ?
+          left_varying::bestVerifiedEndCoveringBandAngleFirst(
+            active_dp, end_ok, chosen, min_length, required.first_max, required.last_min,
+            [&](std::size_t c) {return candidates[c].down_deg;}) :
           left_varying::bestVerifiedEndCovering(
-            active_dp, end_ok, chosen, min_length, required.first_max, required.last_min);
+            active_dp, end_ok, chosen, min_length, required.first_max, required.last_min));
       };
     // Travel coordinate -> mm from back_middle_left along back -> front (physical), and the text that
     // states the travel direction / frame variant in plan messages.
@@ -5949,7 +7152,9 @@ private:
             ", required at least " + formatDouble(min_kept_length_m * 1000.0, 1) + " mm (" +
             formatDouble(settings_.left_varying_min_cut_fraction * 100.0, 1) +
             "% of the nominal " + formatDouble(extension->nominal_length_m * 1000.0, 1) +
-            " mm segment); extended span " + formatDouble(full_length_m * 1000.0, 1) + " mm (corner margin " +
+            " mm segment" + (settings_.left_cut_tape_window_m > 0.0 ?
+              ", or of the " + formatDouble(settings_.left_cut_tape_window_m * 1000.0, 1) +
+              " mm tape window if shorter" : std::string()) + "); extended span " + formatDouble(full_length_m * 1000.0, 1) + " mm (corner margin " +
             formatDouble(extension->corner_margin_m * 1000.0, 1) + " mm, " +
             std::to_string(candidates.size()) + " candidates, " + std::to_string(intervals + 1U) +
             " stations at " + formatDouble(spacing_step_m * 1000.0, 1) + " mm, " +
@@ -5997,7 +7202,7 @@ private:
     const auto pose_with = [&](std::size_t station, const Eigen::Matrix3d& rotation,
                                const Eigen::Vector3d& offset) {
         Eigen::Isometry3d target = Eigen::Isometry3d::Identity();
-        target.translation() = positions[station] + offset;
+        target.translation() = station_position(station, rotation) + offset;
         target.linear() = rotation;
         return target;
       };
@@ -6047,6 +7252,7 @@ private:
           left_varying::ChainDp::End any_end;
           const std::size_t best_len = best_end(*active, any_end, 1U) ? any_end.length : 0U;
           const bool result = fraction_failure(best_len);
+          error += crossing_refusal_text();
           if (extension != nullptr) {
             left_varying::ChainDp::End unconstrained_end;
             const std::size_t unconstrained_len =
@@ -6108,6 +7314,8 @@ private:
                 theta_p <= station_cap(first + t) + 1e-6 &&
                 theta_p <= dp_cand[t]->theta_p + settings_.left_varying_max_step_deg + 1e-6 &&
                 deviation <= dp_cand[t]->blade_deviation + settings_.left_varying_max_step_deg + 1e-6;
+              // crossing hold: the SMOOTHED orientation must also need an allowed shift at this station
+              ok = ok && (!hold_crossing || station_lift(first + t, rotation).ok());
               std::vector<double> found;
               if (ok) {
                 const Eigen::Isometry3d target = pose_with(first + t, rotation, Eigen::Vector3d::Zero());
@@ -6219,8 +7427,9 @@ private:
             std::vector<Eigen::Isometry3d> targets;
             std::vector<std::size_t> target_t;
             for (std::size_t t = 1; t < count; ++t) {
-              if (!knot_flags[t]) continue;
-              targets.push_back(pose_with(first + t, dp_quat[t].toRotationMatrix(), Eigen::Vector3d::Zero()));
+              if (!knot_flags[t] && !hold_crossing) continue;
+              const Eigen::Quaterniond& orientation = knot_flags[t] ? dp_quat[t] : profile[t];
+              targets.push_back(pose_with(first + t, orientation.toRotationMatrix(), Eigen::Vector3d::Zero()));
               target_t.push_back(t);
             }
             std::vector<moveit::core::RobotStatePtr> waypoints;
@@ -6378,7 +7587,7 @@ private:
           final_joints.clear();
           for (std::size_t t = 0; t < count; ++t) {
             // nearest replayed waypoint to the station position, joints interpolated on its segment
-            const Eigen::Vector3d point = positions[first + t];
+            const Eigen::Vector3d point = station_position(first + t, profile[t].toRotationMatrix());
             double best = std::numeric_limits<double>::infinity();
             std::vector<double> joints = replay_joints.front();
             for (std::size_t w = 0; w + 1U < replay_joints.size(); ++w) {
@@ -6426,7 +7635,7 @@ private:
     if (!found_profile) {
       error = "left varying orientation search failed closed: no station profile survived the "
         "Cartesian replay after " + std::to_string(kMaxRepairs) + " repairs (last: " +
-        last_repair_detail + ")";
+        last_repair_detail + ")" + crossing_refusal_text();
       return false;
     }
     if (patch_search) {
@@ -6470,6 +7679,19 @@ private:
     }
     plan.blade_normal = basis.normal;
     plan.blade_along = basis.along;
+    plan.crossing_face_valid = crossing_face_ok;
+    plan.crossing_face = crossing_face;
+    plan.crossing_hold = hold_crossing;
+    plan.crossing_target_down_deg = settings_.left_parallel_target_down_deg;
+    plan.crossing_max_lift_cap_m = settings_.left_cut_crossing_max_lift_m;
+    plan.crossing_reference_valid = crossing_face_ok && settings_.left_parallel_target_down_deg > 0.0;
+    // Seam and band in travel coordinates; without the extension the band is the seam +/- left_cut_seam_cover_m.
+    plan.crossing_seam_s_m = extension != nullptr ? extension->seam_m :
+      (toEigen(snapshot.seam_start) - line_start).dot(travel_dir);
+    plan.crossing_band_lo_m = extension != nullptr ? extension->band_lo_m :
+      plan.crossing_seam_s_m - settings_.left_cut_seam_cover_m;
+    plan.crossing_band_hi_m = extension != nullptr ? extension->band_hi_m :
+      plan.crossing_seam_s_m + settings_.left_cut_seam_cover_m;
     const double spacing_m = full_length_m / static_cast<double>(intervals);
     std::size_t knot_count = 0;
     for (std::size_t t = 0; t < final_nodes.size(); ++t) {
@@ -6478,7 +7700,14 @@ private:
       const auto& cand = candidates[node.candidate];
       const Eigen::Matrix3d rotation = final_profile[t].toRotationMatrix();
       LeftVaryingStation entry;
-      entry.position = positions[station];
+      entry.position = station_position(station, rotation);
+      if (hold_crossing) entry.crossing_lift_m = station_lift(station, rotation).lift_m;
+      if (crossing_face_ok && settings_.left_parallel_target_down_deg > 0.0) {
+        const auto reference = left_crossing_hold::crossing(
+          crossing_face, positions[station],
+          left_crossing_hold::referenceAxis(crossing_face, settings_.left_parallel_target_down_deg));
+        entry.crossing_reference_depth_m = reference.depth_m;
+      }
       entry.orientation = final_profile[t];
       entry.is_knot = final_knots[t];
       if (entry.is_knot) {
@@ -6542,7 +7771,10 @@ private:
       const double kept_b_mm = physical_mm(static_cast<double>(last_index) * spacing_m);
       const double kept_from_mm = std::min(kept_a_mm, kept_b_mm);
       const double kept_to_mm = std::max(kept_a_mm, kept_b_mm);
-      summary << "left varying orientation (left_cut_extend_to_corners): extended span "
+      summary << "left varying orientation (left_cut_extend_to_corners"
+              << (settings_.left_cut_tape_window_m > 0.0 ? ", left_cut_tape_window_m " +
+                std::to_string(settings_.left_cut_tape_window_m * 1000.0).substr(0, 5) + " mm" :
+                std::string()) << "): extended span "
               << full_length_m * 1000.0 << " mm (corner margin "
               << extension->corner_margin_m * 1000.0 << " mm, nominal segment "
               << extension->nominal_length_m * 1000.0 << " mm), kept " << plan.planned_length_m * 1000.0
@@ -6570,8 +7802,59 @@ private:
               << plan.max_blade_deviation_deg << " deg";
     }
     plan.summary = summary.str();
+    const bool rotated_box_levers_active = leftThetaPLeverActive() ||
+      settings_.left_parallel_max_pitch_deg > 0.0 || settings_.left_varying_rank_band_angle_first ||
+      shallower_on;
+    if (rotated_box_levers_active) {
+      RCLCPP_INFO(
+        get_logger(),
+        "rotated-box levers active: left_parallel_max_theta_p_deg=%.1f left_parallel_max_pitch_deg=%.1f "
+        "left_varying_rank_band_angle_first=%s left_varying_start_shallower_m=%.4f",
+        settings_.left_parallel_max_theta_p_deg, settings_.left_parallel_max_pitch_deg,
+        settings_.left_varying_rank_band_angle_first ? "true" : "false", shallower_on ? shallower_m : 0.0);
+    }
+    if (settings_.left_parallel_target_down_deg > 0.0) {
+      // Achieved tip down-angle (left_angled_blade.hpp sign) of the retained stations.
+      std::vector<double> down;
+      for (const auto& station : plan.stations) {
+        down.push_back(left_angled_blade::downAngleDeg(
+          station.orientation.toRotationMatrix(), basis.normal));
+      }
+      std::string angled_text = left_angled_blade::describe(
+        settings_.left_parallel_target_down_deg, left_angled_blade::stats(down));
+      if (rotated_box_levers_active) {
+        // Worst down-angle of the retained stations inside the tape band (travel coordinates).
+        double band_min_down = std::numeric_limits<double>::infinity();
+        for (std::size_t t = 0; t < plan.stations.size(); ++t) {
+          const double s_m = static_cast<double>(plan.stations[t].station_index) * spacing_m;
+          if (s_m >= plan.crossing_band_lo_m - 1e-9 && s_m <= plan.crossing_band_hi_m + 1e-9) {
+            band_min_down = std::min(band_min_down, down[t]);
+          }
+        }
+        angled_text += std::isfinite(band_min_down) ?
+          "; down-angle minimum inside the tape band " + left_angled_blade::fmt(band_min_down) + " deg" :
+          std::string("; no retained station inside the tape band");
+      }
+      plan.summary += "; " + angled_text;
+      RCLCPP_INFO(get_logger(), "%s", angled_text.c_str());
+    }
     plan.summary += "; left contact travel gate " + settings_.left_contact_travel_mode + " (cut stroke " +
       final_travel_text + ")";
+    if (!side_cut_offset_values.isZero()) {
+      plan.summary += "; " + side_cut_offset::describe(side_cut_offset_values);
+      if (edge_lift.enabled) plan.summary += " (up includes the side edge lift, see below)";
+    }
+    if (edge_lift.enabled) {
+      if (!edge_lift.has_lift) {
+        RCLCPP_WARN(get_logger(), "left_cut_side_edge_lift_enabled is true but the snapshot has no "
+          "side_edge_lift_m: no lid lift was added to the side cut (operator up only)");
+      }
+      const std::string lift_text = side_edge_lift::describe(
+        edge_lift, settings_.snapshot_relabel == "rotate_180");
+      plan.summary += "; " + lift_text;
+      if (!snapshot.side_edge_lift_note.empty()) plan.summary += "; " + snapshot.side_edge_lift_note;
+      RCLCPP_INFO(get_logger(), "%s", lift_text.c_str());
+    }
     if (settings_.left_cut_inward_m > 0.0) {
       plan.summary += "; whole left stroke " + formatDouble(settings_.left_cut_inward_m * 1000.0, 1) +
         " mm inside the detected face (left_cut_inward_m)";
@@ -6583,6 +7866,27 @@ private:
         formatDouble(inward_extra_m * 1000.0, 1) + " mm): " + formatDouble(plan.inward_start_mm, 2) +
         " mm at the start -> " + formatDouble(plan.inward_finish_mm, 2) +
         " mm at the finish, linear taper over the kept stroke";
+    }
+    if (hold_crossing) {
+      std::size_t max_station = plan.stations.front().station_index;
+      double max_lift_m = plan.stations.front().crossing_lift_m, min_lift_m = max_lift_m, largest_m = max_lift_m;
+      for (const auto& station : plan.stations) {
+        max_lift_m = std::max(max_lift_m, station.crossing_lift_m);
+        min_lift_m = std::min(min_lift_m, station.crossing_lift_m);
+        if (std::abs(station.crossing_lift_m) > std::abs(largest_m)) {
+          largest_m = station.crossing_lift_m;
+          max_station = station.station_index;
+        }
+      }
+      std::ostringstream text;
+      text << std::fixed << std::setprecision(2) << "hold crossing (left_cut_hold_crossing_enabled): reference "
+           << "down-angle " << settings_.left_parallel_target_down_deg << " deg / zero blade deviation, applied TCP "
+           << "lift along the surface normal " << min_lift_m * 1000.0 << " .. " << max_lift_m * 1000.0
+           << " mm over " << plan.stations.size() << " stations (largest " << largest_m * 1000.0 << " mm at station "
+           << max_station << ", cap " << settings_.left_cut_crossing_max_lift_m * 1000.0 << " mm); "
+           << crossing_refusals.describe(settings_.left_cut_crossing_max_lift_m);
+      plan.summary += "; " + text.str();
+      RCLCPP_INFO(get_logger(), "%s", text.str().c_str());
     }
     for (const auto& station : plan.stations) {
       std::ostringstream joints_deg;
@@ -6596,13 +7900,15 @@ private:
                   << station.tilt_deg << " pitch " << station.pitch_deg << " yaw " << station.yaw_deg
                   << " deg";
       }
+      const std::string lift_note = hold_crossing ?
+        ", crossing lift " + formatDouble(station.crossing_lift_m * 1000.0, 2) + " mm" : std::string();
       RCLCPP_INFO(
         get_logger(),
         "Left varying orientation station %zu/%zu: s=%.1f mm theta_p %.2f deg, blade deviation "
-        "%.2f deg%s, joints [%s] deg",
+        "%.2f deg%s, joints [%s] deg%s",
         station.station_index, intervals,
         static_cast<double>(station.station_index) * spacing_m * 1000.0, station.theta_p_deg,
-        station.blade_deviation_deg, knot_text.str().c_str(), joints_deg.str().c_str());
+        station.blade_deviation_deg, knot_text.str().c_str(), joints_deg.str().c_str(), lift_note.c_str());
     }
     if (patch_search) {
       RCLCPP_INFO(get_logger(), "%s", plan.summary.c_str());
@@ -7069,6 +8375,8 @@ private:
   {
     if (refuseLeftReverseTravel("start_cut_debug_session", message)) return false;
     if (refuseHalfSeam("start_cut_debug_session", message)) return false;
+    if (refuseMiddleDebugStop("start_cut_debug_session", message)) return false;
+    if (refuseTopCutMax("start_cut_debug_session", message)) return false;
     if (refuseLeftVarying("start_cut_debug_session", message)) return false;
     if (cut_debug_stage_ != CutDebugStage::kNone) {
       message = "cut debug session already active for cut " + cut_debug_session_cut_ +
@@ -7246,6 +8554,8 @@ private:
   {
     if (refuseLeftReverseTravel("plan_side_tape_handoff", message)) return false;
     if (refuseHalfSeam("plan_side_tape_handoff", message)) return false;
+    if (refuseMiddleDebugStop("plan_side_tape_handoff", message)) return false;
+    if (refuseTopCutMax("plan_side_tape_handoff", message)) return false;
     if (refuseLeftVarying("plan_side_tape_handoff", message)) return false;
     if (!settings_.side_tape_handoff_enabled) {
       message = "side_tape_handoff_enabled is false";
@@ -7975,6 +9285,8 @@ private:
   {
     if (refuseLeftReverseTravel("side_cut_penetrate", message)) return false;
     if (refuseHalfSeam("side_cut_penetrate", message)) return false;
+    if (refuseMiddleDebugStop("side_cut_penetrate", message)) return false;
+    if (refuseTopCutMax("side_cut_penetrate", message)) return false;
     if (refuseLeftVarying("side_cut_penetrate", message)) return false;
     const auto& info = side_tape_handoff_info_;
     if (info.status != SideTapeHandoffStatus::kActive || info.variant != "standoff") {
@@ -8080,6 +9392,8 @@ private:
   {
     if (refuseLeftReverseTravel("continue_side_cut", message)) return false;
     if (refuseHalfSeam("continue_side_cut", message)) return false;
+    if (refuseMiddleDebugStop("continue_side_cut", message)) return false;
+    if (refuseTopCutMax("continue_side_cut", message)) return false;
     if (refuseLeftVarying("continue_side_cut", message)) return false;
     constexpr double kRadToDeg = 180.0 / 3.14159265358979323846;
     if (side_tape_handoff_info_.status != SideTapeHandoffStatus::kActive) {
@@ -8826,6 +10140,8 @@ private:
       return false;
     }
     if (refuseHalfSeam(who.c_str(), message)) return false;
+    if (refuseMiddleDebugStop(who.c_str(), message)) return false;
+    if (refuseTopCutMax(who.c_str(), message)) return false;
     if (refuseMiddleSag(who.c_str(), message)) return false;
     if (!applyTopCutTaughtOffsets(snapshot, options, message)) return false;
     options.cut_stroke_speed_factor = settings_.top_cut_staged_speed_factor;
@@ -9066,6 +10382,8 @@ private:
       return false;
     }
     if (refuseHalfSeam("plan_top_cut_staged", message)) return false;
+    if (refuseMiddleDebugStop("plan_top_cut_staged", message)) return false;
+    if (refuseTopCutMax("plan_top_cut_staged", message)) return false;
     if (refuseMiddleSag("plan_top_cut_staged", message)) return false;
     if (side_tape_handoff_info_.inProgress()) {
       message = "a side-tape hand-off is active or unresolved; call side_tape_retract first";
@@ -9592,6 +10910,23 @@ private:
     snapshot.header.stamp.sec = static_cast<std::int32_t>(snapshot.acquisition_stamp_ns / 1'000'000'000LL);
     snapshot.header.stamp.nanosec = static_cast<std::uint32_t>(snapshot.acquisition_stamp_ns % 1'000'000'000LL);
     if (!applySnapshotFrameHandling(snapshot, message)) return false;
+    // Optional side_edge_lift_m (file left/right faces). A scalar along the surface normal, so the
+    // fixed transform does not change it; rotate_180 swaps the faces (executor left = file right).
+    // A malformed field is ignored (note kept, logged), never a parse failure.
+    {
+      const side_edge_lift::FileField lift = side_edge_lift::parseFileField(document);
+      snapshot.side_edge_lift_note = lift.note;
+      if (!lift.note.empty()) {
+        RCLCPP_WARN(get_logger(), "%s", lift.note.c_str());
+      }
+      if (lift.present) {
+        const auto lift_relabel = snapshot_frame::relabelFromString(settings_.snapshot_relabel);
+        const bool swapped = lift_relabel && *lift_relabel == snapshot_frame::Relabel::kRotate180;
+        snapshot.has_side_edge_lift = true;
+        snapshot.side_edge_lift_left_m = swapped ? lift.right_m : lift.left_m;
+        snapshot.side_edge_lift_right_m = swapped ? lift.left_m : lift.right_m;
+      }
+    }
     // Top-split marker (see snapshot_top_face.hpp). The extended point is the FILE's seam_end; a rotate_180
     // relabel swaps seam_start/seam_end, so there it is the labelled seam_start. A marker key that cannot be
     // read as a number is carried as NaN and refused by validateSnapshot.
@@ -9930,6 +11265,7 @@ private:
   }
 
   mutable std::string last_carton_height_log_;
+  mutable std::string last_carton_shrink_log_;
   moveit_msgs::msg::CollisionObject cartonCollisionObject(const Snapshot& snapshot) const
   {
     const Eigen::Vector3d normal = toEigen(snapshot.surface_normal).normalized();
@@ -9967,12 +11303,45 @@ private:
           snapshot.support_depth_source.c_str());
       }
     }
-    primitive.dimensions = {width, depth, carton_height};
+    Eigen::Vector3d box_center = top_center - normal * carton_height / 2.0;
+    Eigen::Vector3d box_dims(width, depth, carton_height);
+    // Operator toward offset: the left cut's face moves INWARD in the collision model too
+    // (side_cut_offset.hpp / carton_face_shrink.hpp); toward <= 0 leaves the box untouched.
+    const double toward_m = settings_.left_cut_offset_toward_m;
+    std::string shrink_tag;
+    if (toward_m > 0.0) {
+      Eigen::Vector3d face_outward = 0.5 * (front_left + back_left) - top_center;
+      face_outward -= face_outward.dot(normal) * normal;
+      carton_face_shrink::Box box;
+      box.center = box_center;
+      box.axis_x = x_axis;
+      box.axis_y = y_axis;
+      box.dims = box_dims;
+      const carton_face_shrink::Face face = carton_face_shrink::selectFace(box, face_outward);
+      const carton_face_shrink::Box shrunk = carton_face_shrink::shrinkFaceAt(box, face, toward_m);
+      if (shrunk.dims != box_dims) {
+        box_center = shrunk.center;
+        box_dims = shrunk.dims;
+        shrink_tag = carton_face_shrink::tag(face, toward_m);
+        const std::string log_key = snapshot.snapshot_id + "/" + shrink_tag;
+        if (last_carton_shrink_log_ != log_key) {
+          last_carton_shrink_log_ = log_key;
+          RCLCPP_WARN(
+            get_logger(),
+            "detected_carton: left face moved inward by %.1f mm (operator toward offset) "
+            "[box %.4f x %.4f x %.4f m -> %.4f x %.4f x %.4f m]",
+            toward_m * 1000.0, box.dims.x(), box.dims.y(), box.dims.z(), box_dims.x(), box_dims.y(),
+            box_dims.z());
+        }
+      }
+    }
+    primitive.dimensions = {box_dims.x(), box_dims.y(), box_dims.z()};
     geometry_msgs::msg::Pose pose;
-    pose.position = toPoint(top_center - normal * carton_height / 2.0);
+    pose.position = toPoint(box_center);
     pose.orientation = toMsg(basisQuaternion(x_axis, y_axis, normal));
     moveit_msgs::msg::CollisionObject object;
     object.id = settings_.carton_collision_id;
+    object.type.key = shrink_tag;  // empty unless shrunk; the dual coordinator undoes the shrink with it
     object.header = snapshot.header;
     object.primitives.push_back(primitive);
     object.primitive_poses.push_back(pose);
@@ -10139,7 +11508,20 @@ private:
     const Snapshot& snapshot, const std::string& pattern) const
   {
     const auto left = leftPlanningSegment(snapshot);
-    const auto middle = segmentFor(snapshot, CutKind::kMiddle);
+    // Operator across offset (middle_cut_offset_across_m): the TOP cut line only; the left/right
+    // segments and the carton geometry keep the detected seam points.
+    Snapshot middle_snapshot = snapshot;
+    if (settings_.middle_cut_offset_across_m != 0.0) {
+      const Eigen::Vector3d front = top_cut_offset::originalFrontDirection(
+        toEigen(snapshot.back_left), toEigen(snapshot.back_right), toEigen(snapshot.front_left),
+        toEigen(snapshot.front_right), settings_.snapshot_relabel == "rotate_180");
+      const Eigen::Vector3d delta = top_cut_offset::shift(
+        settings_.middle_cut_offset_across_m, toEigen(snapshot.seam_start), toEigen(snapshot.seam_end),
+        toEigen(snapshot.surface_normal), front);
+      middle_snapshot.seam_start = toPoint(toEigen(snapshot.seam_start) + delta);
+      middle_snapshot.seam_end = toPoint(toEigen(snapshot.seam_end) + delta);
+    }
+    const auto middle = segmentFor(middle_snapshot, CutKind::kMiddle);
     const auto right = segmentFor(snapshot, CutKind::kRight);
     if (pattern == "h" || pattern == "combined") return {left, middle, right};
     if (pattern == "t_cut") return {left, middle};
@@ -10173,11 +11555,39 @@ private:
   {
     const std::string pattern = settings_.cut_pattern;
     try {
+      if (settings_.left_debug_stop_at_approach && settings_.left_debug_stop_at_cut_start) {
+        message = "left_debug_stop_at_approach and left_debug_stop_at_cut_start are mutually exclusive";
+        return false;
+      }
+      {
+        const std::string middle_stop_conflict = middle_cut_start_stop::conflict(
+          settings_.middle_debug_stop_at_cut_start, settings_.left_debug_stop_at_approach,
+          settings_.left_debug_stop_at_cut_start, pattern);
+        if (!middle_stop_conflict.empty()) {
+          message = middle_stop_conflict;
+          return false;
+        }
+      }
+      if (settings_.left_debug_stop_at_cut_start && pattern != "left_only") {
+        message = "left_debug_stop_at_cut_start refused: it is only valid with cut_pattern left_only "
+          "(current cut_pattern '" + pattern + "'); set it false or cut_pattern left_only";
+        return false;
+      }
       if (settings_.left_debug_stop_at_approach && pattern != "left_only") {
         message = "left_debug_stop_at_approach refused: it is only valid with cut_pattern "
           "left_only (current cut_pattern '" + pattern + "'); set left_debug_stop_at_approach "
           "false or cut_pattern left_only";
         return false;
+      }
+      {
+        const std::string max_conflict = top_cut_descent::planConflict(
+          settings_.top_cut_max_cut_fraction, pattern, settings_.middle_cut_reverse_travel,
+          settings_.middle_seam_stop == "end", settings_.top_cut_allow_shortened_cut,
+          settings_.top_cut_min_cut_fraction);
+        if (!max_conflict.empty()) {
+          message = max_conflict;
+          return false;
+        }
       }
       if (settings_.middle_seam_stop != "end" && pattern != "middle_only") {
         message = "middle_seam_stop refused: '" + settings_.middle_seam_stop + "' (half-seam top "
@@ -10233,6 +11643,12 @@ private:
             "edge (corner margin %.1f mm) and keeps the longest reachable interval covering the "
             "seam crossing +/- %.1f mm (pattern %s)", settings_.left_cut_corner_margin_m * 1000.0,
             settings_.left_cut_seam_cover_m * 1000.0, pattern.c_str());
+          if (settings_.left_cut_tape_window_m > 0.0) {
+            RCLCPP_WARN(
+              get_logger(), "left_cut_tape_window_m=%.1f mm: the LEFT span is only that window "
+              "centred on the seam crossing (not the whole edge)",
+              settings_.left_cut_tape_window_m * 1000.0);
+          }
         }
         const std::string reverse_conflict = leftReverseTravelConflict();
         if (!reverse_conflict.empty()) {
@@ -10253,6 +11669,12 @@ private:
         }
       }
       publishCartonGeometry(snapshot);
+      if (settings_.middle_cut_offset_across_m != 0.0 && pattern != "left_only" && pattern != "right_only") {
+        RCLCPP_WARN(
+          get_logger(), "top cut: operator across offset %.2f mm toward the box front applied "
+          "(middle_cut_offset_across_m, pattern %s)", settings_.middle_cut_offset_across_m * 1000.0,
+          pattern.c_str());
+      }
       // Each configured correction record is loaded and validated once per request.
       const auto corrections = loadAllActiveCorrections();
       if (pattern == "t_cut_handoff") {
@@ -10268,7 +11690,8 @@ private:
       options.return_home = settings_.return_home_after_cut;
       // left_debug_stop_at_approach (left_only only, checked above): the full run is planned
       // exactly as usual; these hooks hand its results to the approach-only second run.
-      const bool debug_stop_at_approach = settings_.left_debug_stop_at_approach;
+      const bool debug_stop_at_cut_start = settings_.left_debug_stop_at_cut_start;
+      const bool debug_stop_at_approach = settings_.left_debug_stop_at_approach || debug_stop_at_cut_start;
       // Left cut gate trim: only for the left cut this call plans itself (not the approach-only debug run).
       options.allow_left_gate_trim = pattern_has_left && !debug_stop_at_approach;
       LeftRollCache debug_roll_cache;
@@ -10327,6 +11750,30 @@ private:
         segments = segmentsForPattern(base_snapshot, pattern);
       }
       Snapshot planned_snapshot = base_snapshot;
+      // The cut END (start when reversed) pulled back to `fraction` of the seam; shared by the first candidate
+      // (top_cut_max_cut_fraction) and every shortening step.
+      const auto pullBackToFraction = [&](double fraction) {
+        planned_snapshot = base_snapshot;
+        if (middle_reverse) {
+          // Reversed travel: the unreachable far side is the stroke START; pull it back.
+          planned_snapshot.seam_start = toPoint(
+            toEigen(base_snapshot.seam_end) + fraction *
+            (toEigen(base_snapshot.seam_start) - toEigen(base_snapshot.seam_end)));
+        } else {
+          planned_snapshot.seam_end = toPoint(
+            toEigen(base_snapshot.seam_start) + fraction *
+            (toEigen(base_snapshot.seam_end) - toEigen(base_snapshot.seam_start)));
+        }
+        segments = segmentsForPattern(planned_snapshot, pattern);
+      };
+      // top_cut_max_cut_fraction (< 1.0 only reaches here for middle_only, see planConflict): the descent starts at the
+      // matching step. 1.0 -> step 0, nothing shortened: the plain path.
+      const int first_descent_step =
+        pattern == "middle_only" ? top_cut_descent::firstStep(settings_.top_cut_max_cut_fraction) : 0;
+      if (first_descent_step > 0) {
+        middle_only_fraction = top_cut_descent::fractionOfStep(first_descent_step);
+        pullBackToFraction(middle_only_fraction);
+      }
       // Left -> middle transit height (t_cut/h/combined): no single extra lift works for every
       // carton pose (2026-10-15 mock: +40 deg needs it, -10 deg fails with it), so each seam
       // length tries the configured lift, then none, then 0.10 m before shortening. Each try
@@ -10344,7 +11791,7 @@ private:
         pattern_has_left && settings_.left_parallel_varying_orientation_enabled;
       if (varying_left) options.varying_plan_out = &debug_varying_plan;
       std::string early_stop_note;   // set when the descent skipped steps (top_cut_descent.hpp)
-      for (int step = 0; ; ++step) {
+      for (int step = first_descent_step; ; ++step) {
         bool planned = false;
         for (const double lift : lift_candidates) {
           task.reset();
@@ -10369,7 +11816,7 @@ private:
             lift * 1000.0, message.c_str());
         }
         if (planned) break;
-        double next_fraction = 1.0 - 0.05 * (step + 1);
+        double next_fraction = top_cut_descent::fractionOfStep(step + 1);
         if ((pattern != "middle_only" && pattern != "t_cut") ||
             !settings_.top_cut_allow_shortened_cut || half_seam ||
             next_fraction < settings_.top_cut_min_cut_fraction - 1e-9) {
@@ -10378,8 +11825,14 @@ private:
             message = "middle_only half seam (middle_seam_stop center, stop at " +
               formatDouble(half_seam_fraction * 100.0, 1) + " % of the seam) did not plan; "
               "shortening is disabled in this mode: " + message;
+          } else if (first_descent_step > 0 && step == first_descent_step) {
+            // Nothing was shortened beyond the first candidate (top_cut_max_cut_fraction): say what was tried.
+            message = pattern + " planning failed at " + formatDouble(middle_only_fraction * 100.0, 0) +
+              " % of the seam (top_cut_max_cut_fraction " +
+              formatDouble(settings_.top_cut_max_cut_fraction * 100.0, 0) + " %): " + message;
           } else if (middle_only_fraction < 1.0) {
-            message = pattern + " planning failed down to " +
+            message = pattern + " planning failed " + (first_descent_step > 0 ? "from " +
+              formatDouble(settings_.top_cut_max_cut_fraction * 100.0, 0) + " % " : std::string()) + "down to " +
               formatDouble(settings_.top_cut_min_cut_fraction * 100.0, 0) +
               " % of the seam: " + message;
           }
@@ -10415,18 +11868,7 @@ private:
           }
         }
         middle_only_fraction = next_fraction;
-        planned_snapshot = base_snapshot;
-        if (middle_reverse) {
-          // Reversed travel: the unreachable far side is the stroke START; pull it back.
-          planned_snapshot.seam_start = toPoint(
-            toEigen(base_snapshot.seam_end) + middle_only_fraction *
-            (toEigen(base_snapshot.seam_start) - toEigen(base_snapshot.seam_end)));
-        } else {
-          planned_snapshot.seam_end = toPoint(
-            toEigen(base_snapshot.seam_start) + middle_only_fraction *
-            (toEigen(base_snapshot.seam_end) - toEigen(base_snapshot.seam_start)));
-        }
-        segments = segmentsForPattern(planned_snapshot, pattern);
+        pullBackToFraction(middle_only_fraction);
         task.reset();
         cut_targets.clear();
         message.clear();
@@ -10436,10 +11878,21 @@ private:
           get_logger(), "%s: SHORTENED top cut, %.0f %% of the seam (the rest is not cut)",
           pattern.c_str(), middle_only_fraction * 100.0);
       }
+      if (settings_.middle_debug_stop_at_cut_start) {
+        // pattern == middle_only (checked above). The full plan was planned and validated by the loop above.
+        std::vector<double> full_penetration_end;
+        entryEndJoints(*task, full_penetration_end, "descend from aligned ");
+        return retainMiddleCutStartOnly(
+          planned_snapshot, segments, corrections, motion_profile, options, cut_targets, full_penetration_end,
+          used_lift, half_seam ? half_seam_fraction : middle_only_fraction, message);
+      }
       if (debug_stop_at_approach) {
+        std::vector<double> full_entry_end;
+        if (debug_stop_at_cut_start) entryEndJoints(*task, full_entry_end);
         return retainLeftApproachOnly(
           snapshot, segments, corrections, motion_profile, options, cut_targets,
-          debug_full_hover, debug_hover_joints, debug_varying_plan, message);
+          debug_full_hover, debug_hover_joints, debug_varying_plan, message, debug_stop_at_cut_start,
+          full_entry_end);
       }
       retainPlan(planned_snapshot, segments, cut_targets, std::move(task));
       retained_middle_fraction_ = half_seam ? half_seam_fraction : middle_only_fraction;
@@ -10529,7 +11982,8 @@ private:
     const std::string& motion_profile, const SegmentPlanOptions& full_options,
     const std::vector<geometry_msgs::msg::PoseStamped>& full_targets,
     const geometry_msgs::msg::PoseStamped& full_hover, const std::vector<double>& full_hover_joints,
-    const LeftVaryingPlan& full_varying, std::string& message)
+    const LeftVaryingPlan& full_varying, std::string& message, bool cut_start = false,
+    const std::vector<double>& full_entry_end = {})
   {
     const std::string full_summary_varying = last_left_varying_summary_;
     const LeftParallelSelection selection = last_left_parallel_selection_;
@@ -10539,7 +11993,8 @@ private:
     }
     const bool varying_used = !full_hover_joints.empty();
     SegmentPlanOptions approach_options = full_options;
-    approach_options.stop_at_hover_start = true;
+    approach_options.stop_at_hover_start = !cut_start;
+    approach_options.stop_at_cut_start = cut_start;
     geometry_msgs::msg::PoseStamped approach_hover;
     approach_options.hover_start_out = &approach_hover;
     approach_options.varying_plan_out = nullptr;
@@ -10552,6 +12007,7 @@ private:
     std::string plan_error;
     if (!planCutSegments(
           snapshot, segments, corrections, motion_profile,
+          cut_start ? "Snapshot-relative left_only CUT-START debug plan (stops at the start of the cut stroke)" :
           "Snapshot-relative left_only APPROACH-ONLY debug plan (stops at the left hover pose)",
           approach_options, approach_task, approach_targets, plan_error)) {
       message = "left_debug_stop_at_approach: the full left cut planned, but the approach-only "
@@ -10592,7 +12048,36 @@ private:
       }
       end_joints.push_back(found->second);
     }
-    if (varying_used) {
+    if (cut_start) {
+      // The truncated plan must end exactly where the full plan's ENTRY stage ends (same joints, same tip pose =
+      // the cut start target); anything else fails closed.
+      constexpr double kEntryJointTolRad = 2e-3;
+      if (full_entry_end.size() != end_joints.size()) {
+        message = "left_debug_stop_at_cut_start: the full plan has no ENTRY stage end to compare with; refusing";
+        return false;
+      }
+      for (std::size_t index = 0; index < end_joints.size(); ++index) {
+        if (!(std::abs(end_joints[index] - full_entry_end[index]) <= kEntryJointTolRad)) {
+          message = "left_debug_stop_at_cut_start: the truncated plan ends on " + group_names[index] + "=" +
+            formatDouble(end_joints[index], 4) + " rad, not on the full plan's ENTRY end (" +
+            formatDouble(full_entry_end[index], 4) + " rad); refusing";
+          return false;
+        }
+      }
+      moveit::core::RobotState end_state(robot_model_);
+      end_state.setToDefaultValues();
+      end_state.setJointGroupPositions(joint_group, end_joints);
+      end_state.update();
+      const Eigen::Vector3d end_tip = (end_state.getGlobalLinkTransform(settings_.planning_frame).inverse() *
+        end_state.getGlobalLinkTransform(settings_.tool_link)).translation();
+      if ((end_tip - toEigen(full_targets[0].pose.position)).norm() > 1e-3) {
+        message = "left_debug_stop_at_cut_start: the truncated plan ends " +
+          formatDouble((end_tip - toEigen(full_targets[0].pose.position)).norm() * 1000.0, 2) +
+          " mm from the cut start target; refusing";
+        return false;
+      }
+    }
+    if (varying_used && !cut_start) {
       constexpr double kHoverJointTolRad = 1e-3;
       if (full_hover_joints.size() != end_joints.size()) {
         message = "left_debug_stop_at_approach: hover joint count mismatch; refusing";
@@ -10611,6 +12096,7 @@ private:
     // Full-cut markers/targets, the approach-only task's solution.
     retainPlan(snapshot, segments, full_targets, std::move(approach_task));
     retained_debug_motion_ = true;
+    retained_debug_cut_start_ = cut_start;
     std::ostringstream joints_text;
     joints_text << std::fixed << std::setprecision(1);
     for (std::size_t index = 0; index < end_joints.size(); ++index) {
@@ -10630,6 +12116,24 @@ private:
           formatDouble(selection.pitch_deg, 1) + ", yaw " + formatDouble(selection.yaw_deg, 1) + " deg)";
       }
     }
+    if (cut_start) {
+      const auto& cs = full_targets[0].pose;
+      message = "Snapshot-relative left_only CUT-START DEBUG plan [" + motion_profile +
+        "] (left_debug_stop_at_cut_start): the full left cut was planned and validated, its markers/targets are "
+        "published to RViz, but ONLY the motion up to and including the lateral ENTRY is retained (transit to the "
+        "hover, pre-cut stabilization dwell s=" + formatDouble(settings_.pre_cut_stabilization_duration_s, 3) +
+        ", carton contact scope, entry): no cut stroke, finish, lift, scope restore or return home; the tool/carton "
+        "contact allowance of the entry stays ACTIVE in the scene after the stop (cleared by the next plan / clear_plan); "
+        "full-cut summary: " + cut_summary + "; final cut-start pose position=(" +
+        formatDouble(cs.position.x, 4) + ", " + formatDouble(cs.position.y, 4) + ", " +
+        formatDouble(cs.position.z, 4) + ") m, orientation xyzw=(" + formatDouble(cs.orientation.x, 4) + ", " +
+        formatDouble(cs.orientation.y, 4) + ", " + formatDouble(cs.orientation.z, 4) + ", " +
+        formatDouble(cs.orientation.w, 4) + ") in " + full_targets[0].header.frame_id +
+        "; final cut-start joints [deg] " + joints_text.str() +
+        "; executing it requires BOTH execution_enabled=true AND debug_motion_execution_enabled=true "
+        "(execute_planned_h_cut), and the arm stops with the blade at the start point of the cut stroke";
+      return true;
+    }
     const auto& q = approach_hover.pose.orientation;
     message = "Snapshot-relative left_only APPROACH-ONLY DEBUG plan [" + motion_profile +
       "] (left_debug_stop_at_approach): the full left cut was planned and validated, its "
@@ -10646,6 +12150,136 @@ private:
       joints_text.str() + (varying_used ? " (the verified varying hover branch)" : "") +
       "; executing it requires BOTH execution_enabled=true AND debug_motion_execution_enabled=true "
       "(execute_planned_h_cut), and the arm stops at the hover pose";
+    return true;
+  }
+  // middle_debug_stop_at_cut_start (cut_pattern middle_only, operator 2026-12-08): `full_options` produced the FULL
+  // top cut (every validator passed, fraction descent included; `used_lift` is the transit lift that planned). This
+  // plans a SECOND task over the same segments with SegmentPlanOptions::stop_at_cut_start: transit, align, pre-cut
+  // dwell, scoped contact ALLOW, the Cartesian descent to the cut start ("penetration") and the post-penetration
+  // hold, then stop (no cut stroke, lift, scope RESTORE or return home). The second task goes through the same
+  // planCutSegments validators. It is retained only if it ends on the full plan's penetration-end joints (2e-3 rad)
+  // and its tip sits on the cut start target (1 mm); anything else fails closed (plan again). The retained plan is a
+  // debug plan: execute_planned_h_cut needs execution_enabled AND debug_motion_execution_enabled. The tool/carton
+  // contact allowance of the penetration stays ACTIVE after the stop (the blade is inside the carton).
+  bool retainMiddleCutStartOnly(
+    const Snapshot& snapshot, const std::vector<CutSegment>& segments,
+    const std::map<std::string, CutDebugCorrection>& corrections,
+    const std::string& motion_profile, const SegmentPlanOptions& full_options,
+    const std::vector<geometry_msgs::msg::PoseStamped>& full_targets,
+    const std::vector<double>& full_penetration_end, double used_lift, double cut_fraction,
+    std::string& message)
+  {
+    if (segments.size() != 1U || full_targets.size() != 2U) {
+      message = "middle_debug_stop_at_cut_start: unexpected segment/target count for the middle_only plan";
+      return false;
+    }
+    SegmentPlanOptions stop_options = full_options;
+    stop_options.stop_at_hover_start = false;
+    stop_options.stop_at_cut_start = true;
+    stop_options.return_home = false;
+    stop_options.hover_start_out = nullptr;
+    stop_options.varying_plan_out = nullptr;
+    stop_options.hover_start_joints_out = nullptr;
+    stop_options.reuse_varying = nullptr;
+    std::map<std::string, double> final_joints;
+    stop_options.final_joints_out = &final_joints;
+    std::unique_ptr<mtc::Task> stop_task;
+    std::vector<geometry_msgs::msg::PoseStamped> stop_targets;
+    std::string plan_error;
+    transit_extra_lift_override_ = used_lift;
+    const bool stop_planned = planCutSegments(
+      snapshot, segments, corrections, motion_profile,
+      "Snapshot-relative middle_only CUT-START debug plan (stops at the start of the cut stroke)",
+      stop_options, stop_task, stop_targets, plan_error);
+    transit_extra_lift_override_.reset();
+    if (!stop_planned) {
+      message = "middle_debug_stop_at_cut_start: the full top cut planned, but the cut-start-only task failed: " +
+        plan_error;
+      return false;
+    }
+    if (stop_targets.size() != full_targets.size() ||
+        (toEigen(stop_targets[0].pose.position) - toEigen(full_targets[0].pose.position)).norm() > 1e-6 ||
+        (toEigen(stop_targets[1].pose.position) - toEigen(full_targets[1].pose.position)).norm() > 1e-6) {
+      message = "middle_debug_stop_at_cut_start: the cut-start-only and full plans disagree on the cut targets; "
+        "refusing";
+      return false;
+    }
+    const auto* joint_group = robot_model_ ?
+      robot_model_->getJointModelGroup(settings_.planning_group) : nullptr;
+    if (joint_group == nullptr) {
+      message = "middle_debug_stop_at_cut_start: planning group is missing from the robot model";
+      return false;
+    }
+    const auto& group_names = joint_group->getVariableNames();
+    std::vector<double> end_joints;
+    for (const auto& name : group_names) {
+      const auto found = final_joints.find(name);
+      if (found == final_joints.end()) {
+        message = "middle_debug_stop_at_cut_start: the cut-start-only trajectory has no end value for " + name +
+          "; refusing";
+        return false;
+      }
+      end_joints.push_back(found->second);
+    }
+    constexpr double kPenetrationJointTolRad = 2e-3;
+    const auto joint_check = middle_cut_start_stop::compareEndJoints(
+      end_joints, full_penetration_end, kPenetrationJointTolRad);
+    if (joint_check.size_mismatch) {
+      message = "middle_debug_stop_at_cut_start: the full plan has no penetration stage end to compare with "
+        "(or the joint counts differ); refusing";
+      return false;
+    }
+    if (!joint_check.ok) {
+      message = "middle_debug_stop_at_cut_start: the truncated plan ends on " + group_names[joint_check.index] +
+        "=" + formatDouble(joint_check.truncated, 4) + " rad, not on the full plan's penetration end (" +
+        formatDouble(joint_check.full, 4) + " rad); refusing (plan again)";
+      return false;
+    }
+    moveit::core::RobotState end_state(robot_model_);
+    end_state.setToDefaultValues();
+    end_state.setJointGroupPositions(joint_group, end_joints);
+    end_state.update();
+    const Eigen::Vector3d end_tip = (end_state.getGlobalLinkTransform(settings_.planning_frame).inverse() *
+      end_state.getGlobalLinkTransform(settings_.tool_link)).translation();
+    const double tip_error_m = (end_tip - toEigen(full_targets[0].pose.position)).norm();
+    if (!(tip_error_m <= 1e-3)) {
+      message = "middle_debug_stop_at_cut_start: the truncated plan ends " + formatDouble(tip_error_m * 1000.0, 2) +
+        " mm from the cut start target; refusing";
+      return false;
+    }
+    const auto stop_report = middle_cut_start_stop::stopReport(
+      end_tip, toEigen(snapshot.seam_start), toEigen(snapshot.seam_end), toEigen(snapshot.surface_normal));
+    // The full cut's markers/targets, the cut-start-only task's solution.
+    retainPlan(snapshot, segments, full_targets, std::move(stop_task));
+    retained_middle_fraction_ = cut_fraction;
+    retained_debug_motion_ = true;
+    retained_debug_cut_start_ = true;
+    retained_debug_middle_cut_start_ = true;
+    std::ostringstream joints_text;
+    joints_text << std::fixed << std::setprecision(1);
+    for (std::size_t index = 0; index < end_joints.size(); ++index) {
+      joints_text << (index ? ", " : "") << group_names[index] << "=" <<
+        end_joints[index] * 180.0 / 3.14159265358979323846;
+    }
+    const auto& cs = full_targets[0].pose;
+    message = "Snapshot-relative middle_only CUT-START DEBUG plan [" + motion_profile +
+      "] (middle_debug_stop_at_cut_start): the full top cut was planned and validated (cut_fraction=" +
+      formatDouble(cut_fraction * 100.0, 0) + " % of the seam" + (cut_fraction < 1.0 ? ", SHORTENED" : "") +
+      "), its markers/targets are published to RViz, but ONLY the motion up to and including the penetration is "
+      "retained (transit, align, pre-cut stabilization dwell s=" +
+      formatDouble(settings_.pre_cut_stabilization_duration_s, 3) + ", carton contact scope, descent to the cut "
+      "start, post-penetration hold s=" + formatDouble(settings_.top_cut_post_penetration_dwell_s, 3) +
+      "): no cut stroke, lift, scope restore or return home; the tool/carton contact allowance of the penetration "
+      "stays ACTIVE in the scene after the stop (cleared by the next plan / clear_plan); STOP REPORT: " +
+      middle_cut_start_stop::reportText(stop_report, cut_fraction) + "; final cut-start pose position=(" +
+      formatDouble(cs.position.x, 4) + ", " + formatDouble(cs.position.y, 4) + ", " + formatDouble(cs.position.z, 4) +
+      ") m, orientation xyzw=(" + formatDouble(cs.orientation.x, 4) + ", " + formatDouble(cs.orientation.y, 4) + ", " +
+      formatDouble(cs.orientation.z, 4) + ", " + formatDouble(cs.orientation.w, 4) + ") in " +
+      full_targets[0].header.frame_id + "; final cut-start joints [deg] " + joints_text.str() +
+      (last_middle_sag_summary_.empty() ? std::string() : "; " + last_middle_sag_summary_) + transitDetourSuffix() +
+      "; executing it requires BOTH execution_enabled=true AND debug_motion_execution_enabled=true "
+      "(execute_planned_h_cut), and the arm stops with the blade inside the material at the start of the cut "
+      "stroke";
     return true;
   }
   void publishSolution(mtc::Task& task)
@@ -10712,6 +12346,49 @@ private:
     }
     return true;
   }
+  enum class SceneFetchFailure { kNone, kNotAvailable, kTimeout };
+  // Fetches move_group's planning scene (the given PlanningSceneComponents) through one helper node + client kept
+  // for the executor's lifetime: a new node per call cost ~3 s of DDS discovery on the real cell. The node is spun
+  // by a local executor and never added to this node's executor: the callers run inside a service callback of this
+  // node, so waiting on its own executor would deadlock. Returns nullptr and sets `failure` on failure.
+  moveit_msgs::srv::GetPlanningScene::Response::SharedPtr fetchMoveGroupScene(
+    uint32_t components, SceneFetchFailure& failure)
+  {
+    failure = SceneFetchFailure::kNone;
+    std::lock_guard<std::mutex> lock(probe_scene_client_mutex_);
+    if (!probe_scene_node_) {
+      // No parameter services / events: the node is only spun during a fetch, so `ros2 param list` would
+      // otherwise report it as not answering.
+      probe_scene_node_ = std::make_shared<rclcpp::Node>(
+        std::string(get_name()) + "_probe_scene", get_namespace(),
+        rclcpp::NodeOptions().start_parameter_services(false).start_parameter_event_publisher(false));
+      probe_scene_client_ =
+        probe_scene_node_->create_client<moveit_msgs::srv::GetPlanningScene>("get_planning_scene");
+    }
+    if (!probe_scene_client_->wait_for_service(std::chrono::seconds(5))) {
+      // Recreate the helper on the next call, as the former per-call node did (mock 2026-12-04: after a
+      // move_group freeze > 20 s a kept client could stay "not available" although move_group was back).
+      probe_scene_client_.reset();
+      probe_scene_node_.reset();
+      failure = SceneFetchFailure::kNotAvailable;
+      return nullptr;
+    }
+    auto request = std::make_shared<moveit_msgs::srv::GetPlanningScene::Request>();
+    request->components.components = components;
+    rclcpp::executors::SingleThreadedExecutor executor;
+    executor.add_node(probe_scene_node_);
+    auto future = probe_scene_client_->async_send_request(request);
+    const auto result = executor.spin_until_future_complete(future, std::chrono::seconds(10));
+    executor.remove_node(probe_scene_node_);
+    if (result != rclcpp::FutureReturnCode::SUCCESS) {
+      // Drop the client (and its pending request) so a late answer can never be taken for the next call's.
+      probe_scene_client_.reset();
+      probe_scene_node_.reset();
+      failure = SceneFetchFailure::kTimeout;
+      return nullptr;
+    }
+    return future.get();
+  }
   // Adds every world object of move_group's scene to a throwaway probe scene, except the carton and the camera
   // pole (the probe adds those itself: the carton from the snapshot, the pole from the latched topic) and
   // anything that cannot be geometry. The carton's scoped contact allowance is an ACM entry on the carton id
@@ -10722,29 +12399,25 @@ private:
     planning_scene::PlanningScene& scene, const std::string& probe, std::string& error)
   {
     if (!settings_.probe_scene_include_world_objects) return true;
-    static std::atomic<int> probe_fetch_counter{0};
     try {
-      auto node = std::make_shared<rclcpp::Node>(
-        "box_h_cut_executor_probe_scene_" + std::to_string(probe_fetch_counter.fetch_add(1)),
-        get_namespace());
-      auto client = node->create_client<moveit_msgs::srv::GetPlanningScene>("get_planning_scene");
-      if (!client->wait_for_service(std::chrono::seconds(5))) {
+      const auto fetch_start = std::chrono::steady_clock::now();
+      using Components = moveit_msgs::msg::PlanningSceneComponents;
+      SceneFetchFailure failure = SceneFetchFailure::kNone;
+      const auto response = fetchMoveGroupScene(
+        Components::WORLD_OBJECT_NAMES | Components::WORLD_OBJECT_GEOMETRY | Components::ALLOWED_COLLISION_MATRIX,
+        failure);
+      if (failure == SceneFetchFailure::kNotAvailable) {
         error = "get_planning_scene is not available; the " + probe + " cannot include move_group's world objects";
         return false;
       }
-      auto request = std::make_shared<moveit_msgs::srv::GetPlanningScene::Request>();
-      using Components = moveit_msgs::msg::PlanningSceneComponents;
-      request->components.components = Components::WORLD_OBJECT_NAMES | Components::WORLD_OBJECT_GEOMETRY |
-        Components::ALLOWED_COLLISION_MATRIX;
-      rclcpp::executors::SingleThreadedExecutor executor;
-      executor.add_node(node);
-      auto future = client->async_send_request(request);
-      if (executor.spin_until_future_complete(future, std::chrono::seconds(10)) !=
-          rclcpp::FutureReturnCode::SUCCESS) {
+      if (!response) {
         error = "get_planning_scene did not answer within 10 s for the " + probe;
         return false;
       }
-      const auto response = future.get();
+      RCLCPP_INFO(
+        get_logger(), "%s: get_planning_scene fetched in %lld ms", probe.c_str(),
+        static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(
+          std::chrono::steady_clock::now() - fetch_start).count()));
       const auto objects = probe_scene::selectObjects(
         response->scene.world.collision_objects, {settings_.carton_collision_id, "camera_pole"});
       for (const auto& object : objects) {
@@ -10775,35 +12448,31 @@ private:
     return true;
   }
   // The planning scene MTC's CurrentState would start from (move_group's get_planning_scene with
-  // every component, fetched through a temporary node), with the planning group's joints replaced
+  // every component, fetched through the persistent helper client), with the planning group's joints replaced
   // by the override. Throws on any failure.
   planning_scene::PlanningScenePtr startStateOverrideScene(const StartStateOverride& override_state)
   {
     ensureRobotModel();
-    static std::atomic<int> fetch_counter{0};
-    auto node = std::make_shared<rclcpp::Node>(
-      "box_h_cut_executor_start_state_" + std::to_string(fetch_counter.fetch_add(1)),
-      get_namespace());
-    auto client = node->create_client<moveit_msgs::srv::GetPlanningScene>("get_planning_scene");
-    if (!client->wait_for_service(std::chrono::seconds(5))) {
-      throw std::runtime_error("get_planning_scene is not available (is move_group running?)");
-    }
-    auto request = std::make_shared<moveit_msgs::srv::GetPlanningScene::Request>();
     using Components = moveit_msgs::msg::PlanningSceneComponents;
-    request->components.components =
+    const auto fetch_start = std::chrono::steady_clock::now();
+    SceneFetchFailure failure = SceneFetchFailure::kNone;
+    const auto response = fetchMoveGroupScene(
       Components::SCENE_SETTINGS | Components::ROBOT_STATE |
       Components::ROBOT_STATE_ATTACHED_OBJECTS | Components::WORLD_OBJECT_NAMES |
       Components::WORLD_OBJECT_GEOMETRY | Components::OCTOMAP | Components::TRANSFORMS |
       Components::ALLOWED_COLLISION_MATRIX | Components::LINK_PADDING_AND_SCALING |
-      Components::OBJECT_COLORS;
-    rclcpp::executors::SingleThreadedExecutor executor;
-    executor.add_node(node);
-    auto future = client->async_send_request(request);
-    if (executor.spin_until_future_complete(future, std::chrono::seconds(10)) !=
-        rclcpp::FutureReturnCode::SUCCESS) {
+      Components::OBJECT_COLORS,
+      failure);
+    if (failure == SceneFetchFailure::kNotAvailable) {
+      throw std::runtime_error("get_planning_scene is not available (is move_group running?)");
+    }
+    if (!response) {
       throw std::runtime_error("get_planning_scene did not answer within 10 s");
     }
-    const auto response = future.get();
+    RCLCPP_INFO(
+      get_logger(), "start state override: get_planning_scene fetched in %lld ms",
+      static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now() - fetch_start).count()));
     auto scene = std::make_shared<planning_scene::PlanningScene>(robot_model_);
     scene->setPlanningSceneMsg(response->scene);
     auto& state = scene->getCurrentStateNonConst();
@@ -10833,10 +12502,13 @@ private:
       return false;
     }
     const std::string& pattern = settings_.cut_pattern;
+    if (refuseMiddleDebugStop("plan_h_cut_from_state", message)) return false;
     if (pattern == "t_cut_handoff" || pattern == "middle_entry_debug" ||
-        pattern == "middle_debug_short" || settings_.left_debug_stop_at_approach) {
+        pattern == "middle_debug_short" || settings_.left_debug_stop_at_approach ||
+        settings_.left_debug_stop_at_cut_start) {
       message = "plan_h_cut_from_state refused for cut_pattern '" + pattern +
-        (settings_.left_debug_stop_at_approach ? "' with left_debug_stop_at_approach" : "'") +
+        ((settings_.left_debug_stop_at_approach || settings_.left_debug_stop_at_cut_start) ?
+        "' with left_debug_stop_at_approach / _cut_start" : "'") +
         " (handoff, debug and approach-only plans are not supported from an explicit start state)";
       return false;
     }
@@ -11018,6 +12690,7 @@ private:
     retained_summary_.clear();
     retained_from_override_ = start_state_override_.has_value();
     ++plan_seq_;
+    prepareStepList();
   }
   // Plans the first-arm T-cut handoff candidate: the full left cut plus the middle seam
   // prefix ending at `fraction`, under min_fraction=1.0 like every other candidate.
@@ -11346,7 +13019,7 @@ private:
     }
     const auto& first = last_left_gate_failure_;
     if (!options.allow_left_gate_trim || settings_.left_cut_gate_trim_max_retries <= 0 ||
-        options.reuse_varying != nullptr || options.stop_at_hover_start || options.cut_debug_start ||
+        options.reuse_varying != nullptr || options.stop_at_hover_start || options.stop_at_cut_start || options.cut_debug_start ||
         options.side_tape_handoff || !first.hit.valid || !first.plan || !first.plan->extended ||
         !left_cut_gate_trim::isForwardLeftStrokeStage(first.hit.stage)) {
       return false;
@@ -11604,12 +13277,48 @@ private:
     if (joint_group == nullptr) {
       throw std::runtime_error("planning group is missing from robot model");
     }
+    // Replan from the current pose (left_only): refuse to plan a cut from a pose whose tool tip is inside
+    // (or within 2 mm of) the carton collision box, e.g. after a step execution stopped during the entry or
+    // the cut. The plan would otherwise have to start with a transit out of the material. Retract first.
+    if (settings_.cut_pattern == "left_only" && !start_state_override_) {
+      if (!robot_model_->hasLinkModel(settings_.planning_frame) ||
+          !robot_model_->hasLinkModel(settings_.tool_link)) {
+        message = "left_only planning refused: cannot check the tool tip against the carton (planning_frame '" +
+          settings_.planning_frame + "' or tool_link '" + settings_.tool_link + "' is not a link of the model)";
+        return false;
+      }
+      const auto carton = cartonCollisionObject(snapshot);
+      if (carton.primitives.size() != 1U || carton.primitive_poses.size() != 1U ||
+          carton.primitives.front().dimensions.size() != 3U) {
+        message = "left_only planning refused: the carton collision box is not a single box";
+        return false;
+      }
+      const auto& box_pose = carton.primitive_poses.front();
+      const auto& box_dims = carton.primitives.front().dimensions;
+      const Eigen::Vector3d tip = (ik_state.getGlobalLinkTransform(settings_.planning_frame).inverse() *
+        ik_state.getGlobalLinkTransform(settings_.tool_link)).translation();
+      if (step_exec::pointInsideBox(
+            tip, toEigen(box_pose.position),
+            Eigen::Quaterniond(
+              box_pose.orientation.w, box_pose.orientation.x, box_pose.orientation.y,
+              box_pose.orientation.z).normalized(),
+            Eigen::Vector3d(box_dims[0], box_dims[1], box_dims[2]), 0.002)) {
+        message = "left_only planning refused: the tool tip (" + formatDouble(tip.x(), 4) + ", " +
+          formatDouble(tip.y(), 4) + ", " + formatDouble(tip.z(), 4) +
+          " m) is inside, or within 2 mm of, the carton collision box: the arm stands in the material. "
+          "Replan from this pose supports only poses outside the carton; retract the knife out of the "
+          "carton first (left_cut.py retract, or teleop), then plan again";
+        return false;
+      }
+    }
 
     const CutPlanners planners = makeCutPlanners(motion_profile);
     const auto& transit_planner = planners.transit;
     const auto& stroke_planner = planners.stroke;
     // Every free-space transit stage built below, recorded for the wrist guard.
     std::vector<const mtc::Stage*> transit_stages;
+    std::string transit_skip_note;  // set when the robot already stands at the first hover (see below)
+    std::map<std::string, double> skipped_hover_goal;  // the hover goal whose transit was skipped (verified after planning)
     if (!options.skip_supplied_approach && !settings_.approach_joint_degrees.empty()) {
       transit_stages.push_back(addMoveTo(
         *task, "transit to supplied link6 approach [" + motion_profile + "]", transit_planner,
@@ -11827,6 +13536,15 @@ private:
       std::shared_ptr<LeftVaryingPlan> patch_plan;
       geometry_msgs::msg::PoseStamped patch_cut_start, patch_cut_end, patch_hover_start, patch_hover_end;
       const bool left_varying = left_parallel && settings_.left_parallel_varying_orientation_enabled;
+      if (is_left_side && !segment.hover_only && settings_.left_entry_mode != "lateral") {
+        if (!left_varying || !options.allow_left_varying || options.cut_debug_start || options.side_tape_handoff ||
+            segment_correction != nullptr || segment.force_fixed_orientation || motion_profile != "ompl_cartesian") {
+          message = "left_entry_mode " + settings_.left_entry_mode + " refused: it is only implemented for the varying-orientation left cut "
+            "(left_parallel_varying_orientation_enabled) planned by plan_h_cut with motion_profile ompl_cartesian, "
+            "without a taught correction, cut-debug, side-tape hand-off or fixed orientation; set left_entry_mode lateral";
+          return false;
+        }
+      }
       if (left_varying) {
         if (motion_profile != "ompl_cartesian") {
           message =
@@ -11911,6 +13629,12 @@ private:
         } else if (!searchLeftVaryingOrientation(
             snapshot, joint_group, ik_state, cut_start, cut_end, transit_seed,
             lift_follows_varying, found, message, extension ? &*extension : nullptr)) {
+          if (settings_.left_entry_mode == "diagonal" && !last_diagonal_entry_error_.empty()) {
+            message += "; left_entry_mode diagonal: " + std::to_string(last_diagonal_entry_counts_[1]) + " of " +
+              std::to_string(last_diagonal_entry_counts_[0]) + " (station, orientation) hover candidates rejected by the "
+              "diagonal geometry, e.g. " + last_diagonal_entry_error_ + " (the others failed reachability / collision "
+              "at the top hover)";
+          }
           return false;
         }
         if (options.left_gate_trim.retries > 0 && options.reuse_varying == nullptr && extension) {
@@ -11946,10 +13670,52 @@ private:
             snapshot, hover_end, settings_.left_lateral_standoff_m, message)) {
           return false;
         }
+        if (settings_.left_entry_mode == "raised") {
+          left_diagonal_entry::RaisedResult raised;
+          const Eigen::Vector3d first_position = found.stations.front().position;
+          if (!leftRaisedEntry(snapshot, first_position, raised, message)) {
+            message = "left_entry_mode raised refused: " + message;
+            return false;
+          }
+          hover_start = cut_start;
+          hover_start.pose.position = toPoint(first_position + raised.offset);
+          if (options.reuse_varying == nullptr) {
+            found.summary += "; left_entry_mode raised (raise of the lateral hover): hover " +
+              formatDouble(raised.hover_height_m * 1000.0, 1) + " mm above the top edge plane, " +
+              formatDouble(raised.hover_in_front_m * 1000.0, 1) + " mm in front of the face, entry stroke " +
+              formatDouble(raised.length_m * 1000.0, 1) + " mm long at " + formatDouble(raised.angle_deg, 1) +
+              " deg below horizontal, crossing the face plane " + formatDouble(raised.face_crossing_height_m * 1000.0, 1) +
+              " mm above the top edge plane";
+          }
+        }
+        if (settings_.left_entry_mode == "diagonal") {
+          // The START hover is on the in-blade-plane diagonal above the top edge (the exit hover stays lateral);
+          // the same function and inputs as the search's hover_for, so the verified hover joints match this pose.
+          left_diagonal_entry::Result diag;
+          const Eigen::Vector3d first_position = found.stations.front().position;
+          if (!leftDiagonalEntry(
+              snapshot, first_position, found.stations.front().orientation.toRotationMatrix(),
+              found.travel_dir, diag, message)) {
+            message = "left_entry_mode diagonal refused: " + message;
+            return false;
+          }
+          hover_start = cut_start;
+          hover_start.pose.position = toPoint(first_position + diag.offset);
+          if (options.reuse_varying == nullptr) {
+            found.summary += "; left_entry_mode diagonal: hover " + formatDouble(diag.hover_height_m * 1000.0, 1) +
+              " mm above the top edge plane, entry stroke " + formatDouble(diag.length_m * 1000.0, 1) + " mm long at " +
+              formatDouble(diag.angle_deg, 1) + " deg below horizontal, in the blade plane (normal component " +
+              formatDouble(diag.plane_normal_component, 6) + ")";
+          }
+          last_left_entry_summary_ = "left_entry_mode diagonal: hover " + formatDouble(diag.hover_height_m * 1000.0, 1) +
+            " mm above the top edge plane, entry stroke " + formatDouble(diag.length_m * 1000.0, 1) + " mm long at " +
+            formatDouble(diag.angle_deg, 1) + " deg below horizontal (in the blade plane: normal component " +
+            formatDouble(diag.plane_normal_component, 6) + ")";
+        }
         if (options.reuse_varying == nullptr) last_left_varying_summary_ = found.summary;
         if (found.patch_attempted) {
           const bool use_patch = found.patch && options.drop_patch_reason.empty() &&
-            !options.stop_at_hover_start;
+            !options.stop_at_hover_start && !options.stop_at_cut_start;
           std::string status = found.patch_status;
           if (found.patch && !options.drop_patch_reason.empty()) {
             status = "dropped: " + options.drop_patch_reason;
@@ -12129,7 +13895,31 @@ private:
           for (std::size_t index = 0; index < group_names.size(); ++index) {
             hover_goal.emplace(group_names[index], varying_plan->hover_start_joints.at(index));
           }
-          transit_stages.push_back(addMoveTo(*task, stage_name, transit_planner, hover_goal));
+          // Replan from this pose: when the robot already stands at the verified hover joints (within
+          // step_start_tolerance_rad) there is no transit to plan; MTC would return a 1-point trajectory and
+          // the wrist gate would (correctly) refuse a transit without waypoints. The stage is then neither
+          // added nor recorded in transit_stages, so the gate's bookkeeping stays exact: every transit
+          // that IS in the plan is recorded and examined, and any mismatch still fails closed. Only the
+          // first segment of a plain plan (no hand-off, no cut-debug start) can start parked at its hover.
+          std::vector<double> current_group_positions;
+          ik_state.copyJointGroupPositions(joint_group, current_group_positions);
+          std::vector<std::string> current_group_names(group_names.begin(), group_names.end());
+          // Only when NO motion stage precedes this one in the task (no pre-transit lift, no supplied approach
+          // transit): then the stage's input state is the task's start state. That is re-checked on the
+          // planned task itself below (the real start scene of the first trajectory stage).
+          const bool no_motion_before = options.pre_transit_lift_m <= 0.0 && transit_stages.empty();
+          const bool parked_at_hover = no_motion_before && segment_index == 0U && !options.side_tape_handoff &&
+            !options.cut_debug_start &&
+            step_exec::atJointGoal(
+              hover_goal, current_group_names, current_group_positions, settings_.step_start_tolerance_rad);
+          if (parked_at_hover) {
+            skipped_hover_goal = hover_goal;
+            transit_skip_note = "first transit to the hover pose skipped: the robot already stands at it (within " +
+              formatDouble(settings_.step_start_tolerance_rad, 4) + " rad)";
+            RCLCPP_INFO(get_logger(), "%s", transit_skip_note.c_str());
+          } else {
+            transit_stages.push_back(addMoveTo(*task, stage_name, transit_planner, hover_goal));
+          }
         } else if (motion_profile == "chomp_pilz") {
           transit_stages.push_back(addMoveTo(
             *task, stage_name, transit_planner, jointGoal(ik_state, joint_group, entry_alignment)));
@@ -12179,6 +13969,7 @@ private:
             settings_.top_cut_post_penetration_dwell_s));
         }
       }
+      if (options.stop_at_cut_start) continue;   // left_debug_stop_at_cut_start: the arm stops at the cut start
       if (segment.stop_after_start) {
         continue;
       }
@@ -12216,8 +14007,11 @@ private:
         // stage keeps the fixed mode's name, so the contact validators and the stage list are
         // unchanged.
         std::vector<Eigen::Isometry3d> knot_poses;
-        for (const auto& station : varying_plan->stations) {
-          if (!station.is_knot) continue;
+        for (std::size_t index = 0; index < varying_plan->stations.size(); ++index) {
+          const auto& station = varying_plan->stations[index];
+          // Crossing hold: the lift differs per station, so every station after the first (the stroke start, where
+          // the entry ends) is a position waypoint; its orientation is the same smoothed profile.
+          if (!station.is_knot && !(varying_plan->crossing_hold && index > 0U)) continue;
           Eigen::Isometry3d pose = Eigen::Isometry3d::Identity();
           pose.translation() = station.position;
           pose.linear() = station.orientation.toRotationMatrix();
@@ -12407,7 +14201,7 @@ private:
       }
     }
 
-    if (options.return_home && !options.stop_at_hover_start) {
+    if (options.return_home && !options.stop_at_hover_start && !options.stop_at_cut_start) {
       std::map<std::string, double> home;
       if (!joint_group->getVariableDefaultPositions("home", home) ||
           home.size() != joint_group->getVariableCount()) {
@@ -12445,6 +14239,31 @@ private:
     logChosenLiftTilt(solution, "planCutSegments(" + task_name + ")");
     moveit_task_constructor_msgs::msg::Solution solution_message;
     solution.toMsg(solution_message);
+    if (!skipped_hover_goal.empty()) {
+      // The skipped transit assumed the robot stands at the hover. Check the planned task's REAL start state of its
+      // first trajectory stage (not the executor's own joint-state snapshot): fail closed on any difference.
+      const mtc::SubTrajectory* first_motion = nullptr;
+      for (const auto* leaf : collectSolutionLeaves(solution)) {
+        if (leaf->trajectory() && leaf->trajectory()->getWayPointCount() > 0U) {
+          first_motion = leaf;
+          break;
+        }
+      }
+      bool verified = false;
+      if (first_motion != nullptr && first_motion->start() != nullptr && first_motion->start()->scene()) {
+        std::vector<double> values;
+        first_motion->start()->scene()->getCurrentState().copyJointGroupPositions(joint_group, values);
+        const auto& names = joint_group->getVariableNames();
+        verified = step_exec::atJointGoal(
+          skipped_hover_goal, std::vector<std::string>(names.begin(), names.end()), values,
+          settings_.step_start_tolerance_rad);
+      }
+      if (!verified) {
+        message = "the first transit to the hover pose was skipped but the planned task's real start state is not "
+          "at the hover pose (the arm moved while planning?); plan again";
+        return false;
+      }
+    }
     std::size_t expected_dwell_count =
       settings_.pre_cut_stabilization_duration_s > 0.0 ? segments.size() : 0U;
     // Plus one top-cut penetration hold per middle segment that descends (see planCutSegments).
@@ -12493,6 +14312,10 @@ private:
         }
       };
       collect_detours(&solution);
+      if (!transit_skip_note.empty()) {
+        if (!last_transit_detour_summary_.empty()) last_transit_detour_summary_ += "; ";
+        last_transit_detour_summary_ += transit_skip_note;
+      }
     }
     // Which left contact strokes this plan must contain (split mode fails closed on a missing one).
     // The approach-only debug task (stop_at_hover_start) has no contact stroke by construction;
@@ -12502,7 +14325,7 @@ private:
     for (const auto& planned : segments) {
       segment_facts.push_back(
         {planned.cut == CutKind::kLeft, planned.hover_only, planned.force_fixed_orientation,
-         planned.stop_after_start});
+         planned.stop_after_start || options.stop_at_cut_start});   // cut-start run: entry stroke yes, cut stroke no
     }
     const auto expected_strokes =
       left_contact_travel::expectedLeftStrokes(segment_facts, options.stop_at_hover_start);
@@ -12522,7 +14345,7 @@ private:
       if (!validateTrajectoriesCollisionFree(solution, wrist_error, &gate_hit)) {
         message = wrist_error;
         // Left cut gate trim: remember where the forward left stroke was hit and which plan it was.
-        if (gate_hit.valid && retained_varying && !options.stop_at_hover_start) {
+        if (gate_hit.valid && retained_varying && !options.stop_at_hover_start && !options.stop_at_cut_start) {
           last_left_gate_failure_ = LeftGateFailure{gate_hit, wrist_error, retained_varying};
         }
         return false;
@@ -12530,12 +14353,12 @@ private:
     }
     // The approach-only debug task (stop_at_hover_start) has no stroke; the full task it was cut
     // from passed this check before it was derived.
-    if (retained_varying && !options.stop_at_hover_start &&
+    if (retained_varying && !options.stop_at_hover_start && !options.stop_at_cut_start &&
         !validateLeftVaryingRetainedStroke(solution, *retained_varying, wrist_error)) {
       message = wrist_error;
       return false;
     }
-    if (retained_patch && !options.stop_at_hover_start &&
+    if (retained_patch && !options.stop_at_hover_start && !options.stop_at_cut_start &&
         !validateLeftVaryingRetainedStroke(solution, *retained_patch, wrist_error, /*patch=*/true)) {
       message = wrist_error;
       return false;
@@ -13000,6 +14823,75 @@ private:
       blade_text << ", max blade deviation inside the seam band " <<
         blade.max_blade_deviation_band_deg << " deg";
     }
+    // Blade crossing of EVERY retained waypoint (left_crossing_hold.hpp). Hold off: log only. Hold on: also refuse a
+    // waypoint whose TCP is above the minimum depth (stations are checked in the search; this covers the path between).
+    std::string crossing_text;
+    if (plan.crossing_face_valid) {
+      constexpr double kRetainedDepthToleranceM = 1e-4;
+      std::vector<left_crossing_hold::Sample> samples;
+      samples.reserve(tcp.size());
+      for (const auto& pose : tcp) {
+        left_crossing_hold::Sample sample;
+        sample.s_m = (pose.translation() - plan.span_origin).dot(plan.travel_dir);
+        sample.crossing = left_crossing_hold::crossing(
+          plan.crossing_face, pose.translation(), pose.linear().col(2));
+        samples.push_back(sample);
+      }
+      const auto summary = left_crossing_hold::summarize(
+        samples, plan.crossing_seam_s_m, plan.crossing_band_lo_m, plan.crossing_band_hi_m);
+      crossing_text = std::string("hold ") + (plan.crossing_hold ? "ON" : "off (log only)") + ", " +
+        left_crossing_hold::describe(summary);
+      if (plan.crossing_reference_valid) {
+        // Reference crossing at each waypoint, interpolated between the stations' reference values.
+        std::vector<std::pair<double, double> > reference;  // (s, depth)
+        for (const auto& station : plan.stations) {
+          reference.emplace_back(
+            (station.position - plan.span_origin).dot(plan.travel_dir), station.crossing_reference_depth_m);
+        }
+        const auto reference_at = [&](double s) {
+            if (s <= reference.front().first) return reference.front().second;
+            for (std::size_t i = 1; i < reference.size(); ++i) {
+              if (s > reference[i].first) continue;
+              const double span = reference[i].first - reference[i - 1U].first;
+              const double u = span > 1e-12 ? (s - reference[i - 1U].first) / span : 0.0;
+              return reference[i - 1U].second + u * (reference[i].second - reference[i - 1U].second);
+            }
+            return reference.back().second;
+          };
+        double worst_m = 0.0;
+        for (const auto& sample : samples) {
+          if (!sample.crossing.valid) continue;
+          const double error_m = sample.crossing.depth_m - reference_at(sample.s_m);
+          if (std::abs(error_m) > std::abs(worst_m)) worst_m = error_m;
+        }
+        crossing_text += "; reference (down-angle " + formatDouble(plan.crossing_target_down_deg, 1) +
+          " deg, zero deviation) at the seam " + formatDouble(reference_at(plan.crossing_seam_s_m) * 1000.0, 2) +
+          ", largest actual - reference " + formatDouble(worst_m * 1000.0, 2);
+      }
+      if (plan.crossing_hold) {
+        double max_lift_m = 0.0;
+        for (const auto& station : plan.stations) {
+          if (std::abs(station.crossing_lift_m) > std::abs(max_lift_m)) max_lift_m = station.crossing_lift_m;
+        }
+        if (std::abs(max_lift_m) > plan.crossing_max_lift_cap_m + left_crossing_hold::kSlackM) {
+          error = "left varying plan with left_cut_hold_crossing_enabled has a station lift of " +
+            formatDouble(max_lift_m * 1000.0, 2) + " mm above left_cut_crossing_max_lift_m " +
+            formatDouble(plan.crossing_max_lift_cap_m * 1000.0, 2) + " mm; refusing";
+          return false;
+        }
+        crossing_text += "; largest applied station lift " + formatDouble(max_lift_m * 1000.0, 2) + " mm (cap " +
+          formatDouble(plan.crossing_max_lift_cap_m * 1000.0, 2) + " mm)";
+        if (summary.min_tcp_depth_m < left_crossing_hold::kMinTcpBelowEdgeM - kRetainedDepthToleranceM) {
+          error = "left varying stroke with left_cut_hold_crossing_enabled brings the TCP to " +
+            formatDouble(summary.min_tcp_depth_m * 1000.0, 2) + " mm below the detected top edge (minimum " +
+            formatDouble(left_crossing_hold::kMinTcpBelowEdgeM * 1000.0, 2) + " mm); refusing";
+          return false;
+        }
+      }
+    } else if (plan.crossing_hold) {
+      error = "left varying plan with the crossing hold carries no face data; refusing";
+      return false;
+    }
     const double duration = trajectory.getDuration();
     RCLCPP_INFO(
       get_logger(),
@@ -13017,6 +14909,10 @@ private:
       std::to_string(count) + " waypoints, one trajectory)";
     last_left_varying_summary_ += blade_text.str();
     RCLCPP_INFO(get_logger(), "Left varying%s", blade_text.str().c_str());
+    if (!crossing_text.empty()) {
+      RCLCPP_INFO(get_logger(), "Left varying blade crossing: %s", crossing_text.c_str());
+      if (plan.crossing_hold) last_left_varying_summary_ += "; blade crossing: " + crossing_text;
+    }
     return true;
   }
 
@@ -13380,6 +15276,10 @@ private:
   // parameter callback (try_lock only) when applying planning parameters.
   std::mutex plan_mutex_;
   std::mutex state_mutex_;
+  // Persistent helper node + client of fetchMoveGroupScene (created on first use, guarded by the mutex).
+  std::mutex probe_scene_client_mutex_;
+  rclcpp::Node::SharedPtr probe_scene_node_;
+  rclcpp::Client<moveit_msgs::srv::GetPlanningScene>::SharedPtr probe_scene_client_;
   std::mutex camera_pole_mutex_;
   std::mutex runtime_parameter_mutex_;
   PlannerSettings settings_;
@@ -13412,6 +15312,23 @@ private:
   TriggerService::SharedPtr plan_service_;
   TriggerService::SharedPtr section_diagnostic_service_;
   TriggerService::SharedPtr execute_service_;
+  rclcpp::Service<igus_step_msgs::srv::ExecuteStep>::SharedPtr step_execute_service_;
+  rclcpp::Publisher<std_msgs::msg::String>::SharedPtr step_heartbeat_pub_;
+  rclcpp::TimerBase::SharedPtr step_heartbeat_timer_;
+  std::string step_session_id_;
+  std::atomic<std::uint64_t> step_heartbeat_seq_{0};
+  std::atomic<bool> step_running_{false};
+  std::atomic<bool> unresolved_motion_{false};
+  step_exec::SendGate step_gate_;
+  std::deque<step_exec::JointSample> joint_history_;   // under state_mutex_
+  TriggerService::SharedPtr step_abort_service_;
+  rclcpp::Publisher<std_msgs::msg::String>::SharedPtr step_status_pub_;
+  // Step execution state; mutated under plan_mutex_ only. step_abort_requested_ is set by
+  // ~/abort_planned_step (lock free) and cleared only by clearRetainedPlan().
+  step_exec::StepMachine step_machine_;
+  std::atomic<bool> step_abort_requested_{false};
+  std::mutex step_goal_mutex_;
+  std::function<void()> step_cancel_;
   TriggerService::SharedPtr clear_service_;
   TriggerService::SharedPtr cut_debug_start_service_;
   TriggerService::SharedPtr cut_debug_save_service_;
@@ -13506,6 +15423,8 @@ private:
   // needs debug_motion_execution_enabled in addition to execution_enabled. Reset by
   // clearRetainedPlan() and consumed at dispatch.
   bool retained_debug_motion_{false};
+  bool retained_debug_cut_start_{false};   // the retained debug plan is the cut-start variant (message text only)
+  bool retained_debug_middle_cut_start_{false};   // ... and it is the TOP (middle seam) cut-start plan (message text only)
   rclcpp::Publisher<std_msgs::msg::String>::SharedPtr top_cut_pub_;
   TriggerService::SharedPtr top_cut_plan_service_, top_cut_penetrate_service_, top_cut_cut_service_,
     top_cut_retract_service_, top_cut_continue_service_;

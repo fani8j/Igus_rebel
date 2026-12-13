@@ -3,7 +3,7 @@
 
     ros2 run dual_cut_bringup dual_arm_recover.py status
     ros2 run dual_cut_bringup dual_arm_recover.py recover [--root left|right|auto] [--log-file FILE] [--dry-run]
-    ros2 run dual_cut_bringup dual_arm_recover.py activate [--yes]
+    ros2 run dual_cut_bringup dual_arm_recover.py activate [--yes]   (--yes is a no-op, kept for old command lines)
 
 Subcommands
 -----------
@@ -21,13 +21,15 @@ recover   Recover the arms whose hardware component is not ACTIVE (a latched fau
           - hardware ACTIVE with disabled drives: deactivate the controller FIRST (it is allowed), then re-enable.
           Then ensure the drives are ENABLED (reset_and_enable until the driver replies enabled, up to ~5 s), and for
           the root arm wait until the driver reports its root-cause fault cleared. Phase 2, only after ALL hardware
-          is recovered: every arm stands still, ONE identity confirmation, then the trajectory controllers are
-          ACTIVATED (the activation is what releases the driver's jog hold). Every step is verified; the first
+          is recovered: every arm stands still, both arms' joint positions are printed (log only, no prompt), then the
+          trajectory controllers are ACTIVATED (the activation is what releases the driver's jog hold). Every step is verified; the first
           failure stops with a message and no controller is activated on an arm whose drives are not confirmed
           enabled. The coordinator is NEVER rearmed here: the operator does that on purpose.
-activate  Activate both trajectory controllers after printing both arms' joint positions and the operator
-          typing ``yes`` (identity check). ``--yes`` skips the prompt in mock only; it is refused when any
-          hardware component is not a mock component.
+activate  Activate both trajectory controllers after the checks (hardware ACTIVE, drives enabled, both arms
+          standing still) and after printing both arms' joint positions. There is NO typed confirmation: the
+          operator decided (2026-11-15) that the arm/IP assignment is fixed in the controller firmware, so an
+          identity check is not a safety concern. ``--yes`` is accepted and ignored (it only prints that it is no
+          longer needed) so old command lines keep working.
 
 Signals used (src/igus_rebel Rebel.cpp):
   drives enabled   the reply of /igus_rebel_<arm>/reset_and_enable: the driver re-sends SetActive/Reset/Enable (jog
@@ -252,19 +254,6 @@ def is_mock_class(class_type):
     return bool(class_type) and class_type.startswith("mock_components/")
 
 
-def yes_allowed(views):
-    """(ok, reason): --yes (skip the operator prompt) is allowed only when every hardware component is mock."""
-    classes = {view.arm: view.hw_class for view in views}
-    for arm in ARMS:
-        if arm not in classes or not classes[arm]:
-            return False, f"hardware class of arm_{arm} unknown; cannot prove it is mock"
-    bad = [f"arm_{arm}: {classes[arm]}" for arm in ARMS if not is_mock_class(classes[arm])]
-    if bad:
-        return False, ("--yes refused: not a mock component (" + ", ".join(bad) + "); on real hardware the "
-                       "operator must type 'yes' after checking the arm identity")
-    return True, ""
-
-
 @dataclass
 class RecoveryPlan:
     order: list = field(default_factory=list)     # arms to recover, root first
@@ -311,8 +300,7 @@ def plan_recovery(views, requested="auto", detected=()):
     plan = RecoveryPlan()
     if not needing:
         plan.notes.append("both hardware components are ACTIVE with enabled drives: nothing to recover (an inactive "
-                          "controller of an active arm is activated with the 'activate' subcommand, which asks for "
-                          "the identity check)")
+                          "controller of an active arm is activated with the 'activate' subcommand)")
         return plan
     detected = [arm for arm in detected if arm in ARMS]
     if requested != "auto":
@@ -376,12 +364,8 @@ def steps_for_arm(view, is_root=False, peer_pending=False):
 
 
 def final_steps(views, plan):
-    """Steps after ALL hardware is recovered: stillness of every arm, one identity check, controller activation."""
-    steps = ["stillness"]
-    if any(not is_mock_class(views[arm].hw_class) for arm in plan.order):
-        steps.append("identity")
-    steps.append("controllers_activate")
-    return steps
+    """Steps after ALL hardware is recovered: stillness of every arm, joint-position log, controller activation."""
+    return ["stillness", "log_positions", "controllers_activate"]
 
 
 def recovery_steps(views, plan):
@@ -437,10 +421,6 @@ def interpret_reset_and_enable(success, message):
         return "skipped", "refused because the hardware error is latched (expected; the lifecycle re-activation "\
                           "re-sends the same start-up sequence): " + message
     return "failed", message
-
-
-def confirmed(answer):
-    return answer is not None and answer.strip() == "yes"
 
 
 def format_positions(arm, positions):
@@ -735,26 +715,18 @@ def cmd_status(args, session):
     return 0 if healthy else 1
 
 
-def confirm_identity(cell, views, args, what):
-    """Print both arms' joint positions and ask for 'yes'. --yes skips it in mock only. Returns True if confirmed."""
-    allowed, reason = yes_allowed(list(views.values()))
-    if args.yes and not allowed:
-        raise Refused(reason)
+def note_yes_flag(args):
+    if getattr(args, "yes", False):
+        say("--yes is no longer needed (there is no confirmation prompt any more); ignored.")
+
+
+def log_positions(cell, what):
+    """Print both arms' joint positions (log only; nothing is asked)."""
     positions, _ = cell.positions()
-    say("Current joint positions (compare with the pendant of each arm):")
+    say(f"Joint positions before {what}:")
     for arm in ARMS:
         say(f"  arm_{arm}:")
         say(format_positions(arm, positions))
-    if args.yes:
-        say(f"--yes given and every hardware component is a mock component: skipping the prompt for {what}.")
-        return True
-    say(f"Before {what}: confirm that the arms are standing still and that the left arm is the one on the left-IP "
-        f"controller (arm identity checked by pendant jog).")
-    try:
-        answer = input("Type 'yes' to continue: ")
-    except EOFError:
-        answer = None
-    return confirmed(answer)
 
 
 def verify_hw(cell, arm, expected):
@@ -944,7 +916,7 @@ def recover_arm_hardware(cell, arm, view, is_root, peer_pending):
 
 
 def run_recovery(cell, plan, views, args):
-    """Recover all hardware (root first), THEN stillness, one identity check, THEN activate the controllers."""
+    """Recover all hardware (root first), THEN stillness, position log, THEN activate the controllers."""
     original = {arm: views[arm].drives_disabled for arm in ARMS}
     for arm in plan.order:
         fresh, _ = cell.views()
@@ -958,9 +930,8 @@ def run_recovery(cell, plan, views, args):
             raise StepFailed(f"{hw_name(arm)} is {after[arm].hw_state}, expected active; controllers NOT activated")
     for arm in plan.order:
         wait_still_or_fail(cell, arm)
-    if any(not is_mock_class(after[arm].hw_class) for arm in plan.order):
-        if not confirm_identity(cell, after, args, "re-activating the trajectory controllers"):
-            raise StepFailed("operator did not confirm; controllers NOT activated")
+    note_yes_flag(args)
+    log_positions(cell, "re-activating the trajectory controllers")
     targets = [controller_name(arm) for arm in plan.order]
     if not cell.switch(activate=targets):
         raise StepFailed("activating " + ", ".join(targets) + " failed")
@@ -1007,10 +978,7 @@ def cmd_activate(args, session):
     mark_drives(views, cell.fault_events(None))
     for arm in ARMS:
         say(view_line(views[arm]))
-    if args.yes:
-        allowed, reason = yes_allowed(list(views.values()))
-        if not allowed:
-            raise Refused(reason)
+    note_yes_flag(args)
     for arm in ARMS:
         view = views[arm]
         if view.hw_state != "active":
@@ -1031,9 +999,7 @@ def cmd_activate(args, session):
         if not ok:
             raise Refused(f"arm_{arm} is not confirmed standing still, nothing activated: {reason}")
         say(f"  {reason}")
-    if not confirm_identity(cell, views, args, "activating the trajectory controllers"):
-        say("Not confirmed (anything but exactly 'yes'): nothing activated.")
-        return 2
+    log_positions(cell, "activating the trajectory controllers")
     if not cell.switch(activate=targets):
         raise StepFailed("switch_controller refused the activation (strict); nothing was activated")
     after, _ = cell.views()
@@ -1057,9 +1023,9 @@ def build_parser():
     recover.add_argument("--log-file", help="driver/launch log to search for the root cause")
     recover.add_argument("--dry-run", action="store_true", help="print the plan, change nothing")
     recover.add_argument("--yes", action="store_true",
-                         help="skip the operator prompt before re-activating controllers (mock only)")
-    activate = sub.add_parser("activate", help="activate both trajectory controllers after the identity check")
-    activate.add_argument("--yes", action="store_true", help="skip the prompt (mock only; refused on real hardware)")
+                         help="no-op: there is no prompt any more (kept for old command lines)")
+    activate = sub.add_parser("activate", help="activate both trajectory controllers (no prompt; refuses if an arm moves)")
+    activate.add_argument("--yes", action="store_true", help="no-op: there is no prompt any more (kept for old command lines)")
     return parser
 
 

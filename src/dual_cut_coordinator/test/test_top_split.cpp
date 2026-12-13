@@ -574,3 +574,136 @@ TEST(TopSag, GeometryFromSnapshotAndWorldTransform)
   EXPECT_FALSE(makeCutSag(flat, Eigen::Isometry3d::Identity(), 0.002, z));
   EXPECT_FALSE(sagGeometryFromSnapshotText("{\"seam_start\":{\"x\":0,\"y\":0,\"z\":0}}", g));
 }
+
+// ---- fixed mode ---------------------------------------------------------------------------------
+
+TEST(TopSplitFixed, ModeStringRoundTripAndDefaults)
+{
+  TopSplitMode m;
+  EXPECT_TRUE(topSplitModeFromString("fixed", m));
+  EXPECT_EQ(m, TopSplitMode::Fixed);
+  EXPECT_STREQ(toString(TopSplitMode::Fixed), "fixed");
+  TopSplitMode back;
+  EXPECT_TRUE(topSplitModeFromString(toString(m), back));
+  EXPECT_EQ(back, TopSplitMode::Fixed);
+  EXPECT_FALSE(topSplitModeFromString("Fixed", m));
+  EXPECT_STREQ(toString(TopSplitMode::LeftMax), "left_max");
+  EXPECT_STREQ(toString(TopSplitMode::Half), "half");
+  EXPECT_EQ(TopSplitParams{}.mode, TopSplitMode::LeftMax);   // default unchanged
+  EXPECT_EQ(TopSplitParams{}.fixed_left_fraction, 0.80);
+  EXPECT_TRUE(derivedSplitMode(TopSplitMode::LeftMax));
+  EXPECT_TRUE(derivedSplitMode(TopSplitMode::Fixed));
+  EXPECT_FALSE(derivedSplitMode(TopSplitMode::Half));
+}
+
+TEST(TopSplitFixed, ValidationRangeGridAndTail)
+{
+  auto ok = [](double f, TopSplitMode mode = TopSplitMode::Fixed, double tail = 0.10)
+  {
+    TopSplitParams p;
+    p.mode = mode;
+    p.fixed_left_fraction = f;
+    p.right_min_tail = tail;
+    return validateTopSplitParams(p).ok;
+  };
+  EXPECT_TRUE(ok(0.80));
+  EXPECT_TRUE(ok(0.5));
+  EXPECT_TRUE(ok(0.95, TopSplitMode::LeftMax));   // fixed 0.95 needs right_min_tail <= 0.05, see below
+  EXPECT_TRUE(ok(0.85));
+  EXPECT_FALSE(ok(0.45));
+  EXPECT_FALSE(ok(0.96));
+  EXPECT_FALSE(ok(1.0));
+  EXPECT_FALSE(ok(0.82));   // off the 5 % grid
+  EXPECT_FALSE(ok(std::nan("")));
+  // the range / grid is checked in every mode
+  EXPECT_FALSE(ok(0.82, TopSplitMode::LeftMax));
+  EXPECT_FALSE(ok(0.4, TopSplitMode::Half));
+  // fixed: the right tail 1 - F must reach right_min_tail
+  EXPECT_FALSE(ok(0.95, TopSplitMode::Fixed, 0.10));
+  EXPECT_TRUE(ok(0.90, TopSplitMode::Fixed, 0.10));
+  EXPECT_FALSE(ok(0.85, TopSplitMode::Fixed, 0.20));
+  EXPECT_TRUE(ok(0.80, TopSplitMode::Fixed, 0.20));
+  EXPECT_TRUE(ok(0.95, TopSplitMode::LeftMax, 0.10));   // left_max never looks at it
+  EXPECT_TRUE(isTopSplitGridFraction(0.05));
+  EXPECT_TRUE(isTopSplitGridFraction(0.35));
+  EXPECT_FALSE(isTopSplitGridFraction(0.36));
+  EXPECT_FALSE(isTopSplitGridFraction(0.0));
+}
+
+TEST(TopSplitFixed, StartFractionIsExactAndNeverClamped)
+{
+  TopSplitParams p;
+  p.mode = TopSplitMode::Fixed;
+  double f = 0.0;
+  EXPECT_TRUE(topSplitStartFraction(0.80, 0.4, p, f));
+  EXPECT_NEAR(f, 0.80 - 0.012 / 0.4, 1e-12);   // same arithmetic as left_max
+  // the same reach through the left_max clamp
+  TopSplitParams lm;
+  double g = 0.0;
+  EXPECT_TRUE(topSplitStartFraction(0.80, 0.4, lm, g));
+  EXPECT_EQ(f, g);
+  // a left reach other than F is refused (also when the clamp would hide it)
+  EXPECT_FALSE(topSplitStartFraction(0.75, 0.4, p, f));
+  EXPECT_FALSE(topSplitStartFraction(1.0, 0.4, p, f));
+  // fixed 0.95 with right_min_tail 0.05 and a short seam: raw = 0.95 - 0.05/0.3 > 0.95 not possible; use a tail where the clamp would bite
+  TopSplitParams q;
+  q.mode = TopSplitMode::Fixed;
+  q.fixed_left_fraction = 0.90;
+  q.right_min_tail = 0.15;   // 1 - 0.90 = 0.10 < 0.15: invalid set
+  EXPECT_FALSE(validateTopSplitParams(q).ok);
+  EXPECT_FALSE(topSplitStartFraction(0.90, 2.0, q, f));
+  // raw start above 1 - tail: tail 0.1 and an overlap so small that raw = F - tiny stays <= 0.9 for F = 0.90: ok; the left_max clamp would not matter
+  q.right_min_tail = 0.10;
+  q.overlap_m = 0.003;
+  EXPECT_TRUE(topSplitStartFraction(0.90, 2.0, q, f));
+  EXPECT_NEAR(f, 0.90 - 0.003 / 2.0, 1e-12);
+  // raw below 0.05 would be clamped by left_max; fixed fails (fixed 0.5 cannot reach it, so use a huge overlap on a short seam)
+  TopSplitParams r;
+  r.mode = TopSplitMode::Fixed;
+  r.fixed_left_fraction = 0.5;
+  r.overlap_m = 0.05;
+  EXPECT_FALSE(topSplitStartFraction(0.5, 0.06, r, f));   // raw = 0.5 - 0.833 < 0.05
+  r.mode = TopSplitMode::LeftMax;
+  EXPECT_TRUE(topSplitStartFraction(0.5, 0.06, r, f));    // left_max silently clamps
+  EXPECT_NEAR(f, 0.05, 1e-12);
+}
+
+TEST(TopSplitFixed, ExtensionAndSkipRules)
+{
+  TopSplitParams p;
+  p.right_end_extension_m = 0.01;
+  p.mode = TopSplitMode::Fixed;
+  EXPECT_EQ(effectiveRightEndExtension(p), 0.01);
+  p.mode = TopSplitMode::LeftMax;
+  EXPECT_EQ(effectiveRightEndExtension(p), 0.01);
+  p.mode = TopSplitMode::Half;
+  EXPECT_EQ(effectiveRightEndExtension(p), 0.0);
+  // skip: left_max skips at >= 0.995, fixed never
+  p.mode = TopSplitMode::LeftMax;
+  EXPECT_TRUE(skipRightTopFor(p, 1.0));
+  EXPECT_FALSE(skipRightTopFor(p, 0.8));
+  p.mode = TopSplitMode::Fixed;
+  EXPECT_FALSE(skipRightTopFor(p, 1.0));
+  EXPECT_FALSE(skipRightTopFor(p, 0.999));
+  EXPECT_FALSE(skipRightTopFor(p, 0.8));
+}
+
+TEST(TopSplitFixed, LeftReachMismatchFailsClosed)
+{
+  TopSplitParams p;
+  p.mode = TopSplitMode::Fixed;
+  EXPECT_TRUE(checkFixedLeftReach(p, 0.80));
+  EXPECT_TRUE(checkFixedLeftReach(p, 0.80 + 5e-7));
+  const Status low = checkFixedLeftReach(p, 0.75);
+  EXPECT_FALSE(low);
+  EXPECT_NE(low.message.find("75.0"), std::string::npos);
+  EXPECT_NE(low.message.find("80.0"), std::string::npos);
+  EXPECT_FALSE(checkFixedLeftReach(p, 1.0));
+  EXPECT_FALSE(checkFixedLeftReach(p, 0.80 + 2e-6));
+  EXPECT_FALSE(checkFixedLeftReach(p, std::nan("")));
+  // other modes never look at it
+  p.mode = TopSplitMode::LeftMax;
+  EXPECT_TRUE(checkFixedLeftReach(p, 0.3));
+  p.mode = TopSplitMode::Half;
+  EXPECT_TRUE(checkFixedLeftReach(p, 1.0));
+}

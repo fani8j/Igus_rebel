@@ -24,7 +24,9 @@ namespace dual_cut
 enum class TopSplitMode
 {
   LeftMax,   // left cuts as far as it reaches, right cuts the remainder (operator rule, default)
-  Half       // today's behaviour: half / half around the seam centre
+  Half,      // today's behaviour: half / half around the seam centre
+  Fixed      // like left_max, but the left top is planned as exactly top_split_fixed_left_fraction of the seam (opt-in; same
+             // split on every box, e.g. for VLA training data); the left reach must equal it or the plan fails closed
 };
 
 const char * toString(TopSplitMode mode);
@@ -44,17 +46,37 @@ struct TopSplitParams
   /// left_max only: the derived right snapshot's seam_end is moved this far OUTWARD along the ORIGINAL seam
   /// direction (past the carton end), so the right top cut finishes this much beyond the seam end. [0, 0.02]; 0 = off.
   double right_end_extension_m = 0.0;
+  /// fixed mode only: the left arm cuts exactly this share of the seam (the executor's top_cut_min_cut_fraction =
+  /// top_cut_max_cut_fraction); on the 5 % grid, [0.5, 0.95].
+  double fixed_left_fraction = 0.80;
   std::string snapshot_file = "/home/farhan/.ros/dual_cut_coordinator/right_top_snapshot.json";
 };
 
-/// The extension that actually applies: right_end_extension_m in left_max (the only mode with a derived right
-/// snapshot), 0 in half mode.
+/// True for the modes with a derived right snapshot (left_max, fixed); half has none.
+bool derivedSplitMode(TopSplitMode mode);
+
+/// The extension that actually applies: right_end_extension_m in the modes with a derived right snapshot
+/// (left_max, fixed), 0 in half mode.
 double effectiveRightEndExtension(const TopSplitParams & p);
 
-/// Range and format checks (finite numbers, absolute .json path). Fails closed.
+/// Range and format checks (finite numbers, absolute .json path); fixed_left_fraction is checked in every mode
+/// (range [0.5, 0.95], 5 % grid); in fixed mode additionally 1 - fixed_left_fraction >= right_min_tail (the right tail
+/// must be at least the minimum tail, otherwise the start-fraction clamp would move the right start). Fails closed.
 Status validateTopSplitParams(const TopSplitParams & p);
 
-/// f = clamp(a - overlap_m / L, 0.05, 1 - right_min_tail): the fraction of the seam (from the world
+/// True iff `fraction` is within [0.05, 1] and on the 5 % grid (1e-6 of a step).
+bool isTopSplitGridFraction(double fraction);
+
+/// Right-top skip decision of the sequence schedule: never in fixed mode (the right always cuts its tail), else
+/// skipRightTop(left_reach, p.skip_right_top_fraction).
+bool skipRightTopFor(const TopSplitParams & p, double left_reach_fraction);
+
+/// Fixed mode only (any other mode: ok): the left arm's exported middle_cut_fraction must equal fixed_left_fraction
+/// within 1e-6, otherwise the fixed split is not honoured -> error naming both values.
+Status checkFixedLeftReach(const TopSplitParams & p, double exported_fraction);
+
+/// f = clamp(a - overlap_m / L, 0.05, 1 - right_min_tail) (fixed mode: no clamp, a value outside that range is an error,
+/// and a must equal fixed_left_fraction within 1e-6): the fraction of the seam (from the world
 /// left end) where the right arm's stroke starts. a is the left arm's exported middle_cut_fraction.
 /// Fails if a or L is not finite / L <= 0 or the parameters are invalid.
 Status topSplitStartFraction(double left_reach_fraction, double seam_length_m, const TopSplitParams & p, double & out);

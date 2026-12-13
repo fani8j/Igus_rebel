@@ -28,6 +28,29 @@ std::string esc(const std::string & in)
   return out;
 }
 
+std::string vecJson(const std::vector<double> & v)
+{
+  std::ostringstream o;
+  o << std::setprecision(5) << "[";
+  for (size_t i = 0; i < v.size(); ++i) o << (i ? "," : "") << v[i];
+  o << "]";
+  return o.str();
+}
+
+std::string segPeaksJson(const ShiftStats & st)
+{
+  std::ostringstream o;
+  o << "[";
+  for (size_t i = 0; i < st.seg_peaks.size(); ++i)
+  {
+    const auto & g = st.seg_peaks[i];
+    o << (i ? "," : "") << "{\"name\":\"" << esc(g.name) << "\",\"kind\":\"" << toString(g.kind) << "\",\"vel_orig\":" << vecJson(g.vel_orig) << ",\"vel_new\":" << vecJson(g.vel_new)
+      << ",\"acc_orig\":" << vecJson(g.acc_orig) << ",\"acc_new\":" << vecJson(g.acc_new) << "}";
+  }
+  o << "]";
+  return o.str();
+}
+
 std::string segsJson(const ArmPlan & p)
 {
   std::ostringstream o;
@@ -86,6 +109,21 @@ CoordinatorNode::SeqOutcome CoordinatorNode::planSequence(const SeqInputs & in, 
   SeqOutcome out;
   const double timeout = pd("executor_call_timeout_s");
   const std::string return_home_on = "return_home_after_cut=true";
+
+  // --- 0. side-probe correction parameters (both modes off = nothing below changes: no dwell, no extra work) ---
+  SideProbeMode sp_mode[2] = {SideProbeMode::Off, SideProbeMode::Off};
+  SideProbeFail sp_fail = SideProbeFail::Original;
+  SideProbeParams sp_params;
+  {
+    const Status sc = sideProbeConfig(sp_mode[0], sp_mode[1], sp_fail, sp_params);
+    if (!sc)
+    {
+      out.status = Status::Error("side probe parameters: " + sc.message);
+      return out;
+    }
+  }
+  const bool sp_any = sp_mode[0] != SideProbeMode::Off || sp_mode[1] != SideProbeMode::Off;
+  SideProbeDwellInfo sp_info;
 
   // --- 1. plan the four jobs (left: face then top, or top then face when in.left_top_first; right: top remainder then face) ---
   auto planJob = [&](ArmIo & io, const char * label, const std::vector<std::string> & params,
@@ -176,6 +214,7 @@ CoordinatorNode::SeqOutcome CoordinatorNode::planSequence(const SeqInputs & in, 
       << "\",\"source_sha256\":\"" << in.source_sha << "\",\"seam_length_m\":" << in.seam_length_m;
   const std::string split = in.split_json ? in.split_json() : std::string();
   if (!split.empty()) rep << "," << split;
+  if (in.tsp.mode == TopSplitMode::Fixed) rep << ",\"fixed_left_fraction\":" << in.tsp.fixed_left_fraction;
   rep << "}";
   bool seq_open = false;   // the "sequence" member of the report is an object that is still open
   auto finishReport = [&](bool ok, const std::string & msg)
@@ -236,7 +275,8 @@ CoordinatorNode::SeqOutcome CoordinatorNode::planSequence(const SeqInputs & in, 
       return projectCutLineOnSeam(lines[0], w0, w1, iv);
     };
     SeamInterval li, ri;
-    Status st = topInterval(ltop, left_, in.left_top_first ? "left top (job 1)" : "left top (job 2)", li);
+    Status st = checkFixedLeftReach(in.tsp, ltop.middle_cut_fraction);   // fixed mode: the left top must be exactly the fixed fraction
+    if (st) st = topInterval(ltop, left_, in.left_top_first ? "left top (job 1)" : "left top (job 2)", li);
     if (st && !right_skipped) st = topInterval(rj1, right_, "right top (job 1)", ri);
     if (!st) return fail(st);
     TopCoverage cov;
@@ -284,6 +324,13 @@ CoordinatorNode::SeqOutcome CoordinatorNode::planSequence(const SeqInputs & in, 
     st = right_skipped ? singleJob(rj2, tol, delayed_arm == "right" ? d : 0.0, R)
                        : joinJobs(rj1, rj2, tol, delayed_arm == "right" ? d : 0.0, R, &j1);
     if (!st) return Status::Error("right: " + st.message);
+    if (sp_any)
+    {
+      // side-probe measure dwell just before the side-face ENTRY of each arm with a mode other than off: part of the timeline from the
+      // start, so the delay search, the segment windows and every validation below include it
+      st = addSideProbeDwells(L, R, sp_mode[0], sp_mode[1], sp_params.dwell_s, sp_params.shift_move_s, sp_fail, sp_info);
+      if (!st) return st;
+    }
     return Status::Ok();
   };
   ArmPhase L0, R0;
@@ -313,7 +360,8 @@ CoordinatorNode::SeqOutcome CoordinatorNode::planSequence(const SeqInputs & in, 
       << ",\"duration_left_s\":" << dur_l << ",\"duration_right_s\":" << dur_r << ",\"phases_estimate_lower_bound_s\":" << est_phases;
 
   // --- 6. world / tip once (a hold changes neither), cross-arm by schedule search ---
-  SegmentPairCache cache;
+  auto cache_ptr = std::make_shared<SegmentPairCache>();
+  SegmentPairCache & cache = *cache_ptr;
   WindowCrossResult wc0;
   const auto t_val0 = Clock::now();
   PhaseValidation v0 = validator->validateSequence(L0, R0, ll, rl, in.margin_s, &cache, &wc0);
@@ -437,6 +485,136 @@ CoordinatorNode::SeqOutcome CoordinatorNode::planSequence(const SeqInputs & in, 
   s = verifyExecutorPlans(lj2.plan_seq, rj2.plan_seq);
   if (!s) return fail(s);
 
+  // --- 7c. side-probe correction: what the execution needs, fixed now (directions, executor depth limits, the plan's validator and pair cache),
+  // plus a trial shift (1 mm toward) that measures the compute time and shows at plan time whether the machinery can work on this plan ---
+  SideProbePlan spp;
+  if (sp_any)
+  {
+    spp.params = sp_params;
+    spp.on_fail = sp_fail;
+    spp.margin_s = in.margin_s;
+    spp.validator = std::move(validator);
+    spp.cache = cache_ptr;
+    spp.scene = scene;
+    spp.carton_id = ps("carton_object_id");
+    std::ostringstream sj;
+    sj << std::setprecision(9) << ",\"side_probe\":{\"on_fail\":\"" << toString(sp_fail) << "\",\"dwell_s\":" << sp_params.dwell_s << ",\"settle_s\":" << sp_params.settle_s
+       << ",\"min_frames\":" << sp_params.min_frames << ",\"max_sd_mm\":" << sp_params.max_sd_mm << ",\"max_dev_mm\":" << sp_params.max_dev_mm
+       << ",\"target_below_edge_mm\":" << sp_params.target_below_edge_mm << ",\"toward_mm\":[" << sp_params.toward_min_mm << "," << sp_params.toward_max_mm
+       << "],\"up_mm\":[" << sp_params.up_min_mm << "," << sp_params.up_max_mm << "],\"pose_tol_rad\":" << sp_params.pose_tol_rad << ",\"still_tol_rad\":" << sp_params.still_tol_rad
+       << ",\"shift_move_s\":" << sp_params.shift_move_s << ",\"max_vel_rad_s\":" << sp_params.max_vel_rad_s << ",\"max_acc_rad_s2\":" << sp_params.max_acc_rad_s2 << ",\"reserve_s_param\":" << sp_params.reserve_s;
+    const std::vector<CutLine> * arm_lines[2] = {&ll, &rl};
+    ArmPhase * arm_tl[2] = {&L, &R};
+    for (int i = 0; i < 2; ++i)
+    {
+      const char * side = i == 0 ? "left" : "right";
+      ArmIo & io = i == 0 ? left_ : right_;
+      SideProbeArmPlan & ap = spp.arm[i];
+      ap.mode = sp_mode[i];
+      sj << ",\"" << side << "\":{\"mode\":\"" << toString(sp_mode[i]) << "\"";
+      if (sp_mode[i] == SideProbeMode::Off)
+      {
+        sj << "}";
+        continue;
+      }
+      if (!sp_info.inserted[i])
+      {
+        ap.setup_note = sp_info.note[i];
+        RCLCPP_WARN(get_logger(), "side probe (%s): no dwell inserted, the side stroke runs as planned: %s", side, ap.setup_note.c_str());
+        sj << ",\"enabled\":false,\"note\":\"" << esc(ap.setup_note) << "\"}";
+        continue;
+      }
+      ArmPhase & A = *arm_tl[i];
+      const ArmPhase & O = *arm_tl[1 - i];
+      ap.dwell_index = findSideProbeDwell(A);
+      Status gs = findSideStrokeGroup(A, ap.dwell_index + 2, ap.group);   // dwell, shift in, ENTRY ...
+      if (!gs || !ap.group.has_moves) return fail(Status::Error(std::string("side probe (") + side + "): " + (gs ? std::string("shift-move segments missing") : gs.message)));
+      ap.enabled = true;
+      ap.lines = *arm_lines[i];
+      ap.tool_link = io.prefix + ps("tip_link_suffix");
+      ap.snapshot_id = lj1.snapshot.snapshot_id;
+      const auto windows = segmentWindows(A, in.margin_s);
+      sj << ",\"enabled\":true,\"dwell_index\":" << ap.dwell_index << ",\"dwell_planned_start_s\":" << windows[ap.dwell_index].start_s
+         << ",\"dwell_planned_end_s\":" << windows[ap.dwell_index].end_s << ",\"group\":[" << ap.group.entry << "," << ap.group.last << "],\"snapshot_id\":\""
+         << esc(ap.snapshot_id) << "\"";
+      // directions: toward = horizontal, into the carton (the carton centre side of the side cut line); up = planning-frame +z
+      ap.up_world = urdfBaseToWorld(io).linear().col(2).normalized();
+      Eigen::Vector3d centre = Eigen::Vector3d::Zero();
+      const auto carton = scene->getWorld()->getObject(ps("carton_object_id"));
+      std::string dir_err;
+      if (!carton || carton->shape_poses_.empty()) dir_err = "no carton in the scene";
+      else if (ap.group.first_cut_ordinal >= ap.lines.size()) dir_err = "no cut line for the side cut";
+      else
+      {
+        centre = carton->shape_poses_[0].translation();
+        const Status ds = sideFaceInward(ap.lines[ap.group.first_cut_ordinal], centre, ap.up_world, ap.toward_world);
+        if (!ds) dir_err = ds.message;
+      }
+      if (!dir_err.empty())
+      {
+        ap.enabled = false;
+        ap.setup_note = "cannot derive the toward direction: " + dir_err;
+        if (sp_fail == SideProbeFail::Stop) return fail(Status::Error(std::string("side probe (") + side + "): " + ap.setup_note));
+        RCLCPP_WARN(get_logger(), "side probe (%s): %s", side, ap.setup_note.c_str());
+        sj << ",\"note\":\"" << esc(ap.setup_note) << "\"}";
+        continue;
+      }
+      // executor depth parameters (fail closed: unreadable = no correction can be applied)
+      double v_in = 0.0, v_extra = 0.0, v_off = 0.0, v_max = 0.0;
+      const bool depth_ok = executorNumber(io, "left_cut_inward_m", v_in) && executorNumber(io, "left_varying_start_extra_inward_m", v_extra) &&
+                            executorNumber(io, "left_cut_offset_toward_m", v_off) && executorNumber(io, "side_cut_max_total_inward_m", v_max);
+      ap.depth.valid = depth_ok;
+      if (depth_ok)
+      {
+        ap.depth.inward_m = v_in;
+        ap.depth.start_extra_m = v_extra;
+        ap.depth.offset_toward_m = v_off;
+        ap.depth.max_total_m = v_max;
+      }
+      else ap.depth_note = "an executor depth parameter (left_cut_inward_m, left_varying_start_extra_inward_m, left_cut_offset_toward_m, side_cut_max_total_inward_m) is unreadable";
+      sj << ",\"cut_line_world\":[[" << ap.lines[ap.group.first_cut_ordinal].start.x() << "," << ap.lines[ap.group.first_cut_ordinal].start.y() << ","
+         << ap.lines[ap.group.first_cut_ordinal].start.z() << "],[" << ap.lines[ap.group.first_cut_ordinal].end.x() << "," << ap.lines[ap.group.first_cut_ordinal].end.y() << ","
+         << ap.lines[ap.group.first_cut_ordinal].end.z() << "]],\"carton_center_world\":[" << centre.x() << "," << centre.y() << "," << centre.z() << "]";
+      sj << ",\"toward_world\":[" << ap.toward_world.x() << "," << ap.toward_world.y() << "," << ap.toward_world.z() << "],\"up_world\":[" << ap.up_world.x() << ","
+         << ap.up_world.y() << "," << ap.up_world.z() << "],\"depth\":{\"valid\":" << (depth_ok ? "true" : "false") << ",\"inward_mm\":" << v_in * 1e3
+         << ",\"start_extra_mm\":" << v_extra * 1e3 << ",\"offset_toward_mm\":" << v_off * 1e3 << ",\"max_total_mm\":" << v_max * 1e3 << "}";
+      // trial shift: compute time and feasibility on THIS plan (1 mm toward, nothing up); a failure is only reported here
+      SideProbeEvalInput ein;
+      ein.validator = spp.validator.get();
+      ein.arm = A;
+      ein.other = O;
+      ein.group = ap.group;
+      ein.toward_world = ap.toward_world;
+      ein.up_world = ap.up_world;
+      ein.tool_link = ap.tool_link;
+      ein.arm_lines = ap.lines;
+      ein.margin_s = in.margin_s;
+      ein.max_vel_rad_s = sp_params.max_vel_rad_s;
+      ein.max_acc_rad_s2 = sp_params.max_acc_rad_s2;
+      ein.cache = cache_ptr.get();
+      ein.scene = scene;
+      ein.carton_id = ps("carton_object_id");
+      const SideProbeEval trial = evaluateSideProbeShift(ein, 1.0, 0.0);
+      ap.dry_run_ok = trial.ok;
+      ap.dry_run_ms = trial.compute_ms;
+      ap.dry_run_reason = trial.reason;
+      // time kept before the dwell's planned end for compute + validate: 1.5 x the trial + 0.1 s, at least 0.25 s
+      ap.reserve_s = sp_params.reserve_s > 0.0 ? sp_params.reserve_s : std::max(0.25, 1.5 * trial.compute_ms / 1e3 + 0.10 + kSideProbeGraceS);
+      const double window_s = sp_params.dwell_s - sp_params.settle_s - ap.reserve_s;
+      sj << ",\"trial\":{\"ok\":" << (trial.ok ? "true" : "false") << ",\"compute_ms\":" << trial.compute_ms << ",\"ik_ms\":" << trial.ik_ms
+         << ",\"validate_ms\":" << trial.validate_ms << ",\"points\":" << trial.shift.points << ",\"peak_vel_orig\":" << vecJson(trial.shift.max_vel_orig)
+         << ",\"peak_vel_new\":" << vecJson(trial.shift.max_vel_new) << ",\"peak_acc_orig\":" << vecJson(trial.shift.max_acc_orig) << ",\"peak_acc_new\":" << vecJson(trial.shift.max_acc_new) << ",\"segment_peaks\":" << segPeaksJson(trial.shift) << ",\"reason\":\"" << esc(trial.reason) << "\"}"
+         << ",\"reserve_s\":" << ap.reserve_s << ",\"measure_window_s\":" << window_s << "}";
+      if (!trial.ok) RCLCPP_WARN(get_logger(), "side probe (%s): the trial shift (1 mm toward) does not validate on this plan: %s", side, trial.reason.c_str());
+      if (window_s < 0.5)
+        RCLCPP_WARN(get_logger(), "side probe (%s): measure window only %.2f s (dwell %.2f - settle %.2f - reserve %.2f for compute/validate %.0f ms): raise side_probe_dwell_s", side,
+                    window_s, sp_params.dwell_s, sp_params.settle_s, ap.reserve_s, trial.compute_ms);
+    }
+    sj << "}";
+    rep << sj.str();
+    spp.active = spp.arm[0].enabled || spp.arm[1].enabled;
+  }
+
   // --- 8. retain and display ---
   PhaseSet set;
   set.a = Phase("A", L, R);
@@ -448,6 +626,8 @@ CoordinatorNode::SeqOutcome CoordinatorNode::planSequence(const SeqInputs & in, 
       << R.duration() << "), delay " << (best.arm.empty() ? std::string("none") : best.arm + " job 2 by " + std::to_string(best.delay_s) + " s")
       << ", min cross (segment windows, margin " << in.margin_s << " s) " << vf.min_cross_distance_m << " m over " << wcf.overlapping_pairs
       << " segment pairs; phases-mode lower-bound estimate " << est_phases << " s";
+  Retained dbg_check;   // debug_stop_at validation (outside the data lock: it runs the validator)
+  debugValidate(*validator, set.a, true, in.margin_s, dbg_check);
   {
     std::lock_guard<std::mutex> lk(data_mutex_);
     retained_.valid = true;
@@ -462,7 +642,13 @@ CoordinatorNode::SeqOutcome CoordinatorNode::planSequence(const SeqInputs & in, 
     retained_.measured_left = in.ql;
     retained_.measured_right = in.qr;
     retained_.snapshot_age_at_plan_s = age_max;
+    retained_.side_probe = spp;
     retained_.summary = sum.str();
+    retained_.debug_goals = dbg_check.debug_goals;
+    retained_.debug_checked_mode = dbg_check.debug_checked_mode;
+    retained_.debug_stop_ok = dbg_check.debug_stop_ok;
+    retained_.debug_return_ok = dbg_check.debug_return_ok;
+    retained_.debug_message = dbg_check.debug_message;
     phase_validated_ = true;
   }
   publishDisplay(set, in.ql, in.qr);
@@ -473,10 +659,87 @@ CoordinatorNode::SeqOutcome CoordinatorNode::planSequence(const SeqInputs & in, 
 }
 
 // ---------------------------------------------------------------------------------------------
+// side-probe correction: parameters, executor parameters, probe messages
+// ---------------------------------------------------------------------------------------------
+
+Status CoordinatorNode::sideProbeConfig(SideProbeMode & left, SideProbeMode & right, SideProbeFail & on_fail, SideProbeParams & params) const
+{
+  Status s = sideProbeModeFromString(ps("side_probe_mode_left"), left);
+  if (!s) return s;
+  s = sideProbeModeFromString(ps("side_probe_mode_right"), right);
+  if (!s) return s;
+  s = sideProbeFailFromString(ps("side_probe_on_fail"), on_fail);
+  if (!s) return s;
+  params.dwell_s = pd("side_probe_dwell_s");
+  params.settle_s = pd("side_probe_settle_s");
+  params.shift_move_s = pd("side_probe_shift_move_s");
+  params.min_frames = static_cast<int>(get_parameter("side_probe_min_frames").as_int());
+  params.max_sd_mm = pd("side_probe_max_sd_mm");
+  params.max_dev_mm = pd("side_probe_max_dev_mm");
+  params.target_below_edge_mm = pd("side_probe_target_below_edge_mm");
+  params.toward_min_mm = pd("side_probe_toward_mm_min");
+  params.toward_max_mm = pd("side_probe_toward_mm_max");
+  params.up_min_mm = pd("side_probe_up_mm_min");
+  params.up_max_mm = pd("side_probe_up_mm_max");
+  params.pose_tol_rad = pd("side_probe_pose_tol_rad");
+  params.still_tol_rad = pd("side_probe_still_tol_rad");
+  params.max_vel_rad_s = pd("side_probe_max_vel_rad_s");
+  params.max_acc_rad_s2 = pd("side_probe_max_acc_rad_s2");
+  params.reserve_s = pd("side_probe_reserve_s");
+  // numbers matter only while a probe is requested (both off = nothing is read)
+  if (left == SideProbeMode::Off && right == SideProbeMode::Off) return Status::Ok();
+  return validateSideProbeParams(params);
+}
+
+bool CoordinatorNode::executorNumber(ArmIo & io, const std::string & name, double & out)
+{
+  auto req = std::make_shared<rcl_interfaces::srv::GetParameters::Request>();
+  req->names = {name};
+  std::string err;
+  auto resp = callService<rcl_interfaces::srv::GetParameters>(io.get_params, req, 10.0, err);
+  if (!resp || (*resp)->values.size() != 1) return false;
+  const auto & v = (*resp)->values[0];
+  if (v.type == rcl_interfaces::msg::ParameterType::PARAMETER_DOUBLE) out = v.double_value;
+  else if (v.type == rcl_interfaces::msg::ParameterType::PARAMETER_INTEGER) out = static_cast<double>(v.integer_value);
+  else return false;
+  return std::isfinite(out);
+}
+
+namespace
+{
+double systemSeconds()
+{
+  return std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count();
+}
+}  // namespace
+
+void CoordinatorNode::onProbeMeasurement(size_t arm, const std_msgs::msg::String::SharedPtr msg)
+{
+  ProbeInbox & in = probe_inbox_[arm];
+  {
+    std::lock_guard<std::mutex> lk(in.m);
+    if (!in.collecting) return;   // only while this arm stands in a measure dwell: nothing is parsed or kept otherwise
+  }
+  ProbeFrame f;
+  const Status s = parseProbeFrame(msg->data, f);
+  f.recv_s = systemSeconds();
+  std::lock_guard<std::mutex> lk(in.m);
+  if (!in.collecting) return;
+  ++in.received;
+  if (!s)
+  {
+    ++in.malformed;
+    return;
+  }
+  in.frames.push_back(std::move(f));
+  while (in.frames.size() > 500) in.frames.pop_front();
+}
+
+// ---------------------------------------------------------------------------------------------
 // execution: one FollowJointTrajectory goal per segment at its planned start, skew gate
 // ---------------------------------------------------------------------------------------------
 
-void CoordinatorNode::runSequence(const Retained & plan)
+bool CoordinatorNode::runSequence(const Retained & plan)
 {
   const Phase & phase = plan.set.a;
   current_phase_ = "A";
@@ -487,9 +750,9 @@ void CoordinatorNode::runSequence(const Retained & plan)
   {
     RCLCPP_ERROR(get_logger(), "sequence not started: %s", s.message.c_str());
     finishExecution(Status_::STATE_PLANNED);
-    return;
+    return false;
   }
-  if (stop_latched_) { executing_ = false; publishStatus(); return; }
+  if (stop_latched_) { executing_ = false; publishStatus(); return false; }
 
   const double margin = plan.sequence_margin_s;
   const double lead = pd("sequence_dispatch_lead_s");
@@ -498,6 +761,9 @@ void CoordinatorNode::runSequence(const Retained & plan)
     size_t index;
     std::string name;
     bool hold;
+    bool probe = false;                     // the side-probe measure dwell (stationary, not dispatched)
+    bool shift_move = false;                // "side probe shift in" / "shift out": stationary (a hold) unless the correction replaced it
+    bool replaced = false;                  // the side-probe correction replaced this segment
     double ps = 0, pe = 0;                  // planned start / end, seconds after t0
     ArmPhase one;                           // single-segment view for buildGoal
     double as = -1, ae = -1;                // actual start / end after t0
@@ -520,6 +786,9 @@ void CoordinatorNode::runSequence(const Retained & plan)
       g.index = i;
       g.name = arm.segments[i].stage_name;
       g.hold = arm.segments[i].kind == SegmentKind::Dwell && g.name == kSequenceHoldName;
+      g.probe = arm.segments[i].kind == SegmentKind::Dwell && g.name == kSideProbeDwellName;
+      g.shift_move = arm.segments[i].kind == SegmentKind::Dwell && (g.name == kSideProbeShiftInName || g.name == kSideProbeShiftOutName);
+      if (g.shift_move) g.hold = true;   // stationary and not dispatched, unless the correction replaces it with a move
       g.ps = t;
       t += arm.segments[i].trajectory.duration();
       g.pe = t;
@@ -533,6 +802,55 @@ void CoordinatorNode::runSequence(const Retained & plan)
     }
   }
   const double total = std::max(runs[0].segs.empty() ? 0.0 : runs[0].segs.back().pe, runs[1].segs.empty() ? 0.0 : runs[1].segs.back().pe);
+
+  // ---- side-probe correction state (idle and untouched unless the plan has a measure dwell) ----
+  const SideProbePlan & spp = plan.side_probe;
+  struct SpState
+  {
+    int stage = 0;                          // 0 not reached, 1 collecting, 2 computing, 3 resolved
+    size_t dwell = 0;                       // segment index in runs[i].segs
+    double t_arrive = -1, pe = 0, collect_until = 0, wall_arrive = 0, wall_freeze = 0;
+    std::vector<double> dwell_q;            // spec order
+    StillnessTracker still;                 // pose / still check of the measure window
+    bool closed = false;                    // the measure window is closed (stamps after wall_close are not used); frames may still arrive for the grace time
+    double wall_close = 0.0, grace_until = 0.0;
+    bool frozen = false;
+    size_t received = 0, malformed = 0, used = 0;
+    std::map<std::string, int> rejects;
+    WindowStats stats;
+    bool have_stats = false;
+    SideProbeCorrection corr;
+    bool have_corr = false;
+    std::future<SideProbeEval> fut;
+    std::shared_ptr<std::atomic<bool>> cancel;
+    double t_launch = -1, t_done = -1;
+    bool ok = false, applied = false, finished_late = false;
+    std::string reason;
+    double compute_ms = 0.0, ik_ms = 0.0, validate_ms = 0.0;
+    Eigen::Vector3d shift = Eigen::Vector3d::Zero();
+    double max_pos_err_mm = 0.0, max_rot_err_deg = 0.0, max_dq_rad = 0.0;
+    ShiftStats peaks;                       // velocity / acceleration peaks of the group, original vs shifted
+  } sp[2];
+  ArmPhase sp_cur[2];   // current timelines (replacements applied), for the other arm's validation
+  if (spp.active)
+  {
+    sp_cur[0] = phase.left();
+    sp_cur[1] = phase.right();
+  }
+  const char * const sp_side[2] = {"left", "right"};
+  for (int i = 0; i < 2; ++i)
+    if (spp.arm[i].enabled)
+    {
+      sp[i].dwell = spp.arm[i].dwell_index;
+      sp[i].cancel = std::make_shared<std::atomic<bool>>(false);
+    }
+  for (auto & in : probe_inbox_)
+  {
+    std::lock_guard<std::mutex> lk(in.m);
+    in.collecting = false;
+    in.frames.clear();
+    in.received = in.malformed = 0;
+  }
 
   state_ = Status_::STATE_EXECUTING;
   resetExecStats();
@@ -554,6 +872,193 @@ void CoordinatorNode::runSequence(const Retained & plan)
   std::string why;
   double max_skew_end = 0.0, max_skew_start = 0.0;
   const double hard_deadline = total + margin + start_delay + 20.0;
+
+  // The dwell of arm i has been resolved (corrected, measured only, or failed): tell the loop to stop everything (policy stop) or go on.
+  auto spFail = [&](int i, const std::string & reason, double tn) -> bool
+  {
+    SpState & st = sp[i];
+    st.ok = false;
+    st.reason = reason;
+    st.stage = 3;
+    st.t_done = tn;
+    std::lock_guard<std::mutex> lk(probe_inbox_[i].m);
+    probe_inbox_[i].collecting = false;
+    RCLCPP_ERROR(get_logger(), "SIDE PROBE %s FAILED (%s): %s", sp_side[i], spp.on_fail == SideProbeFail::Stop ? "policy stop: stopping both arms" : "policy original: the ORIGINAL validated segments run",
+                 reason.c_str());
+    return spp.on_fail == SideProbeFail::Stop;
+  };
+  // One step of the side-probe state machine of arm i while it stands in its measure dwell. Returns true when the loop must stop (policy stop).
+  auto spStep = [&](int i, Run & r, double tn) -> bool
+  {
+    SpState & st = sp[i];
+    const SideProbeArmPlan & ap = spp.arm[i];
+    Seg & g = r.segs[r.next];
+    if (st.stage == 0)
+    {
+      st.stage = 1;
+      st.t_arrive = tn;
+      st.pe = g.pe;
+      st.wall_arrive = systemSeconds();
+      st.collect_until = g.pe - ap.reserve_s;
+      const ArmPhase & arm = i == 0 ? phase.left() : phase.right();
+      const Status qs = spp.validator->orderedQ(r.io->spec, arm.joint_names, arm.segments[g.index].trajectory.points.front().positions, st.dwell_q);
+      if (!qs) return spFail(i, "dwell pose: " + qs.message, tn);
+      st.still = StillnessTracker(st.dwell_q, spp.params.pose_tol_rad, spp.params.still_tol_rad);
+      if (tn >= g.pe) return spFail(i, "the arm reached the dwell after its planned end (no time to measure)", tn);
+      {
+        std::lock_guard<std::mutex> lk(probe_inbox_[i].m);
+        probe_inbox_[i].frames.clear();
+        probe_inbox_[i].received = probe_inbox_[i].malformed = 0;
+        probe_inbox_[i].collecting = true;
+      }
+      RCLCPP_INFO(get_logger(), "side probe %s: at the dwell pose (t=%.2f s, planned end %.2f s), measuring until %.2f s (mode %s)", sp_side[i], tn, g.pe, st.collect_until,
+                  toString(ap.mode));
+    }
+    if (st.stage == 1)
+    {
+      const double now_wall = systemSeconds();
+      if (now_wall >= st.wall_arrive + spp.params.settle_s && !st.closed)
+      {
+        // the arm must stay within pose_tol of the planned dwell pose AND within still_tol of its own first in-window sample (the same joint source as
+        // the barriers); a stale / missing joint state fails the window
+        std::vector<double> q;
+        double age = 0.0;
+        if (!armQEff(*r.io, q, &age) || !(age <= 0.5)) q.clear();
+        st.still.update(q);
+      }
+      if (!st.closed && tn >= st.collect_until)
+      {
+        // the measure window closes: frames STAMPED later are not used; frames stamped inside it that are still on their way (probe latency) are
+        // accepted for a short grace time, which is part of the reserve
+        st.closed = true;
+        st.wall_close = systemSeconds();
+        st.grace_until = tn + kSideProbeGraceS;
+      }
+      if (st.closed && !st.frozen && tn >= st.grace_until)
+      {
+        // freeze: take the frames, judge them, compute the correction
+        st.frozen = true;
+        st.wall_freeze = st.wall_close;
+        std::vector<ProbeFrame> got;
+        {
+          std::lock_guard<std::mutex> lk(probe_inbox_[i].m);
+          probe_inbox_[i].collecting = false;
+          got.assign(probe_inbox_[i].frames.begin(), probe_inbox_[i].frames.end());
+          st.received = probe_inbox_[i].received;
+          st.malformed = probe_inbox_[i].malformed;
+          probe_inbox_[i].frames.clear();
+        }
+        FrameFilter flt;
+        flt.min_stamp_s = st.wall_arrive + spp.params.settle_s;
+        flt.max_stamp_s = st.wall_freeze;
+        flt.snapshot_id = ap.snapshot_id;
+        std::vector<ProbeFrame> accepted;
+        for (const auto & f : got)
+        {
+          const std::string why_not = rejectReason(f, flt);
+          if (why_not.empty()) accepted.push_back(f);
+          else ++st.rejects[why_not];
+        }
+        st.used = accepted.size();
+        if (!st.still.ok()) return spFail(i, st.still.reason(), tn);
+        Status ws = windowStatistics(accepted, spp.params, st.stats);
+        st.have_stats = st.stats.n > 0;
+        if (!ws)
+        {
+          std::string rej;
+          for (const auto & kv : st.rejects) rej += (rej.empty() ? "" : ", ") + kv.first + " " + std::to_string(kv.second);
+          return spFail(i, ws.message + " [frames received " + std::to_string(got.size()) + (rej.empty() ? "" : "; rejected: " + rej) + "]", tn);
+        }
+        const Status cs = computeSideProbeCorrection(st.stats, spp.params, ap.depth, st.corr);
+        st.have_corr = std::isfinite(st.corr.toward_mm) && std::isfinite(st.corr.up_mm);   // set even when a cap refuses it (reported)
+        if (!cs) return spFail(i, cs.message, tn);
+        RCLCPP_INFO(get_logger(), "side probe %s: %zu frames, standoff %.2f mm (planned %.2f), below edge %.2f mm -> toward %.2f mm, up %.2f mm", sp_side[i], st.stats.n,
+                    st.stats.standoff_median_mm, st.stats.planned_standoff_median_mm, st.stats.below_median_mm, st.corr.toward_mm, st.corr.up_mm);
+      }
+      if (st.frozen && st.stage == 1)
+      {
+        // launch the evaluation (IK + local validation) in a worker; one at a time (the second arm's check must see the first arm's result)
+        // The other arm's evaluation must be fully CONSUMED (its result applied or dropped) before this one starts, so this arm never validates
+        // against the other arm's pre-shift timeline: busy while its future is still valid. A result of an arm that has already resolved (it failed at
+        // its planned end) is dropped here once it is ready.
+        SpState & other = sp[1 - i];
+        if (other.stage == 3 && other.fut.valid() && other.fut.wait_for(std::chrono::seconds(0)) == std::future_status::ready) other.fut.get();
+        const bool busy = other.fut.valid();
+        if (!busy)
+        {
+          SideProbeEvalInput ein;
+          ein.validator = spp.validator.get();
+          ein.arm = sp_cur[i];
+          ein.other = sp_cur[1 - i];
+          ein.group = ap.group;
+          ein.toward_world = ap.toward_world;
+          ein.up_world = ap.up_world;
+          ein.tool_link = ap.tool_link;
+          ein.arm_lines = ap.lines;
+          ein.margin_s = spp.margin_s;
+          ein.max_vel_rad_s = spp.params.max_vel_rad_s;
+          ein.max_acc_rad_s2 = spp.params.max_acc_rad_s2;
+          ein.cache = spp.cache.get();
+          ein.scene = spp.scene;
+          ein.carton_id = spp.carton_id;
+          ein.cancel = st.cancel.get();
+          const double tw = st.corr.toward_mm, up = st.corr.up_mm;
+          auto cancel_keep = st.cancel;
+          st.fut = std::async(std::launch::async, [ein, tw, up, cancel_keep]() { return evaluateSideProbeShift(ein, tw, up); });
+          st.t_launch = tn;
+          st.stage = 2;
+        }
+      }
+    }
+    if (st.stage == 2 && st.fut.valid() && st.fut.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
+    {
+      SideProbeEval ev = st.fut.get();
+      st.t_done = tn;
+      st.compute_ms = ev.compute_ms;
+      st.ik_ms = ev.ik_ms;
+      st.validate_ms = ev.validate_ms;
+      st.shift = ev.shift_world;
+      st.max_pos_err_mm = ev.shift.max_pos_err_m * 1e3;
+      st.max_rot_err_deg = ev.shift.max_rot_err_rad * 180.0 / M_PI;
+      st.max_dq_rad = ev.shift.max_dq_rad;
+      st.peaks = ev.shift;
+      if (tn > g.pe)
+      {
+        st.finished_late = true;
+        return spFail(i, "measure + compute + validate did not finish before the dwell's planned end (compute " + std::to_string(ev.compute_ms) + " ms)", tn);
+      }
+      if (!ev.ok) return spFail(i, "the shifted stroke does not validate: " + ev.reason, tn);
+      st.ok = true;
+      st.stage = 3;
+      if (ap.mode == SideProbeMode::Apply)
+      {
+        // replace the group's segments (the dwell pose and the segment after the group are unchanged: continuity was checked)
+        for (size_t k = ap.group.shift_in; k <= ap.group.shift_out; ++k)
+        {
+          Seg & seg = r.segs[k];
+          seg.hold = false;   // a shift move is dispatched now
+          seg.one.segments = {ev.new_arm.segments[k]};
+          seg.one.start_q = ev.new_arm.segments[k].trajectory.points.front().positions;
+          seg.one.end_q = ev.new_arm.segments[k].trajectory.points.back().positions;
+          seg.replaced = true;
+        }
+        sp_cur[i] = std::move(ev.new_arm);
+        st.applied = true;
+        RCLCPP_WARN(get_logger(), "SIDE PROBE %s APPLIED: stroke shifted toward %.2f mm, up %.2f mm (compute %.0f ms)", sp_side[i], st.corr.toward_mm, st.corr.up_mm, ev.compute_ms);
+      }
+      else
+        RCLCPP_WARN(get_logger(), "SIDE PROBE %s measure_only: toward %.2f mm, up %.2f mm validated (compute %.0f ms); the original stroke runs", sp_side[i], st.corr.toward_mm,
+                    st.corr.up_mm, ev.compute_ms);
+    }
+    // the dwell's planned end: whatever is not finished now is a failure (the skew gate must never be what catches this)
+    if (tn >= g.pe && st.stage != 3)
+    {
+      st.cancel->store(true);
+      return spFail(i, std::string("measure + compute + validate did not finish before the dwell's planned end (stage ") + (st.stage == 1 ? (st.frozen ? "waiting for the other arm's evaluation" : "collecting") : "computing") + ")", tn);
+    }
+    return false;
+  };
+
   while (true)
   {
     if (stop_latched_) { ok = false; why = "stop latched"; break; }
@@ -598,6 +1103,24 @@ void CoordinatorNode::runSequence(const Retained & plan)
       }
       // holds (inserted delays) are not dispatched: the arm stands still, the next segment waits for its planned start
       while (!r.active && r.next < r.segs.size() && r.segs[r.next].hold) ++r.next;
+      // the side-probe measure dwell: not dispatched either; the arm stands still while it is measured and the correction is computed
+      if (!r.active && r.next < r.segs.size() && r.segs[r.next].probe && spp.active && spp.arm[r.left ? 0 : 1].enabled)
+      {
+        const int i = r.left ? 0 : 1;
+        if (spStep(i, r, tn))
+        {
+          ok = false;
+          why = std::string("side probe (") + sp_side[i] + "): " + sp[i].reason;
+          break;
+        }
+        // the dwell lasts until its planned end (the next segment's planned start), resolved or not
+        if (sp[i].stage == 3 && tn >= r.segs[r.next].pe) ++r.next;
+      }
+      else if (!r.active && r.next < r.segs.size() && r.segs[r.next].probe)
+      {
+        // a dwell without side-probe state (cannot happen: the plan enables every arm it inserted one for); wait it out as a hold
+        if (tn >= r.segs[r.next].pe) ++r.next;
+      }
       if (!r.active && r.next < r.segs.size())
       {
         Seg & g = r.segs[r.next];
@@ -611,7 +1134,7 @@ void CoordinatorNode::runSequence(const Retained & plan)
                 std::to_string(g.pe) + " s + margin (now " + std::to_string(tn) + " s)";
           break;
         }
-        if (act == SkewAction::Dispatch)
+        if (act == SkewAction::Dispatch && !g.probe && !g.hold)
         {
           Expected ex;
           FJT::Goal goal;
@@ -650,6 +1173,15 @@ void CoordinatorNode::runSequence(const Retained & plan)
     std::this_thread::sleep_for(10ms);
   }
   if (!ok && !stop_latched_) doStop(why);
+  // nothing may keep running or collecting after the loop (a stop leaves a worker at most one validation step to finish)
+  for (int i = 0; i < 2; ++i)
+  {
+    if (sp[i].cancel) sp[i].cancel->store(true);
+    if (sp[i].fut.valid()) sp[i].fut.wait();
+    std::lock_guard<std::mutex> lk(probe_inbox_[i].m);
+    probe_inbox_[i].collecting = false;
+    probe_inbox_[i].frames.clear();
+  }
 
   const double wall = std::chrono::duration<double>(Clock::now() - t_exec0).count();
   {
@@ -674,22 +1206,63 @@ void CoordinatorNode::runSequence(const Retained & plan)
       for (const Seg & g : r.segs)
       {
         o << (firstj ? "" : ",") << "{\"arm\":\"" << (r.left ? "left" : "right") << "\",\"i\":" << g.index << ",\"name\":\"" << esc(g.name)
-          << "\",\"hold\":" << (g.hold ? "true" : "false") << ",\"planned_start_s\":" << g.ps << ",\"planned_end_s\":" << g.pe
-          << ",\"actual_start_s\":" << g.as << ",\"actual_end_s\":" << g.ae << "}";
+          << "\",\"hold\":" << (g.hold ? "true" : "false") << (g.probe ? ",\"probe\":true" : "") << (g.shift_move ? ",\"shift_move\":true" : "") << (g.replaced ? ",\"replaced\":true" : "")
+          << ",\"planned_start_s\":" << g.ps << ",\"planned_end_s\":" << g.pe << ",\"actual_start_s\":" << g.as << ",\"actual_end_s\":" << g.ae << "}";
         firstj = false;
       }
-    o << "]}";
+    o << "]";
+    if (spp.active)
+    {
+      o << ",\"side_probe\":{\"on_fail\":\"" << toString(spp.on_fail) << "\"";
+      for (int i = 0; i < 2; ++i)
+      {
+        const SpState & st = sp[i];
+        const SideProbeArmPlan & ap = spp.arm[i];
+        o << ",\"" << sp_side[i] << "\":{\"mode\":\"" << toString(ap.mode) << "\"";
+        if (!ap.enabled)
+        {
+          o << ",\"enabled\":false,\"note\":\"" << esc(ap.setup_note) << "\"}";
+          continue;
+        }
+        o << ",\"enabled\":true,\"reached_dwell\":" << (st.stage > 0 ? "true" : "false") << ",\"ok\":" << (st.ok ? "true" : "false") << ",\"applied\":" << (st.applied ? "true" : "false")
+          << ",\"reason\":\"" << esc(st.ok ? std::string() : (st.stage == 0 ? std::string("the arm never reached its measure dwell (execution ended first)") : st.reason)) << "\""
+          << ",\"frames_received\":" << st.received << ",\"frames_malformed\":" << st.malformed << ",\"frames_used\":" << st.used << ",\"rejected\":{";
+        bool fr = true;
+        for (const auto & kv : st.rejects)
+        {
+          o << (fr ? "" : ",") << "\"" << kv.first << "\":" << kv.second;
+          fr = false;
+        }
+        o << "}";
+        if (st.have_stats)
+          o << ",\"standoff_median_mm\":" << st.stats.standoff_median_mm << ",\"standoff_sd_mm\":" << st.stats.standoff_sd_mm << ",\"below_median_mm\":" << st.stats.below_median_mm
+            << ",\"below_sd_mm\":" << st.stats.below_sd_mm << ",\"planned_standoff_mm\":" << st.stats.planned_standoff_median_mm << ",\"planned_sd_mm\":" << st.stats.planned_sd_mm
+            << ",\"max_dev_mm\":" << st.stats.max_dev_mm << ",\"below_source\":\"" << st.stats.below_source << "\"";
+        if (st.have_corr || st.ok)
+          o << ",\"toward_mm\":" << st.corr.toward_mm << ",\"up_mm\":" << st.corr.up_mm << ",\"total_inward_mm\":" << st.corr.total_inward_mm
+            << ",\"max_total_inward_mm\":" << st.corr.max_total_inward_mm;
+        o << ",\"compute_ms\":" << st.compute_ms << ",\"ik_ms\":" << st.ik_ms << ",\"validate_ms\":" << st.validate_ms << ",\"trial_compute_ms\":" << ap.dry_run_ms
+          << ",\"reserve_s\":" << ap.reserve_s << ",\"dwell_arrival_s\":" << st.t_arrive << ",\"dwell_planned_end_s\":" << st.pe << ",\"compute_launched_s\":" << st.t_launch
+          << ",\"compute_done_s\":" << st.t_done << ",\"pose_dev_max_rad\":" << st.still.max_pose_dev() << ",\"still_dev_max_rad\":" << st.still.max_still_dev() << ",\"still_samples\":" << st.still.samples()
+          << ",\"shift_world_mm\":[" << st.shift.x() * 1e3 << "," << st.shift.y() * 1e3 << "," << st.shift.z() * 1e3 << "],\"ik_max_pos_err_mm\":" << st.max_pos_err_mm
+          << ",\"peak_vel_orig\":" << vecJson(st.peaks.max_vel_orig) << ",\"peak_vel_new\":" << vecJson(st.peaks.max_vel_new) << ",\"peak_acc_orig\":" << vecJson(st.peaks.max_acc_orig)
+          << ",\"peak_acc_new\":" << vecJson(st.peaks.max_acc_new) << ",\"segment_peaks\":" << segPeaksJson(st.peaks) << ",\"ik_max_rot_err_deg\":" << st.max_rot_err_deg << ",\"max_joint_change_rad\":" << st.max_dq_rad << "}";
+      }
+      o << "}";
+    }
+    o << "}";
     publishExecReport(o.str());
   }
   if (stop_latched_)
   {
     executing_ = false;
     publishStatus();
-    return;
+    return false;
   }
   RCLCPP_INFO(get_logger(), "sequence complete (wall %.1f s, max end skew %.2f s)", wall, max_skew_end);
   current_phase_.clear();
   finishExecution(Status_::STATE_PLANNED);
+  return true;
 }
 
 }  // namespace dual_cut

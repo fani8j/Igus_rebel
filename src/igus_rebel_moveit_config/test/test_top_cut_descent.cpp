@@ -209,3 +209,51 @@ TEST(TopCutDescentSteps, WholeDescentOfTheFallbackDetections)
   EXPECT_EQ(step, 19);
   EXPECT_EQ(tried, 7);   // steps 0..5 plus the minimum try instead of 20
 }
+
+TEST(TopCutDescentMax, GridAndFirstStep)
+{
+  EXPECT_TRUE(isGridFraction(1.0));
+  EXPECT_TRUE(isGridFraction(0.8));
+  EXPECT_TRUE(isGridFraction(0.95));
+  EXPECT_TRUE(isGridFraction(0.05));
+  EXPECT_FALSE(isGridFraction(0.82));
+  EXPECT_FALSE(isGridFraction(0.0));
+  EXPECT_FALSE(isGridFraction(1.05));
+  EXPECT_FALSE(isGridFraction(std::nan("")));
+  EXPECT_TRUE(validateMaxFraction(1.0).empty());
+  EXPECT_FALSE(validateMaxFraction(0.77).empty());
+  EXPECT_EQ(firstStep(1.0), 0);
+  EXPECT_EQ(firstStep(0.8), 4);
+  EXPECT_EQ(firstStep(0.05), 19);
+  EXPECT_NEAR(fractionOfStep(firstStep(0.8)), 0.8, 1e-12);
+  for (int k = 0; k <= 19; ++k) EXPECT_EQ(firstStep(fractionOfStep(k)), k);
+}
+
+TEST(TopCutDescentMax, DescentStartsAtTheMatchingStep)
+{
+  // max 0.8, min 0.5: steps 4..10; a failure at the start step tries the next 5 % step, the end is step 10
+  EXPECT_EQ(lastStep(0.5), 10);
+  auto d = decideAfterFailure(firstStep(0.8), 0.5, true, false, false);
+  EXPECT_EQ(d.action, Action::kTryNext);
+  EXPECT_EQ(d.next_step, 5);
+  // min == max: nothing below the first candidate
+  EXPECT_EQ(decideAfterFailure(firstStep(0.8), 0.8, true, true, true).action, Action::kStop);
+}
+
+TEST(TopCutDescentMax, PlanConflict)
+{
+  const auto c = [](double max, const char * pattern, bool rev = false, bool end = true, bool allow = true, double min = 0.5) {
+    return planConflict(max, pattern, rev, end, allow, min);
+  };
+  EXPECT_TRUE(c(1.0, "t_cut", true, false, false, 0.9).empty());   // 1.0 never refuses
+  EXPECT_TRUE(c(0.8, "middle_only").empty());
+  EXPECT_TRUE(c(0.8, "middle_only", false, true, true, 0.8).empty());
+  EXPECT_FALSE(c(0.8, "middle_only", false, true, true, 0.85).empty());
+  EXPECT_FALSE(c(0.8, "middle_only", true).empty());
+  EXPECT_FALSE(c(0.8, "middle_only", false, false).empty());
+  EXPECT_FALSE(c(0.8, "middle_only", false, true, false).empty());
+  EXPECT_TRUE(c(0.8, "left_only", true, false, false, 0.9).empty());   // no top cut: irrelevant
+  EXPECT_TRUE(c(0.8, "right_only").empty());
+  for (const char * p : {"t_cut", "t_cut_handoff", "h", "combined", "middle_entry_debug", "middle_debug_short"})
+    EXPECT_FALSE(c(0.8, p).empty()) << p;
+}

@@ -57,13 +57,16 @@ struct ExtendedSpan
 // input is not finite, the corners are not ordered back -> front, the span is degenerate or
 // shorter than the nominal segment or does not contain it, or the seam crossing lies outside
 // the span. The seam band is [s_seam - seam_cover_m, s_seam + seam_cover_m] clamped to the span.
+// tape_window_m > 0 (left_cut_tape_window_m): after all of the above checks on the corner span, the
+// span is narrowed to [s_seam - w/2, s_seam + w/2] intersected with it (the windowed span need not
+// contain the nominal segment); the band is clamped to the narrowed span. 0 = off (identical).
 inline ExtendedSpan computeExtendedSpan(
   double nominal_length_m, double s_back_corner, double s_front_corner, double s_seam,
-  double margin_m, double seam_cover_m)
+  double margin_m, double seam_cover_m, double tape_window_m = 0.0)
 {
   ExtendedSpan span;
   for (const double v : {nominal_length_m, s_back_corner, s_front_corner, s_seam, margin_m,
-                         seam_cover_m}) {
+                         seam_cover_m, tape_window_m}) {
     if (!std::isfinite(v)) {
       span.error = "non-finite extended-span input";
       return span;
@@ -95,6 +98,23 @@ inline ExtendedSpan computeExtendedSpan(
   if (s_seam < span.s_start - kSlack || s_seam > span.s_end + kSlack) {
     span.error = "the seam crossing projects outside the extended span";
     return span;
+  }
+  if (!(tape_window_m >= 0.0)) {
+    span.error = "negative tape window";
+    return span;
+  }
+  if (tape_window_m > 0.0) {
+    if (!(tape_window_m >= 2.0 * seam_cover_m)) {
+      span.error = "the tape window is shorter than twice the seam cover";
+      return span;
+    }
+    span.s_start = std::max(span.s_start, s_seam - 0.5 * tape_window_m);
+    span.s_end = std::min(span.s_end, s_seam + 0.5 * tape_window_m);
+    span.length_m = span.s_end - span.s_start;
+    if (!(span.length_m > 0.0)) {
+      span.error = "the tape window leaves no span";
+      return span;
+    }
   }
   span.band_lo = std::max(span.s_start, s_seam - seam_cover_m);
   span.band_hi = std::min(span.s_end, s_seam + seam_cover_m);
@@ -382,6 +402,66 @@ inline bool bestVerifiedEndCovering(
   return false;
 }
 
+// Minimum of `down_deg_of_candidate` (the true down angle of a node's orientation candidate) over the
+// stations [band_first, band_last] of the chain that ends at `end`, restricted to the stations the chain
+// actually contains. +infinity when the chain contains none of them (callers only pass covering ends).
+inline double chainBandMinDownDeg(
+  const ChainDp& dp, const ChainDp::End& end,
+  const std::function<double(std::size_t)>& down_deg_of_candidate, std::size_t band_first,
+  std::size_t band_last)
+{
+  const ChainDp::Chain chain = dp.extract(end);
+  double worst = std::numeric_limits<double>::infinity();
+  for (std::size_t t = 0; t < chain.nodes.size(); ++t) {
+    const std::size_t station = chain.first_station + t;
+    if (station < band_first || station > band_last) continue;
+    worst = std::min(worst, down_deg_of_candidate(dp.node(station, chain.nodes[t]).candidate));
+  }
+  return worst;
+}
+
+// Opt-in variant of bestVerifiedEndCovering (executor parameter left_varying_rank_band_angle_first).
+// Considers exactly the same ends (same length / coverage filters, end_ok applied in rank order), but
+// ranks them FIRST by the worst (minimum) down angle inside the tape band [required_first_max,
+// required_last_min] (stations; higher = steeper blade at the tape = better; compared at 1e-6 deg
+// resolution so near-equal angles tie), THEN by the usual order: longest, smallest score, earliest
+// station, lowest node index. Ends that do not cover the band or are shorter than min_length are
+// skipped exactly as in bestVerifiedEndCovering. Never called when the option is off, so the default
+// path is untouched.
+inline bool bestVerifiedEndCoveringBandAngleFirst(
+  const ChainDp& dp, const std::function<bool(std::size_t, std::size_t)>& end_ok,
+  ChainDp::End& chosen, std::size_t min_length, std::size_t required_first_max,
+  std::size_t required_last_min, const std::function<double(std::size_t)>& down_deg_of_candidate)
+{
+  struct Ranked
+  {
+    ChainDp::End end;
+    long long band_key{0};  // band minimum down angle in micro-degrees (quantised: transitive ties)
+  };
+  std::vector<Ranked> ranked;
+  for (const auto& end : dp.rankedEnds()) {
+    if (end.length < min_length) continue;
+    if (end.station < required_last_min) continue;
+    const std::size_t first = end.station + 1U - end.length;
+    if (first > required_first_max) continue;
+    const double worst = chainBandMinDownDeg(
+      dp, end, down_deg_of_candidate, required_first_max, required_last_min);
+    ranked.push_back({end, std::isfinite(worst) ?
+        std::llround(worst * 1e6) : std::numeric_limits<long long>::max()});
+  }
+  // rankedEnds() is already in the default order (longest, score, station, node); a stable sort on
+  // the band key alone keeps that order as the tie-break.
+  std::stable_sort(ranked.begin(), ranked.end(), [](const Ranked& a, const Ranked& b) {
+      return a.band_key > b.band_key;
+    });
+  for (const auto& entry : ranked) {
+    if (end_ok && !end_ok(entry.end.station, entry.end.node)) continue;
+    chosen = entry.end;
+    return true;
+  }
+  return false;
+}
+
 // ---- left_varying_start_extra_inward_m taper (pure scalars) -----------------------------
 // Horizontal inward offset (m) of a station at arc position `s` when the offset is `extra_m`
 // at the window start `s_lo` and falls LINEARLY to 0 at the window end `s_hi`:
@@ -396,6 +476,20 @@ inline double inwardTaperM(double extra_m, double s, double s_lo, double s_hi)
   }
   const double fraction = std::min(1.0, std::max(0.0, (s - s_lo) / (s_hi - s_lo)));
   return extra_m * (1.0 - fraction);
+}
+
+// ---- left_varying_start_shallower_m taper (pure scalars) --------------------------------
+// Horizontal OUTWARD offset (m) (= tip shallower in the carton side) of a station at arc position `s`:
+// `shallower_m` at and before the band start `s_lo` (travel coordinates), falling LINEARLY to 0 at the
+// seam crossing `s_seam`, 0 from the seam on. Same shape as inwardTaperM with the window
+// [s_lo, s_seam]; the result is clamped to [0, shallower_m], so it never makes a station deeper and is
+// exactly 0 at and after the seam crossing. A degenerate window (s_seam <= s_lo) or a non-finite /
+// non-positive amount yields 0.
+inline double shallowerTaperM(double shallower_m, double s, double s_lo, double s_seam)
+{
+  if (!(shallower_m > 0.0)) return 0.0;
+  const double value = inwardTaperM(shallower_m, s, s_lo, s_seam);
+  return std::min(shallower_m, std::max(0.0, value));
 }
 
 }  // namespace left_varying

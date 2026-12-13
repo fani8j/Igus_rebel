@@ -47,12 +47,13 @@ def test_coordinator_config_with_disabled_execution_is_accepted(tmp_path):
         tmp_path, "dual_cut_coordinator:\n  ros__parameters:\n    execution_enabled: false\n    swept_padding_m: 0.05\n"))
 
 
-def test_checklist_for_rebel_has_the_identity_steps():
+def test_checklist_for_rebel_has_the_activate_steps_and_no_identity_prompt():
     text = "\n".join(system.operator_checklist("rebel", "192.168.3.11", "192.168.3.12", "auto"))
-    assert "pendant" in text and "dual_arm_recover.py activate" in text and "INACTIVE" in text
+    assert "dual_arm_recover.py activate" in text and "INACTIVE" in text
+    assert "identity" not in text and "pendant" not in text
     assert "192.168.3.11" in text and "192.168.3.12" in text
     text = "\n".join(system.operator_checklist("rebel", "a", "b", "true"))
-    assert "NO identity check" in text
+    assert "ACTIVE at start-up" in text and "identity" not in text
 
 
 def test_checklist_for_mock_is_short_and_mentions_mock():

@@ -19,6 +19,7 @@ find_package(moveit_ros_planning REQUIRED)
 find_package(moveit_task_constructor_core REQUIRED)
 find_package(moveit_task_constructor_msgs REQUIRED)
 find_package(dual_cut_msgs REQUIRED)
+find_package(igus_step_msgs REQUIRED)
 find_package(visualization_msgs REQUIRED)
 find_package(Eigen3 REQUIRED)
 
@@ -70,6 +71,8 @@ ament_target_dependencies(box_h_cut_executor
   moveit_task_constructor_core
   moveit_task_constructor_msgs
   dual_cut_msgs
+  igus_step_msgs
+  rclcpp_action
 )
 # boost::property_tree (header-only) parses the external snapshot JSON.
 target_link_libraries(box_h_cut_executor Boost::boost rebel_analytic_ik)
@@ -99,6 +102,7 @@ install(TARGETS
 install(DIRECTORY include/ DESTINATION include)
 install(PROGRAMS
   scripts/camera_pole_collision.py
+  scripts/check_tcp_match.py
   scripts/start_servo.py
   DESTINATION lib/${PROJECT_NAME}
 )
@@ -122,6 +126,8 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_move_group_cut_recorder_launch test/test_move_group_cut_recorder_launch.py)
   # launch/move_group.launch.py speed_profile + config/speed_profile_fast.yaml (no process is started).
   ament_add_pytest_test(test_speed_profile test/test_speed_profile.py)
+  # scripts/check_tcp_match.py: pure parse/compare of the driver-vs-MoveIt knife TCP guard (no ROS graph).
+  ament_add_pytest_test(test_tcp_match test/test_tcp_match.py)
 
   # Eigen-only / std-only pure helpers of box_h_cut_executor (snapshot frame, plan export).
   ament_add_gtest(test_snapshot_frame test/test_snapshot_frame.cpp)
@@ -151,6 +157,42 @@ if(BUILD_TESTING)
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>)
   target_link_libraries(test_left_blade_cap Eigen3::Eigen)
   target_compile_features(test_left_blade_cap PUBLIC cxx_std_17)
+
+  ament_add_gtest(test_left_angled_blade test/test_left_angled_blade.cpp)
+  target_include_directories(test_left_angled_blade PRIVATE
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>)
+  target_link_libraries(test_left_angled_blade Eigen3::Eigen)
+  target_compile_features(test_left_angled_blade PUBLIC cxx_std_17)
+
+  ament_add_gtest(test_side_edge_lift test/test_side_edge_lift.cpp)
+  target_include_directories(test_side_edge_lift PRIVATE
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>)
+  target_link_libraries(test_side_edge_lift Eigen3::Eigen)
+  target_compile_features(test_side_edge_lift PUBLIC cxx_std_17)
+
+  ament_add_gtest(test_side_cut_offset test/test_side_cut_offset.cpp)
+  target_include_directories(test_side_cut_offset PRIVATE
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>)
+  target_link_libraries(test_side_cut_offset Eigen3::Eigen)
+  target_compile_features(test_side_cut_offset PUBLIC cxx_std_17)
+
+  ament_add_gtest(test_left_crossing_hold test/test_left_crossing_hold.cpp)
+  target_include_directories(test_left_crossing_hold PRIVATE
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>)
+  target_link_libraries(test_left_crossing_hold Eigen3::Eigen)
+  target_compile_features(test_left_crossing_hold PUBLIC cxx_std_17)
+
+  ament_add_gtest(test_carton_face_shrink test/test_carton_face_shrink.cpp)
+  target_include_directories(test_carton_face_shrink PRIVATE
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>)
+  target_link_libraries(test_carton_face_shrink Eigen3::Eigen)
+  target_compile_features(test_carton_face_shrink PUBLIC cxx_std_17)
+
+  ament_add_gtest(test_top_cut_offset test/test_top_cut_offset.cpp)
+  target_include_directories(test_top_cut_offset PRIVATE
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>)
+  target_link_libraries(test_top_cut_offset Eigen3::Eigen)
+  target_compile_features(test_top_cut_offset PUBLIC cxx_std_17)
 
   ament_add_gtest(test_left_cut_patch test/test_left_cut_patch.cpp)
   target_include_directories(test_left_cut_patch PRIVATE
@@ -187,6 +229,12 @@ if(BUILD_TESTING)
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>)
   target_compile_features(test_top_cut_descent PUBLIC cxx_std_17)
 
+  ament_add_gtest(test_middle_cut_start_stop test/test_middle_cut_start_stop.cpp)
+  target_include_directories(test_middle_cut_start_stop PRIVATE
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>)
+  target_link_libraries(test_middle_cut_start_stop Eigen3::Eigen)
+  target_compile_features(test_middle_cut_start_stop PUBLIC cxx_std_17)
+
   ament_add_gtest(test_snapshot_top_face test/test_snapshot_top_face.cpp)
   target_include_directories(test_snapshot_top_face PRIVATE
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>)
@@ -198,6 +246,18 @@ if(BUILD_TESTING)
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>)
   ament_target_dependencies(test_probe_scene_objects moveit_core moveit_msgs shape_msgs geometry_msgs)
   target_compile_features(test_probe_scene_objects PUBLIC cxx_std_17)
+
+  ament_add_gtest(test_left_diagonal_entry test/test_left_diagonal_entry.cpp)
+  target_include_directories(test_left_diagonal_entry PRIVATE
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>)
+  target_link_libraries(test_left_diagonal_entry Eigen3::Eigen)
+  target_compile_features(test_left_diagonal_entry PUBLIC cxx_std_17)
+
+  ament_add_gtest(test_step_exec test/test_step_exec.cpp)
+  target_include_directories(test_step_exec PRIVATE
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>)
+  target_link_libraries(test_step_exec Eigen3::Eigen)
+  target_compile_features(test_step_exec PUBLIC cxx_std_17)
 
   ament_add_gtest(test_rebel_analytic_ik test/test_rebel_analytic_ik.cpp)
   target_link_libraries(test_rebel_analytic_ik rebel_analytic_ik)

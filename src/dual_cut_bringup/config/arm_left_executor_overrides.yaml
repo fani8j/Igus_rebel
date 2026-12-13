@@ -30,6 +30,21 @@ box_h_cut_executor:
     # Left face blade caps: 40 deg on 2026-10-21 (mock: back-end trim ~10 mm instead of 49-98 mm), back to 25 deg on
     # 2026-10-22 (operator). With 25 deg + 7 mm inward the back end of the face is trimmed by 49-98 mm on every
     # placement (scan_results/dual_plan_video_20261021/, left_reach_sweep_20261021/). Planning parameters.
-    left_varying_max_theta_p_deg: 25.0
-    left_varying_end_max_theta_p_deg: 25.0
-    left_parallel_max_tilt_deg: 25.0
+    # 2026-11-30 operator: the single-arm real angle-trial settings (run22-27 full cuts) for the dual cell:
+    # 30 deg blade, raised entry, 100 mm tape window, side-cut offsets toward -0.4 / up +1.7 mm (up re-set after the
+    # knife-camera re-mount), blade-crossing hold on (needs the executor built from src after 2026-11-30).
+    left_varying_max_theta_p_deg: 30.0
+    left_varying_end_max_theta_p_deg: 30.0
+    left_parallel_max_tilt_deg: 30.0
+    left_parallel_target_down_deg: 30.0
+    left_entry_mode: raised
+    left_cut_tape_window_m: 0.10
+    left_cut_offset_toward_m: -0.0004
+    left_cut_offset_up_m: 0.0017
+    left_cut_hold_crossing_enabled: true
+    # 2026-12-03 operator: the -20 deg top-cut tilt (applied the same morning) was UNDONE -> base YAML -15 again.
+    # 2026-12-03 operator: lateral standoff 16.5 -> 22 mm (read-only: restart the stack). At 16.5 the left face->top transit
+    # put the blade in the carton's top-left corner (70/98 refusals, mostly phases_top_first fallback); at 22: 0/74, all 4
+    # boxes direct at yaw offsets 0/+5 (mock, hucenrotia-ai ~/standoff_yaw_20261203). CAUTION: boxes turned ~5 deg clockwise
+    # now plan with a near-flat side blade (r06 -5: 2.7 deg at the tape). Side-probe baselines from 16.5 mm are not comparable.
+    left_lateral_standoff_m: 0.022
