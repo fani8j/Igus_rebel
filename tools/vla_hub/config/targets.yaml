@@ -1,0 +1,117 @@
+# vla_hub motion targets.  Loaded and validated by vla_hub/robot/targets.py (fail closed: unknown keys are errors).
+#
+# expected_hardware: what controller_manager/list_hardware_components must report in `class_type` for EVERY hardware
+#   component that owns the arm's joints (mock: mock_components/GenericSystem, real driver: Igus/Rebel, see
+#   src/igus_rebel/rebel.xml and the ros2_control xacros).  "Real path" in the code = expected_hardware is not the mock plugin.
+# allow_motion: a mock target may move.  A real target may only have allow_motion: true when it is "real_ready" (every arm has all
+#   the real keys below, collision_check.required is true, limits are sane); otherwise the loader refuses the whole file.
+#   The committed `real` target is complete for the dual stack but has allow_motion: false.  SWITCHING IT TO true IS THE OPERATOR'S
+#   DECISION (never an agent's or a test's); even then every real run still needs the enable switch and three confirmations.
+# ros_localhost_only: config value.  The real stack's value is not settled: it must equal what the operator's stack processes use
+#   (`cat /proc/<pid of ros2_control_node>/environ | tr '\0' '\n' | grep ROS_`).  A mismatch shows up as "no nodes / no joint states".
+# stack_launch: argv that starts the stack.  mock: started by the hub as a child process ("Start mock stack").  real: ONLY a plain
+#   `ros2 launch <package> <file> [arg:=value ...]` list (no shell, no `bash -c`; the loader refuses anything else); it is started only by
+#   the Robot page's button "Start the real robot driver", as its own systemd user unit `vla-real-stack` (robot/real_stack.py, wrapper
+#   run_real_stack.sh), so a hub restart does not stop it; independent of allow_motion (like allow_script_runs).
+#   OPERATOR DECISION 2026-11-18, which REVERSES the old rule "a domain-11 target can never have a stack_launch, the hub never starts a
+#   real stack": asked "can i turn on the robot driver from the ui", the operator answered "its okay we can run it since the local is
+#   only lab network, so the button just run the terminal command".  The button is usable from the local page and from a LAN page.
+# recorder: optional argv template of a camera recorder, started in its own session before the approach and stopped
+#   (SIGINT, then SIGTERM/SIGKILL to that group) after the replay.  {out_dir} is replaced by the run directory.  `real` uses
+#   vla_hub.robot.camera_recorder (the job puts tools/vla_hub on its PYTHONPATH); `mock` has none (the mock stack has no cameras).
+#
+# Per arm (real keys, all required for real_ready; ignored on mock targets):
+#   controller            trajectory controller name; must be `active` in <controller_manager>/list_controllers
+#   hardware_component    ros2_control component name that owns the arm's joints (`component` of its HardwareState)
+#   hardware_state_topic  the driver's igus_rebel_msgs/HardwareState topic of this arm
+#   physical_arm          left | right: which physical robot this arm is; two targets that alias one physical arm can never both have a
+#                         guard (exclusive flock per physical arm)
+#   robot_ips             list; the `robot_ip` hardware parameter of the owning component in /robot_description must be one of them
+#   move_joint_action     the driver's CRI move_joint action (a second motion source: watched, never used)
+#   planning_group        MoveIt planning group of the arm (collision check)
+#   controller_state_topic  control_msgs/JointTrajectoryControllerState of the controller (Humble: <controller>/state, also
+#                         <controller>/controller_state; `desired` is filled, `reference` empty): the controller-side evidence that an arm
+#                         is holding (desired positions steady <= 0.01 deg and velocities ~0 over 0.5 s)
+# Per target (optional, defaults shown):
+#   controller_manager: /controller_manager       service namespace of list_controllers / list_hardware_components
+#   robot_description_topic: /robot_description   where the guard reads the robot_ip hardware parameters of the components
+#   collision_check: {service: /check_state_validity, required: true, step_deg: 0.5, canary: {arm_left: [6 rad], arm_right: [6 rad]}}
+#                         canary (REQUIRED for a real target that allows motion): a joint state per arm that a working scene must report
+#                         INVALID; it is queried first (other joints live) and a "valid" answer refuses everything (blind service / scene
+#                         not loaded).  The committed values were found in mock against the same URDF / SRDF with the real move_group.
+#                         moveit_msgs/GetStateValidity service; step_deg = largest joint step between two checked states.
+#                         On a mock target the check runs only when this block is present.
+#   other_command_sources: {forbidden_nodes: [/dual_cut_coordinator], allowed_nodes: []}
+#                         nodes whose mere presence refuses real motion; nodes that may hold send_goal clients / publish anyway.
+#   limits: {speed_default: 0.5, speed_max: 1.0, approach_vel: 0.10, approach_max_deg: 45.0, max_duration_s: 180.0, enable_ttl_s: 600.0}
+#                         speed (page), approach velocity [rad/s] and largest approach joint distance [deg], longest planned replay [s],
+#                         lifetime of one enable switch [s].  A real job accepts no limit overrides and no --allow-faster.
+targets:
+  mock:
+    ros_domain_id: 143
+    ros_localhost_only: 1
+    expected_hardware: mock_components/GenericSystem
+    allow_motion: true
+    allow_script_runs: true            # the colleague's terminal script may be started from the page with a mode that moves the arm (config/script_runs.yaml)
+    arms:
+      arm_left:
+        action: /arm_left_trajectory_controller/follow_joint_trajectory
+        joint_names: [arm_left_joint1, arm_left_joint2, arm_left_joint3, arm_left_joint4, arm_left_joint5, arm_left_joint6]
+        state_topic: /joint_states
+      arm_right:
+        action: /arm_right_trajectory_controller/follow_joint_trajectory
+        joint_names: [arm_right_joint1, arm_right_joint2, arm_right_joint3, arm_right_joint4, arm_right_joint5, arm_right_joint6]
+        state_topic: /joint_states
+    stack_launch: [ros2, launch, rebel_dual_table_description, dual_table.launch.py, hardware_protocol:=mock_hardware, mock_move_joint:=false]
+    recorder: null
+  real:
+    ros_domain_id: 11
+    ros_localhost_only: 1
+    expected_hardware: Igus/Rebel
+    allow_motion: false                # OPERATOR DECISION to switch to true (see the header)
+    allow_script_runs: true            # operator 2026-11-15: real runs of the colleague's terminal script by click; unrelated to allow_motion (the hub's own replay engine)
+    controller_manager: /controller_manager
+    collision_check:
+      service: /check_state_validity
+      required: true
+      step_deg: 0.5
+      canary:                # found in MOCK against the real move_group of the same URDF / SRDF (test/robot/fakes/find_canary.py)
+        arm_left: [0.0, -1.2915, -1.2915, 0.0, -1.5533, 0.0]     # deg 0 -74 -74 0 -89 0: knife / link5 into the table, robust to +-2 deg
+        arm_right: [0.0, -1.2915, -1.2915, 0.0, -1.5533, 0.0]    # deg 0 -74 -74 0 -89 0: knife / link6 into the table
+    other_command_sources: {forbidden_nodes: [/dual_cut_coordinator], allowed_nodes: []}
+    limits: {speed_default: 0.5, speed_max: 1.0, approach_vel: 0.10, approach_max_deg: 45.0, max_duration_s: 180.0, enable_ttl_s: 600.0}
+    arms:
+      arm_left:
+        action: /arm_left_trajectory_controller/follow_joint_trajectory
+        joint_names: [arm_left_joint1, arm_left_joint2, arm_left_joint3, arm_left_joint4, arm_left_joint5, arm_left_joint6]
+        state_topic: /joint_states
+        controller: arm_left_trajectory_controller
+        hardware_component: arm_left_hw
+        hardware_state_topic: /igus_rebel_left/hardware_state
+        physical_arm: left
+        robot_ips: [192.168.3.11]
+        move_joint_action: /igus_rebel_left/move_joint
+        planning_group: arm_left
+        controller_state_topic: /arm_left_trajectory_controller/state
+      arm_right:
+        action: /arm_right_trajectory_controller/follow_joint_trajectory
+        joint_names: [arm_right_joint1, arm_right_joint2, arm_right_joint3, arm_right_joint4, arm_right_joint5, arm_right_joint6]
+        state_topic: /joint_states
+        controller: arm_right_trajectory_controller
+        hardware_component: arm_right_hw
+        hardware_state_topic: /igus_rebel_right/hardware_state
+        physical_arm: right
+        robot_ips: [192.168.3.12]
+        move_joint_action: /igus_rebel_right/move_joint
+        planning_group: arm_right
+        controller_state_topic: /arm_right_trajectory_controller/state
+    stack_launch: [ros2, launch, rebel_dual_table_description, dual_table.launch.py, hardware_protocol:=rebel]    # the operator's terminal command; button only (see the header)
+    # one video per camera next to the run record (vla_hub/robot/camera_recorder.py: read-only CompressedImage subscriptions on this
+    # target's domain, H.264 by ffmpeg at nice 19, listed in run.json files.videos; a camera that is missing is a run-record warning).
+    # Topic names: src/rebel_cameras (scene = Gemini 336 `/camera`, gripper cameras `/arm_<side>/gripper_camera`) and
+    # tools/groot_inference/rollout_config_*.yaml.
+    recorder: [python3, -m, vla_hub.robot.camera_recorder, --out, "{out_dir}",
+               --camera, scene=/camera/color/image_raw/compressed,
+               --camera, gripper_left=/arm_left/gripper_camera/image_raw/compressed,
+               --camera, gripper_right=/arm_right/gripper_camera/image_raw/compressed,
+               --fps, "15"]

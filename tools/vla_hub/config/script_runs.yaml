@@ -1,0 +1,64 @@
+# vla_hub "script run": the colleague's tested terminal script, launched from the Robot page.  Loaded and validated by
+# vla_hub/robot/script_run.py (fail closed: unknown keys are errors; nothing can be started while this file is invalid).
+# The file is re-read for every preview / start: an edit here needs no restart of the hub.
+#
+# The hub runs the script FROM THE DRIVE (it is not copied into the repository) and refuses to start it when its sha256 or the sha256 of
+# any other Python file it imports from its own folder differs.  It builds the same command line a person types (see run_infer.sh of the
+# colleague's guide); the page only adds buttons.
+#
+# python: the client environment that runs the script.
+# scripts: named versions of the script.  Per version:
+#   path     the script (absolute) and sha256 of that file.
+#   files    EVERY other Python file the script imports from its own folder (plain file names, no path), each with its sha256.  All of
+#            them are checked before every start; a mismatch or a missing file blocks the start and names the file.
+#   features what this version of the script can do: goal_onehot (--goal-onehot) and start_pose (--start-pose).
+#   note     optional plain sentence shown on the page (e.g. a placeholder file).
+#   When the colleague's REAL flap_monitor.py arrives: copy it into the nov15 folder next to the script, run `sha256sum flap_monitor.py`,
+#   replace the hash of flap_monitor.py below, and delete the note line of nov15.  No restart is needed.
+#   (The hub never edits the script or its files.)
+# default_script: the version of every model that has no `script:` of its own.
+# modes: the steps of the guide.  args are appended after the model's and the robot-name arguments.  {run_dir} is the run folder
+#   (<store>/script_runs/<start time>).  moves is true exactly when --execute is among the args (the loader checks that).
+# models: catalog model id -> the arguments the script needs for it.  flaps: the form offers --goal-sequence.  script: the version above.
+#   --goal-onehot is valid only with a script that has the goal_onehot feature, flaps: true, --model-type segmented and no --instruction.
+#   guide_dir (optional): Guide_EN.html and reference/train_head_start.jpg, reference/train_wrist_right_start.jpg are shown on the page.
+python: ~/venvs/gr00t_client/bin/python3
+default_script: nov09
+scripts:
+  nov09:
+    label: "9 Nov 2026"
+    path: /media/farhan/My Passport/igus_nvidia/groot/inference_code_20261109/rebel_flap_gr00t/gr00t_real_infer.py
+    sha256: f40a4af0a7c3be0e2052c2f7ed20f295c9d33c4de136505b0b75f3a50bd0f705
+    files:
+      rebel_fk.py: 3f1c625e5a13c305912801640a1cbfabbb9f28ea5e2ba0e645e4f3d654919186
+    features: []
+  nov15:
+    label: "15 Nov 2026 (flap selector, stops by itself when a flap is done, start pose)"
+    path: /media/farhan/My Passport/igus_nvidia/groot/guides/new_mocap_flaps_norm/run_as_received/gr00t_real_infer.py
+    sha256: 2f1f7e1016526a503695505448f29ca20d70a5f268e673665a1012574166ed1d
+    files:
+      rebel_fk.py: 3f1c625e5a13c305912801640a1cbfabbb9f28ea5e2ba0e645e4f3d654919186
+      flap_monitor.py: c1db4135556ba6693bf1a414b52ab92b8c6599ddb7708b7816aa83a4e730fe36
+    features: [goal_onehot, start_pose]
+    note: "flap_monitor.py is a placeholder (the colleague's file was not delivered): the off-track monitor is off"
+modes:
+  test:      {label: "Test: the arm does not move",  args: [--snapshot, "{run_dir}/snap"], moves: false}
+  step_half: {label: "Step by step, half speed",     args: [--execute, --step, --speed-scale, "0.5", --go-start], moves: true}
+  cont_half: {label: "Continuous, half speed",       args: [--execute, --speed-scale, "0.5", --go-start], moves: true}
+  full:      {label: "Full speed",                   args: [--execute, --go-start], moves: true}
+models:
+  wp_by_rounds_v21_eef:
+    args: [--model-type, clean, --instruction, "open the front, back and right flaps of the cardboard box", --max-steps, "3500"]
+    guide_dir: /media/farhan/My Passport/igus_nvidia/groot/guides/wp_by_rounds_v21_eef
+  mocap_right_all_flaps_10ep_eef:
+    args: [--model-type, clean]
+  mocap_right_flaps_segmented_eef:
+    args: [--model-type, segmented]
+    flaps: true
+  new_mocap_flaps_segmented_rebel_lid_eef:
+    args: [--model-type, segmented]
+    flaps: true
+  new_mocap_flaps_norm:
+    args: [--model-type, segmented, --goal-onehot]
+    flaps: true
+    script: nov15

@@ -1,0 +1,128 @@
+# rollout_config_right_new_mocap_norm_eef.yaml -- groot_ros_rollout.py settings for the GR00T N1.7 EEF checkpoint new_mocap_flaps_norm
+#   (received 2026-11-16 as new_mocap_flaps_norm.tar; the colleague's training name is flaps_k16_norm; checkpoint-6000), RIGHT arm.
+#   groot_ros_rollout.py --config rollout_config_right_new_mocap_norm_eef.yaml [--max-queries 5]          # observe (default): queries and gates, never moves the arm
+#   groot_ros_rollout.py --config rollout_config_right_new_mocap_norm_eef.yaml --execute --max-steps 64   # asks for a typed `yes`; MOCK first (--mock-yes only on mock hardware)
+# Units: rad, rad/s, seconds.
+#
+# This file is rollout_config_right_new_mocap_eef_segmented.yaml with TWO differences: model.goal_onehot (new) and training_range (this checkpoint's own).
+#   Every gate, the execution limits, the cameras, the camera fit and the start pose are the same; read rollout_config_right_mocap_eef_segmented.yaml's
+#   header for where the values come from and what is NOT verified.  A test keeps the files equal apart from these two parts.
+# Checkpoint: checkpoints/new_mocap_flaps_norm/checkpoint-6000 (catalog id new_mocap_flaps_norm), 6000 steps, trained on flaps_k16_norm (the colleague's
+#   cluster; built by his build_flap_trainset.py).  From its experiment_cfg/conf.yaml: video head + wrist_right, state eef_9d + single_arm + goal_onehot,
+#   action eef_9d + single_arm with delta 0..30 step 2 (16 steps), language annotation.human.task_description.
+# NEW in this kind of model: the state input goal_onehot (4 numbers, one per flap, order front / back / right / left).  The colleague's command for it is
+#   `gr00t_real_infer.py --model-type segmented --goal-onehot --execute --speed-scale 0.5` with the script version of 2026-11-15.  This client sets the
+#   one-hot from the run's instruction, so the text and the one-hot always name the same flap; an instruction that is not one of the four is refused.
+# From the comments of the colleague's script (2026-11-15), not checked by us: every training segment ends with a hold (action = state), so a finished
+#   flap shows as chunks that ask for almost no motion; only the flap that was opened FIRST starts at start_pose (measured on the earlier segmented set:
+#   back 21/41 and front 18/41 segments start there, right and left never: their segments begin about 3.5 rad away).  So start_pose only puts this model
+#   in distribution for the front or back flap as the first flap.
+# ASSUMED, not in the checkpoint and not confirmed: the four task texts (the script's FLAP_INSTRUCTIONS), the step time (1/15 s = every 2nd frame of a
+#   30 fps recording) and the start pose.  The training set is not on our drive.
+# Training range: much narrower than the earlier segmented models on joint 4 (max 0.2618, was 2.101), joint 5 (min 0.0136, was -1.5561) and joint 6
+#   (min -0.1265, was -1.6964).  The joint-2 cap 1.55 rad still applies on top of it.
+# The server announces goal_onehot among its state keys; a config without model.goal_onehot is refused against this checkpoint and this config is
+#   refused against a checkpoint without it (compare_modality).
+
+policy:
+  backend: groot
+
+server:
+  host: 127.0.0.1
+  port: 5555
+  timeout_s: 6.0
+  first_query_timeout_s: 60.0
+  get_action_retries: 1
+  ping_timeout_s: 3.0
+  ping_attempts: 3
+  api_token: null
+
+instruction: "open the front flap of the cardboard box"   # or back / right / left flap (see header); override with --instruction
+
+start_pose: [0.0, 0.0, 1.047, 0.0, 0.873, 0.0]   # arm_right joint angles at the start of every training episode; a warning above 0.2 rad away
+
+model:
+  state_key: single_arm
+  action_key: single_arm
+  eef:
+    state_key: eef_9d      # added to the observation: FK of the MEASURED joints (rebel_fk.eef_9d)
+    action_key: eef_9d     # the model's EEF output: cross-check only, NEVER executed
+  goal_onehot:             # this checkpoint also takes the target flap as 4 state dims; the index is the place of the run's instruction in this list
+    state_key: goal_onehot
+    instructions:          # order = the training script's FLAP_ORDER (LidFront, LidBack, LidRight, LidLeft) = GOAL_ORDER of gr00t_real_infer.py (2026-11-15)
+      - "open the front flap of the cardboard box"
+      - "open the back flap of the cardboard box"
+      - "open the right flap of the cardboard box"
+      - "open the left flap of the cardboard box"
+  language_key: annotation.human.task_description
+  video_size: [640, 480]     # [W, H] of the training videos; both cameras must have the same size or the processor fails
+  chunk_len: 16
+  fps: 15.0                  # every 2nd recorded frame: nominal time between chunk steps = 1/15 s
+cameras:                     # video keys of the checkpoint (processor_config / experiment_cfg conf.yaml: head, wrist_right); topics of the 2026-11-09 runs
+  head:
+    topic: /camera/color/image_raw/compressed
+    expected_size: [1920, 1080]     # what the cell camera publishes (the hub's mock cameras publish the dataset's own size and say so)
+  wrist_right:
+    topic: /arm_right/gripper_camera/image_raw/compressed
+    expected_size: [1280, 720]
+
+# opencv_fit = the EEF client's image path: cv2 decode -> aspect check / fit -> cv2.resize INTER_AREA -> RGB (array-for-array the EEF client's
+# build_observation images).  fit: refuse | crop | stretch (shipped: stretch), applied when a camera's aspect differs from model.video_size by more than 1 %.
+preprocess:
+  mode: opencv_fit
+  fit: stretch               # operator decision 2026-11-14 (see the header); refuse | crop via --set preprocess.fit=...
+
+ros:
+  joint_states_topic: /joint_states
+  robot_description_topic: /robot_description
+  joints: [arm_right_joint1, arm_right_joint2, arm_right_joint3, arm_right_joint4, arm_right_joint5, arm_right_joint6]
+  action: /arm_right_trajectory_controller/follow_joint_trajectory   # dual-table bringup (rebel_dual_table_description)
+  controller_manager: /controller_manager
+  wait_for_inputs_s: 10.0
+
+freshness:
+  max_image_age_s: 0.5
+  max_joint_age_s: 0.2
+  max_image_header_age_s: null
+  check_image_size: true
+
+execution:
+  horizon: 8                 # steps of each chunk that are sent (the EEF client's default; 8 steps = 0.53 s of model time at 15 Hz)
+  max_joint_vel: 0.1         # rad/s per joint; timing is only ever stretched to respect it, never compressed (2026-11-09: 1/4 speed, peak 0.18)
+  max_steps: 1500            # the EEF client's per-stage limit (15 steps ~ 1 s)
+  max_time_s: 1200.0
+  confirm_timeout_s: 120.0
+  hold_time_s: 1.0
+  result_margin_s: 5.0
+  settle_tol_rad: 0.02
+  settle_timeout_s: 1.0
+  tracking_error_rad: 0.2
+  inflight_joint_stale_s: 0.5
+  max_measured_vel_factor: 2.0
+
+gates:
+  first_step_max_rad: 0.1    # EEF client --max-start-dev (run value)
+  max_step_rad: 0.05         # EEF client --max-step-rad (run value)
+  urdf_inset_rad: 0.02
+  urdf_limit_mode: clamp     # the EEF client clipped onto the URDF limits; here: clamp with an inset, refuse beyond urdf_clamp_max_rad
+  urdf_clamp_max_rad: 0.15
+  training_margin_rad: 0.05  # EEF client --train-margin
+  training_clamp: true       # within the margin: clamped onto the training range (as the EEF client); beyond: refused
+  max_chunk_disp_rad: 0.3
+  state_in_training_range: true
+  validate_full_chunk: true
+  joint_upper_rad: [null, 1.55, null, null, null, null]   # EEF client --max-j2 (joint 2 floor)
+  max_eef_gap_cm: null       # EEF client: print only
+training_range:              # THIS checkpoint's statistics.json new_embodiment/action/single_arm min / max, rounded inward to 1e-4 rad (see header)
+  min: [-0.4251, -0.3455, 0.25, -3.0294, 0.0136, -0.1265]
+  max: [1.3687, 1.6555, 2.3419, 0.2618, 1.5401, 3.0433]
+
+observe:
+  period_s: 1.0
+  max_queries: 0
+
+logging:
+  run_root: ~/groot/runs
+  fallback_root: /tmp/groot_runs
+  save_images: false
+  image_quality: 90

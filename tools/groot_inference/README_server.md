@@ -133,3 +133,15 @@ That was expected in hindsight: those 5 episodes are right-arm recordings with a
   (chunk[15]-state ~ +0.10..0.13 rad on j3, -0.09 on j5, same direction as the demo's first motion); `--execute --mock-yes --execution.max_steps=64`: 8 chunks, all gates PASS, 5.6 s at the 0.1 rad/s cap,
   executed displacement `[-0.011 -0.143 0.401 0.082 -0.348 -0.076]` vs demo frames 0..128 `[0 -0.129 0.339 -0.031 -0.305 0.015]` (cosine 0.96).
   The demo arm is still for its first ~2 s, the model starts moving at once from the identical frame-0 input (the idle time is not predictable from a static image).
+
+## 2026-11-14 additions (start_server.sh)
+
+* `start_server.sh info` prints JSON with the `--model-path` the running process REALLY got (read from `/proc/<MainPID>/cmdline`): the hub uses it as the identity of the
+  server (checkpoint dir, step, a sha256 fingerprint of the small files) and refuses to use a unit that runs another checkpoint than the one it asked for.
+* `start_server.sh logs` shows only the lines of the LAST start (every start writes a `=== ... start unit=... ===` marker into the append-only log).
+* `GROOT_HF_OFFLINE=1` sets `HF_HUB_OFFLINE=1` and `TRANSFORMERS_OFFLINE=1` for the server (nothing is fetched from HuggingFace; the backbone must be in
+  `$GROOT_HOME/hf_home/hub`).  Measured 2026-11-14: with only those variables transformers 4.57.3 still dies loading the Qwen3-VL tokenizer
+  (`OfflineModeIsEnabled`: `_patch_mistral_regex` -> `huggingface_hub.model_info()` just to ask whether the repo is a Mistral base model).  The script therefore also puts
+  `hf_offline_shim/` (a `sitecustomize.py`: offline, `model_info` answers "no tags") on the server's PYTHONPATH; no file of Isaac-GR00T is patched.
+  (The comment above "Do NOT set HF_HUB_OFFLINE=1" is about running WITHOUT that shim.)
+* `GROOT_HOME` may be any folder with `Isaac-GR00T/`, `checkpoints/`, `hf_home/`, `logs/`, `tmp/`.

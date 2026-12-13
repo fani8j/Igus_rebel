@@ -165,8 +165,9 @@ The summary reports the deviation from the recording (smoothed time-aligned 0.60
 12 episodes; refuse above `--max-dev-deg` 1) and per-joint peak velocity and acceleration at the chosen speed.
 
 **Limits (refuse, never re-time).**  `--max-vel 0.35` rad/s (the teleop was capped at 0.3; smoothed data peaks at 0.26-0.28 at
-speed 1.0) and `--max-acc 0.55` rad/s^2 (controllers.yaml: the real plant follows ~0.52 rad/s^2; the recorded motion itself has
-0.42-0.51 after smoothing, so 1.0 passes for all 12 episodes with small headroom, 1.3 does not).  If exceeded the script prints the
+speed 1.0) and `--max-acc 0.40` rad/s^2 (the real arm speeds up at ~0.55 rad/s^2 at most and the JTC gains were validated for planned
+accelerations <= 0.4, see controller.yaml; the recorded motion itself has 0.42-0.51 after smoothing, so `--speed 1.0` is refused for
+many episodes, e.g. 0.89 passes for 0.50; the approach move is checked against the same limit).  If exceeded the script prints the
 `--speed` that passes.  `--speed` > 1.0 needs `--allow-faster`, cap 1.5, minimum 0.05.
 
 **Execute flow** (`--execute`, needs a TTY).  Fresh `/joint_states` (< 0.5 s, all six joints) -> action server present -> warning
@@ -176,10 +177,38 @@ joint-space goal at `--approach-vel` 0.10 rad/s, behind its own Enter, arrival m
 otherwise abort; no collision check (straight line in joint space) -> Enter -> **replay**, one goal, progress line every second
 (time, tracking error from the action feedback, worst error, state age).  Watchdogs cancel the goal: tracking error >
 `--max-track-err-deg` (8; controllers.yaml notes 5-8 deg normal lag at faster test speeds; ~4 deg estimated at 0.3 rad/s from the 0.08 s delay + 0.16 s lag), `/joint_states`
-older than `--stale-cancel-s` (0.3), no feedback for 1 s.  No park move.  Gripper columns and the other arm are never used.
+older than `--stale-cancel-s` (0.3), no feedback for 1 s, the arm leaving the engine's own plan (below), a driver `move_active` flag (another motion source).  No park move.  Gripper columns and the other arm are never used.
+
+**Plan deviation (always on).**  On Humble's `joint_trajectory_controller` a `JointTrajectory` message on
+`<controller>/joint_trajectory` replaces the running trajectory while the action goal stays active, and the action feedback
+error then follows the foreign trajectory, so `--max-track-err-deg` can not see it.  The supervision loop therefore compares the
+live joints with the script's own plan: the max-norm distance to the plan over the last 1 s (`PLAN_LAG_WINDOW_S`, lag tolerant,
+20 grid points, cubic Hermite) must stay <= `--max-plan-dev-deg` (default 5.0); above it for 0.2 s (`PLAN_DEV_HOLD_S`)
+continuously -> cancel ("the arm left the commanded path ...").  The worst value is `worst_plan_dev_deg` in the result and
+`plan_dev_rad` in the `sample` event.
+
+**Verified standstill.**  After every goal that ended with a cancel / stop reason, or whose acknowledgement stayed unknown,
+`verify_standstill` waits up to 3 s (`STANDSTILL_TIMEOUT_S`) for proof of rest from EVERY joint-state sample since the stop
+request: a trailing window of 0.5 s (`STANDSTILL_WINDOW_S`) with at least 5 samples (no gap > 0.25 s, newest <= 0.25 s old) in
+which every joint stays within 0.1 deg peak-to-peak over all samples (out-and-back motion and slow creep are not rest); when the
+driver health check is required, also every `HardwareState` message of the owner in that window healthy (connected, activated,
+not latched, `status_fresh`) with an advancing `status_sequence` (a frozen `/joint_states` with fresh stamps is not rest).  The
+result carries `standstill_verified`, `time_to_standstill_s`, `max_excursion_deg`, `travel_after_stop_deg`, `still_window_s`,
+`standstill_detail`.  **Exit-code rule:** a stop is clean (130 / 4) only when the cancel was CONFIRMED and the standstill
+VERIFIED; if either is missing the exit code is 3 (FAILED) with a loud E-STOP line naming which one.  A goal whose acknowledgement
+never arrives is cancelled by its id, the verification runs too, and its outcome is part of the (always FAILED) message.
+
+**Hooks for another process** (`execute(..., hooks=obj)`, `Runner.run_goal(..., hooks=obj)`; all methods optional, `None` = no
+change): `check_path(run, label, uuid, tt, pos, vel)` (slow, may raise `Abort`) -> final pose / hardware window -> `acquire(run,
+label, uuid)` (fast; the lease is registered here) -> send deadline 0.25 s since `acquire` returned -> send.  `tick(run, label, uuid,
+el_s, phase)` runs on every iteration of the acknowledgement wait (`"accept"`) and the supervision loop (`"run"`) right after
+`spin()` and returns a cancel reason or `None` (an exception is a cancel reason).  `released(run, label, uuid, res)` runs exactly
+once for every goal for which `acquire` returned, after the standstill verification (`res` is `None` when `run_goal` leaves by an
+exception; `run.goal_info` then still has `sent`, `acceptance_known` and the standstill fields).  The result and the
+`goal` / `goal_result` events carry `goal_uuid` and `sent`.
 
 **Cancel and crash.**  Ctrl-C (also SIGTERM/SIGHUP) cancels the goal and the script waits for the cancel response (a second
-Ctrl-C re-sends it); exit code 130 (4 for a watchdog cancel).  On cancel the Humble `joint_trajectory_controller` calls
+Ctrl-C re-sends it); exit code 130 (4 for a watchdog cancel; 3 if the cancel or the standstill is not confirmed).  On cancel the Humble `joint_trajectory_controller` calls
 `set_hold_position()`: it holds the CURRENT position (the arm decelerates with the plant lag; at 0.26 rad/s expect a few degrees
 of coast, not an instant stop; the mock stops within one sample because it is ideal).  If the script CRASHES or is killed
 (SIGKILL, terminal closed hard), a goal that was already sent keeps running to its end: **the E-stop is the only hard stop.**

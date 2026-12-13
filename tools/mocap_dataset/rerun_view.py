@@ -327,7 +327,8 @@ def build_blueprint(rr, rrb, robot: bool, videos: list[str], channels: list[str]
 
 
 def view_episode(root: Path, episode: int = 0, source: str = "both", save: str | None = None,
-                 no_video: bool = False, no_robot: bool = False, video_frames: bool = False, arm: str | None = None) -> dict:
+                 no_video: bool = False, no_robot: bool = False, video_frames: bool = False, arm: str | None = None,
+                 connect: str | None = None) -> dict:
     import rerun as rr
     import rerun.blueprint as rrb
     ep = load_episode(root, episode)
@@ -341,6 +342,8 @@ def view_episode(root: Path, episode: int = 0, source: str = "both", save: str |
     rr.init(f"mocap_{ep.root.name}_ep{ep.episode_index}", spawn=False)
     if save:
         rr.save(save)
+    elif connect:
+        rr.connect_grpc(connect)         # an already running viewer (e.g. started by tools/vla_hub), nothing is spawned
     else:
         rr.spawn()
     rr.log("/", rr.ViewCoordinates.RIGHT_HAND_Z_UP, static=True)
@@ -360,6 +363,9 @@ def view_episode(root: Path, episode: int = 0, source: str = "both", save: str |
     if save:
         rr.disconnect()
         print(f"saved {save}")
+    elif connect:
+        rr.disconnect()                  # flushes what is still buffered, then closes the connection (the viewer keeps the data)
+        print(f"sent to the viewer at {connect}")
     return info
 
 
@@ -372,12 +378,16 @@ def main(argv=None) -> int:
                     help="series to plot; the robot follows 'action' for --source action, else 'state'")
     ap.add_argument("--arm", help="arm to animate (arm_left / arm_right; default: the arm that moves in the episode)")
     ap.add_argument("--save", metavar="OUT.rrd", help="write an .rrd instead of spawning the viewer")
+    ap.add_argument("--connect", metavar="URL", help="send the data to a running viewer (rerun+http://127.0.0.1:PORT/proxy) "
+                    "instead of spawning one; not with --save")
     ap.add_argument("--no-video", action="store_true")
     ap.add_argument("--no-robot", action="store_true", help="skip the 3D cell model and TCP trail")
     ap.add_argument("--video-frames", action="store_true", help="fallback: decode video with PyAV and log JPEG frames")
     a = ap.parse_args(argv)
+    if a.save and a.connect:
+        ap.error("--save and --connect are mutually exclusive")
     view_episode(find_episode_root(a.dataset, a.episode_dir), a.episode, a.source, a.save,
-                 a.no_video, a.no_robot, a.video_frames, a.arm)
+                 a.no_video, a.no_robot, a.video_frames, a.arm, a.connect)
     return 0
 
 

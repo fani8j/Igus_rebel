@@ -21,6 +21,54 @@ safety gates on the chunk and (execute mode only) sends the first 8 steps to the
 
 The real server and checkpoint are set up separately (`start_server.sh`, `README_server.md`).
 
+## GR00T EEF models (2026-11-14): one client for the joint and the EEF checkpoints
+
+`groot_ros_rollout.py` serves BOTH kinds of GR00T N1.7 checkpoint with one code path, used by the terminal tool and by the vla_hub model runs
+(the hub imports its pure functions by path: `process_groot_reply`, `build_observation`, `preprocess_image`, ...):
+
+| kind | trained with | state | action (executed / cross-check) | config |
+|---|---|---|---|---|
+| joint ("regular") | `rebel_lid_config.py` | `single_arm` (6 joints) | `single_arm` | `rollout_config_right_3flaps.yaml`, ... (unchanged) |
+| EEF | `rebel_lid_eef_config.py` | `single_arm` + `eef_9d` (FK of the MEASURED joints, `rebel_fk.py`) | `single_arm` is executed; `eef_9d` is only a cross-check (the "eef gap" in cm, logged per query) | `rollout_config_right_mocap_eef_clean.yaml` (model B, "open the box flaps"), `rollout_config_right_mocap_eef_segmented.yaml` (model A, one flap per run, default front) |
+
+An EEF config differs from a joint config only by optional keys (absent = joint model, behaviour exactly as before):
+`model.eef {state_key, action_key}`, `preprocess.mode opencv_fit` + `preprocess.fit refuse|crop|stretch` (what to do when a camera's aspect differs from
+`model.video_size` by more than 1 %: the training videos are 640x480, the cell cameras are 16:9; a missing key means `refuse`, both EEF configs ship `stretch`, see below), `gates.joint_upper_rad` (absolute per-joint caps, the
+EEF client's joint-2 cap 1.55), `gates.training_clamp` (targets up to `training_margin_rad` beyond the training range are clamped onto it, beyond that
+refused), `gates.max_eef_gap_cm` (null = record only), `start_pose` (warning when the arm is > 0.2 rad away from the training start pose).
+
+    python3 groot_ros_rollout.py --config rollout_config_right_mocap_eef_clean.yaml --max-queries 5                      # observe (default)
+    python3 groot_ros_rollout.py --config rollout_config_right_mocap_eef_clean.yaml --set preprocess.fit=crop ...        # the shipped fit is stretch; refuse | crop per run with --set
+    python3 groot_ros_rollout.py --config rollout_config_right_mocap_eef_segmented.yaml --instruction "open the back flap of the cardboard box" ...
+
+The server announces the same keys for model A and model B: the client cannot tell them apart; check which checkpoint the server runs
+(`start_server.sh info` prints the `--model-path` of the running process; the hub's model card shows it) before choosing the config.
+
+**`james_client/gr00t_real_infer.py` is kept as the record of the 2026-11-09 runs; new runs use `groot_ros_rollout.py` with the EEF configs.** Every guard of
+that script that protects the arm exists in the unified path with the same or a stricter decision (see the guard table in the summary of 2026-11-14 and
+`test_groot_unified.py`); guards of its real-robot execution loop (stall stop, drive / hardware-state monitor, `--step` prompts, `--go-start`) are NOT in the
+unified terminal tool: it has the tracking-error, measured-speed and joint-staleness stops of its own loop (`execution.*`) and the hub's job covers a mock robot only.
+`rebel_fk.py` here is the shared copy (`james_client/rebel_fk.py` is byte-identical, a test checks it).
+
+**Camera fit of the EEF configs = `stretch` (operator decision of 2026-11-14).** The mocap training recorder squashed the whole 16:9 camera picture into 640x480
+without cropping (see "Model input" above: "The aspect ratio is NOT preserved"), the colleague's original EEF client stretched the same way and the 2026-11-09 real
+runs used it; `crop` would cut off the left and right quarter and make everything a third wider than in training.  This was NOT verified on the EEF training set
+itself (`mocap_right_all_flaps_10ep_clean` is on the colleague's cluster, not on our drive), and the recorder resampled with PIL BILINEAR while this client uses cv2
+INTER_AREA (same geometry, slightly different resampling).  `refuse` and `crop` stay available per run (`--set preprocess.fit=refuse|crop`, `offline_check.py --fit ...`);
+a config that does not name a fit at all is refused by `validate_groot_config`, and the code default of `preprocess_image` without a `fit` key is `refuse` (fail closed).
+
+**Goal-onehot models (2026-11-16).** Checkpoints the colleague trains with `build_flap_trainset.py` (first one: `new_mocap_flaps_norm`, training name
+`flaps_k16_norm`) take a third state input, `goal_onehot`: 4 numbers, one per flap, order front / back / right / left (his script: `--goal-onehot`).  Config block
+`model.goal_onehot {state_key, instructions: [four texts in that order]}` (`rollout_config_right_new_mocap_norm_eef.yaml`); the client sets the one-hot from the
+run's instruction, so text and one-hot always name the same flap, and an instruction that is not in the list is refused when the config is checked.  A config
+without the block against such a checkpoint (or the other way round) is a modality mismatch.  Absent block = nothing changes.
+
+Checks without a robot: `test_groot_unified.py` (old vs new module on the same inputs, EEF observation == the EEF client's, gate dominance, configs, terminal flow
+with a fake robot and server), `replay_eef_logs.py` (the 25 real EEF runs of 2026-11-09 through the unified gates), `offline_check.py --config CFG --dataset DIR`
+(dataset frames and states through the unified functions against a running server: MAE vs the dataset action and vs "hold still", gate pass rate, latency, eef gap).
+`stub_policy_server.py --eef --obs-video-keys head,wrist_right --video-keys head,wrist_right` emulates an EEF checkpoint (requires `eef_9d` = FK of `single_arm` in the
+observation, answers with both keys).
+
 ## Safety summary (read before the first real run)
 
 - **Default is `observe`: it never commands motion** (no goal, no hold). Use it first against the real server to look at chunks and gate verdicts.

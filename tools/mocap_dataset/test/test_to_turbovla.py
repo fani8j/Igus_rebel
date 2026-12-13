@@ -160,8 +160,8 @@ def make_right_dataset(root, tmp_path, lengths=(40, 32)):
         for i, n in enumerate(lengths):
             clips.append(tmp_path / f"{c}_{i}.mp4")
             encode_episode(clips[-1], n, color + 30 * i)
-        pack(clips, root / f"videos/observation.images.{c}/chunk-000/file-000.mp4", tmp_path) if (
-            (root / f"videos/observation.images.{c}/chunk-000").mkdir(parents=True) or True) else None
+        (root / f"videos/observation.images.{c}/chunk-000").mkdir(parents=True)
+        pack(clips, root / f"videos/observation.images.{c}/chunk-000/file-000.mp4", tmp_path)
         t = 0
         for i, n in enumerate(lengths):
             rows[i].update({f"videos/observation.images.{c}/chunk_index": 0, f"videos/observation.images.{c}/file_index": 0,

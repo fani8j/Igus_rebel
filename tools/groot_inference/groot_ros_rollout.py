@@ -30,12 +30,20 @@ against the server's announced arm_channels.
     ~/venvs/gr00t_client/bin/python groot_ros_rollout.py --config rollout_config_turbovla.yaml --execute --max-steps 60
     ~/venvs/gr00t_client/bin/python groot_ros_rollout.py --config rollout_config_turbovla_right.yaml --max-queries 5   # observe, RIGHT arm
 
+GR00T EEF variant (optional config block model.eef, 2026-11-14): the checkpoints trained with rebel_lid_eef_config.py also take `eef_9d` in the
+state (FK of the MEASURED joints, rebel_fk.py in this folder) and answer with `single_arm` (executed) and `eef_9d` (cross-check only, never
+executed: the "eef gap").  One client serves both kinds; a config without model.eef behaves exactly as before.  See
+rollout_config_right_mocap_eef_clean.yaml / rollout_config_right_mocap_eef_segmented.yaml and README.md ("GR00T EEF models").
+
+    ~/venvs/gr00t_client/bin/python groot_ros_rollout.py --config rollout_config_right_mocap_eef_clean.yaml --max-queries 5     # observe
+
 Needs rclpy (system), numpy, opencv, pyyaml, pyzmq, msgpack, msgpack-numpy (see README.md: ~/venvs/gr00t_client).
 """
 import argparse
 import collections
 import copy
 import datetime
+import importlib.util
 import io
 import json
 import math
@@ -47,6 +55,7 @@ import sys
 import threading
 import time
 import xml.etree.ElementTree as ET
+from math import gcd
 from pathlib import Path
 
 import cv2
@@ -152,6 +161,48 @@ def validate_turbovla_config(cfg, args):
     tv_arm_channels(m)  # raises ValueError for a malformed model.arm_channels
 
 
+def validate_groot_config(cfg):
+    """Raise ValueError for a GR00T config that cannot drive a run.  Checks the keys the client reads and the OPTIONAL EEF-variant keys
+    (model.eef, model.goal_onehot, preprocess.fit, gates.joint_upper_rad / training_clamp / max_eef_gap_cm, start_pose); a config without them
+    passes as before."""
+    e = cfg["execution"]
+    if not 1 <= int(e["horizon"]) <= int(cfg["model"]["chunk_len"]):
+        raise ValueError(f"execution.horizon must be in 1..{cfg['model']['chunk_len']}")
+    if not 0 < e["max_joint_vel"] <= 0.5:
+        raise ValueError("execution.max_joint_vel must be in (0, 0.5] rad/s")
+    if len(cfg["training_range"]["min"]) != 6 or len(cfg["training_range"]["max"]) != 6 or len(cfg["ros"]["joints"]) != 6:
+        raise ValueError("6 joints / training_range entries expected")
+    m, pp, g = cfg["model"], cfg.get("preprocess") or {}, cfg.get("gates") or {}
+    eef_keys(m)
+    gs = goal_onehot_spec(m)
+    if gs is not None:
+        goal_onehot_state(cfg["instruction"], gs)   # the run's instruction (after --instruction) must be one of the texts
+    if "fit" in pp:
+        if pp["fit"] not in EEF_FIT_MODES:
+            raise ValueError(f"preprocess.fit must be one of {list(EEF_FIT_MODES)}, got {pp['fit']!r}")
+        if pp.get("mode") != "opencv_fit":
+            raise ValueError("preprocess.fit is only used by preprocess.mode opencv_fit")
+    if pp.get("mode") == "opencv_fit" and "fit" not in pp:
+        raise ValueError("preprocess.mode opencv_fit needs preprocess.fit (refuse | crop | stretch)")
+    if len(m["video_size"]) != 2:
+        raise ValueError("model.video_size must be [W, H]")
+    if "joint_upper_rad" in g:
+        v = g["joint_upper_rad"]
+        if not (isinstance(v, (list, tuple)) and len(v) == 6 and all(x is None or (isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)) for x in v)):
+            raise ValueError("gates.joint_upper_rad must be a list of 6 numbers or null")
+    if g.get("training_clamp") is not None and not isinstance(g["training_clamp"], bool):
+        raise ValueError("gates.training_clamp must be true or false")
+    if g.get("max_eef_gap_cm") is not None:
+        v = g["max_eef_gap_cm"]
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or v <= 0:
+            raise ValueError("gates.max_eef_gap_cm must be null or a number > 0")
+        if eef_keys(m) is None:
+            raise ValueError("gates.max_eef_gap_cm needs model.eef (the gap is between the two heads of an EEF model)")
+    sp = cfg.get("start_pose")
+    if sp is not None and not (isinstance(sp, (list, tuple)) and len(sp) == 6 and all(isinstance(x, (int, float)) and math.isfinite(x) for x in sp)):
+        raise ValueError("start_pose must be a list of 6 numbers")
+
+
 def jsonable(o):
     """JSON-safe copy: numpy -> lists, non-finite floats -> strings."""
     if isinstance(o, dict):
@@ -168,6 +219,128 @@ def jsonable(o):
     if isinstance(o, (np.bool_,)):
         return bool(o)
     return o
+
+
+# ------------------------------------------------------------------------------------------------------ GR00T EEF variant
+# Config (all optional, absent = joint model, behaviour exactly as before):
+#   model.eef.state_key / action_key   the model's `eef_9d` state input (FK of the measured joints) and its EEF output (cross-check only)
+#   model.goal_onehot.state_key / instructions   (2026-11-16) the target flap as a one-hot state input: index of the run's instruction in the list
+#   preprocess.mode opencv_fit + preprocess.fit refuse|crop|stretch   what to do when a camera's aspect differs from model.video_size
+#   gates.joint_upper_rad [null, 1.55, ...]   absolute per-joint caps on every checked target
+#   gates.training_clamp true   targets beyond the training range by <= training_margin_rad are clamped onto it (beyond: refused)
+#   gates.max_eef_gap_cm   null = record only; a number = the eef_gap gate
+EEF_FIT_MODES = ("refuse", "crop", "stretch")
+ASPECT_TOL = 0.01          # allowed relative aspect-ratio difference between a camera image and model.video_size (same as the EEF client)
+_FK_MOD = None
+
+
+def eef_keys(model):
+    """model.eef -> (state_key, action_key) or None for a joint model.  ValueError when the block is malformed."""
+    e = model.get("eef") if isinstance(model, dict) else None
+    if e is None:
+        return None
+    if not (isinstance(e, dict) and all(isinstance(e.get(k), str) and e.get(k) for k in ("state_key", "action_key"))):
+        raise ValueError("model.eef must be {state_key: <str>, action_key: <str>}")
+    return e["state_key"], e["action_key"]
+
+
+def goal_onehot_spec(model):
+    """model.goal_onehot -> (state_key, [instruction texts in the training order]) or None for a model without it.  ValueError when malformed.
+    Checkpoints trained by the colleague's build_flap_trainset.py (2026-11-15, e.g. flaps_k16_norm) take the target flap as extra state
+    dims, one per flap; the order of the texts must be that script's FLAP_ORDER."""
+    g = model.get("goal_onehot") if isinstance(model, dict) else None
+    if g is None:
+        return None
+    ins = g.get("instructions") if isinstance(g, dict) else None
+    if not (isinstance(g, dict) and isinstance(g.get("state_key"), str) and g["state_key"] and isinstance(ins, list) and len(ins) >= 2
+            and all(isinstance(t, str) and t for t in ins) and len(set(ins)) == len(ins)):
+        raise ValueError("model.goal_onehot must be {state_key: <str>, instructions: [<text>, <text>, ...]} with different texts")
+    return g["state_key"], list(ins)
+
+
+def goal_onehot_state(instruction, spec):
+    """(1, 1, N) float32 one-hot of the run's instruction among spec's texts (the EEF client's --goal-onehot layout).  ValueError when the
+    instruction is not one of them: the text and the one-hot must never name different flaps."""
+    _key, texts = spec
+    if instruction not in texts:
+        raise ValueError(f"instruction {instruction!r} is not one of model.goal_onehot.instructions {texts}: "
+                         "a goal-onehot model needs one of exactly these texts")
+    oh = np.zeros(len(texts), dtype=np.float32)
+    oh[texts.index(instruction)] = 1.0
+    return oh[None, None]
+
+
+def rebel_fk_module():
+    """The shared rebel_fk.py of this folder, loaded by path (no sys.path change: the hub imports this module by path too)."""
+    global _FK_MOD
+    if _FK_MOD is None:
+        spec = importlib.util.spec_from_file_location("rebel_fk_shared", str(HERE / "rebel_fk.py"))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        _FK_MOD = mod
+    return _FK_MOD
+
+
+_SMOOTH_MOD = None
+
+
+def traj_smooth_module():
+    """traj_smooth.py of this folder (velocity-carrying, acceleration-limited segments for the terminal tool's own send path), loaded by path."""
+    global _SMOOTH_MOD
+    if _SMOOTH_MOD is None:
+        spec = importlib.util.spec_from_file_location("traj_smooth_shared", str(HERE / "traj_smooth.py"))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        _SMOOTH_MOD = mod
+    return _SMOOTH_MOD
+
+
+def eef_state(q):
+    """(1, 9) float32 `eef_9d` of the measured joints q (6,): [xyz, rot6d], the same function the EEF client uses."""
+    return rebel_fk_module().eef_9d(np.asarray(q, dtype=np.float32)[None])
+
+
+def aspect_matches(w, h, size, tol=ASPECT_TOL):
+    """True if w/h equals the aspect ratio of `size` (W, H) within `tol` (relative)."""
+    return abs((w / h) / (size[0] / size[1]) - 1.0) <= tol
+
+
+def center_crop_to_aspect(img, size):
+    """Centre-crop an (H, W, 3) image to the aspect ratio of `size` (W, H), keeping as much as possible (EEF client function, verbatim)."""
+    h, w = img.shape[:2]
+    tw, th = size
+    if w * th > h * tw:        # too wide: cut left/right
+        nw = int(round(h * tw / th))
+        x0 = (w - nw) // 2
+        return img[:, x0:x0 + nw]
+    nh = int(round(w * th / tw))   # too tall (or equal): cut top/bottom
+    y0 = (h - nh) // 2
+    return img[y0:y0 + nh]
+
+
+def fit_image(bgr, size, fit, name="image"):
+    """Bring a decoded BGR image to `size` (W, H) (EEF client logic).  Equal aspect: plain INTER_AREA resize.  Different aspect (> ASPECT_TOL):
+    fit='refuse' raises ValueError, 'crop' centre-crops to the training aspect first, 'stretch' resizes (distorts)."""
+    h, w = bgr.shape[:2]
+    if (w, h) == tuple(size):
+        return bgr
+    if not aspect_matches(w, h, size):
+        if fit == "refuse":
+            raise ValueError(
+                f"camera '{name}' publishes {w}x{h} (aspect {w / h:.3f}) but the model was trained on "
+                f"{size[0]}x{size[1]} (aspect {size[0] / size[1]:.3f}); stretching would distort the image. Choose "
+                f"preprocess.fit crop (centre-crop to {size[0] // gcd(*size)}:{size[1] // gcd(*size)} then resize), preprocess.fit stretch (distorts) "
+                f"or fix the camera resolution; preprocess.fit refuse refuses to run")
+        if fit == "crop":
+            bgr = center_crop_to_aspect(bgr, size)
+        elif fit != "stretch":
+            raise ValueError(f"unknown preprocess.fit {fit!r}")
+    return cv2.resize(bgr, tuple(size), interpolation=cv2.INTER_AREA)
+
+
+def eef_fk_xyz(q):
+    """(3,) metres: position of link6 for the joints q (6,)."""
+    return rebel_fk_module().fk(np.asarray(q, dtype=np.float64))[:3, 3]
 
 
 # ------------------------------------------------------------------------------------------------- image preprocessing
@@ -212,7 +385,7 @@ def recorder_rgb(data, video_size):
     return np.ascontiguousarray(a), (int(full[0]), int(full[1]))
 
 
-def preprocess_image(data, pp, video_size):
+def preprocess_image(data, pp, video_size, name="image"):
     """CompressedImage bytes -> (model RGB uint8 (H, W, 3), (full_w, full_h)) according to preprocess.mode."""
     mode = pp["mode"]
     if mode == "recorder_pil":
@@ -220,14 +393,27 @@ def preprocess_image(data, pp, video_size):
     if mode == "opencv_legacy":
         bgr = decode_compressed(data)
         return to_model_rgb(bgr, pp, video_size), (bgr.shape[1], bgr.shape[0])
-    raise ValueError(f"preprocess.mode {mode!r} unknown (recorder_pil | opencv_legacy)")
+    if mode == "opencv_fit":   # the EEF client's path: cv2 decode -> fit_image (preprocess.fit) -> INTER_AREA -> RGB
+        bgr = decode_compressed(data)
+        src = (int(bgr.shape[1]), int(bgr.shape[0]))
+        return np.ascontiguousarray(fit_image(bgr, (int(video_size[0]), int(video_size[1])), pp.get("fit", "refuse"), name)[:, :, ::-1]), src
+    raise ValueError(f"preprocess.mode {mode!r} unknown (recorder_pil | opencv_legacy | opencv_fit)")
 
 
 def build_observation(videos, q, instruction, model):
-    """videos: {video_key: HxWx3 uint8 RGB}; layout identical to the friend's gr00t_rollout.build_observation."""
+    """videos: {video_key: HxWx3 uint8 RGB}; layout identical to the friend's gr00t_rollout.build_observation.  An EEF model (model.eef) also gets
+    state[eef.state_key] = (1,1,9) float32 `eef_9d` of the MEASURED joints q (rebel_fk), exactly like the EEF client's build_observation.
+    A goal-onehot model (model.goal_onehot) also gets state[goal_onehot.state_key] = (1,1,N) one-hot of the instruction (ValueError if unknown)."""
+    state = {model["state_key"]: np.asarray(q, dtype=np.float32)[None, None]}            # (1,1,6) float32
+    ek = eef_keys(model)
+    if ek is not None:
+        state[ek[0]] = eef_state(q)[None]                                                 # (1,1,9) float32
+    gs = goal_onehot_spec(model)
+    if gs is not None:
+        state[gs[0]] = goal_onehot_state(instruction, gs)                                 # (1,1,N) float32
     return {
         "video": {k: v[None, None] for k, v in videos.items()},                          # (1,1,H,W,3) uint8
-        "state": {model["state_key"]: np.asarray(q, dtype=np.float32)[None, None]},     # (1,1,6) float32
+        "state": state,
         "language": {model["language_key"]: [[instruction]]},
     }
 
@@ -246,6 +432,87 @@ def normalize_chunk(raw, chunk_len, dof):
     if a.ndim != 2 or a.shape != (chunk_len, dof):
         return None, f"shape {tuple(np.asarray(raw).shape)} is not (…,{chunk_len},{dof})"
     return a.astype(np.float64), None
+
+
+def normalize_eef_chunk(raw, chunk_len, dim=9):
+    """The model's eef_9d output -> (float64 array (chunk_len, dim) or None, problem string or None); accepts (N,9) / (1,N,9) / (1,1,N,9)."""
+    return normalize_chunk(raw, chunk_len, dim)
+
+
+def eef_gap_cm(eef_raw, chunk, row=None):
+    """Distance in cm between the model's predicted EEF position at step `row` (default: the last row of `chunk`) and the FK position of the
+    predicted joints at that step (the EEF client's `eef_gap_cm`: large = the two heads disagree).  eef_raw (N,9) float64, chunk (n,6)."""
+    row = len(chunk) - 1 if row is None else int(row)
+    return float(np.linalg.norm(np.asarray(eef_raw)[row, :3] - eef_fk_xyz(np.asarray(chunk)[row])) * 100.0)
+
+
+def apply_training_clamp(chunk, train_min, train_max, margin):
+    """Targets beyond the training range by <= margin are clamped onto it; if ANY is beyond by more the chunk is returned unchanged (the
+    training_range gate then refuses it).  -> (chunk, {joint: rad beyond} or None)."""
+    lo, hi = np.asarray(train_min, dtype=np.float64), np.asarray(train_max, dtype=np.float64)
+    over = np.maximum(lo - chunk, chunk - hi).clip(min=0.0).max(axis=0)
+    if not (over > 0).any() or (over > margin).any():
+        return chunk, None
+    return np.clip(chunk, lo, hi), {f"j{j + 1}": round(float(over[j]), 4) for j in np.flatnonzero(over > 0)}
+
+
+def process_groot_reply(raw, q_now, limits, cfg, eef_raw=None, fresh_gate=None):
+    """Everything between the server's reply and the gated chunk, for BOTH kinds of GR00T checkpoint, shared by the terminal tool and the hub.
+
+    raw: the reply's action[model.action_key]; eef_raw: action[model.eef.action_key] (EEF configs only); q_now: the joints read AFTER the reply;
+    limits (6,2) URDF; fresh_gate: an optional gate dict inserted after the shape gate (the terminal tool's state_fresh_at_send).
+    Order: shape -> [fresh] -> [eef shape] -> [urdf clamp] -> [training clamp] -> evaluate_gates -> [joint_upper on the raw chunk] -> [eef_gap].
+    -> {"gates", "chunk" (the gated chunk after clamps; None if the shape is wrong), "raw", "notes": {"urdf_clamp", "train_clamp"},
+        "eef_gap_cm" (float | None), "eef_raw" (float64 (N,9) | None)}"""
+    m, g = cfg["model"], cfg["gates"]
+    gates, notes = [], {}
+    chunk, prob = normalize_chunk(raw, m["chunk_len"], 6)
+    gates.append({"name": "shape", "ok": prob is None, "detail": f"{chunk.shape}" if prob is None else prob})
+    if fresh_gate is not None:
+        gates.append(fresh_gate)
+    ek = eef_keys(m)
+    eef, gap = None, None
+    if ek is not None:
+        if eef_raw is None:
+            gates.append({"name": "eef_shape", "ok": False, "detail": f"reply has no {ek[1]!r} (the model's EEF output): an EEF config needs it"})
+        else:
+            eef, eprob = normalize_eef_chunk(eef_raw, m["chunk_len"], 9)
+            gates.append({"name": "eef_shape", "ok": eprob is None, "detail": f"{eef.shape}" if eprob is None else eprob})
+    train_min, train_max = cfg["training_range"]["min"], cfg["training_range"]["max"]
+    raw_chunk = chunk
+    if chunk is not None and g.get("urdf_limit_mode", "refuse") == "clamp" and np.isfinite(chunk).all():
+        ins = g["urdf_inset_rad"]
+        lo, hi = limits[:, 0] + ins, limits[:, 1] - ins
+        over = np.maximum(chunk - hi, lo - chunk).clip(min=0.0)
+        if over.max() > 0.0:
+            lim = float(g["urdf_clamp_max_rad"])
+            notes["urdf_clamp"] = {f"j{j + 1}": round(float(over[:, j].max()), 4) for j in np.flatnonzero(over.max(0) > 0)}
+            gates.append({"name": "urdf_clamp", "ok": bool(over.max() <= lim),
+                          "detail": f"clamped {notes['urdf_clamp']} rad onto URDF limits -{ins} (max allowed {lim})"})
+            chunk = np.clip(chunk, lo, hi)
+    if chunk is not None and g.get("training_clamp") and np.isfinite(chunk).all():
+        chunk, tc = apply_training_clamp(chunk, train_min, train_max, g["training_margin_rad"])
+        if tc:
+            notes["train_clamp"] = tc
+            gates.append({"name": "train_clamp", "ok": True, "detail": f"clamped {tc} rad onto the training range (within +-{g['training_margin_rad']})"})
+    gates += evaluate_gates(chunk, q_now, limits, g, train_min, train_max, cfg["execution"]["horizon"])
+    caps = joint_caps(g)
+    if caps is not None and raw_chunk is not None and np.isfinite(raw_chunk).all() and chunk is not raw_chunk:
+        full = raw_chunk if g["validate_full_chunk"] else raw_chunk[:cfg["execution"]["horizon"]]
+        bad = np.nan_to_num(full - caps, nan=-1.0) > 0
+        if bad.any():   # a clamp must never hide a target that was above the cap
+            gates.append({"name": "joint_upper_raw", "ok": False, "detail": f"the model's own target is above the cap before clamping: "
+                          + "; ".join(f"step {r + 1} j{c + 1}={full[r, c]:.3f} > cap {caps[c]:.3f}" for r, c in list(zip(*np.nonzero(bad)))[:3])})
+    if ek is not None and chunk is not None and eef is not None and np.isfinite(chunk).all():
+        h = int(cfg["execution"]["horizon"])
+        if np.isfinite(eef[:h]).all():
+            gap = eef_gap_cm(eef, chunk[:h])
+            cap = g.get("max_eef_gap_cm")
+            if cap is not None:
+                gates.append({"name": "eef_gap", "ok": bool(gap <= float(cap)), "detail": f"eef gap {gap:.2f} cm at step {h}, limit {cap}"})
+        else:
+            gates.append({"name": "eef_finite", "ok": False, "detail": "non-finite value(s) in the model's EEF output (executed horizon)"})
+    return {"gates": gates, "chunk": chunk, "raw": raw_chunk, "notes": notes, "eef_gap_cm": gap, "eef_raw": eef}
 
 
 def evaluate_gates(chunk, q_now, limits, gates, train_min, train_max, horizon):
@@ -290,7 +557,22 @@ def evaluate_gates(chunk, q_now, limits, gates, train_min, train_max, horizon):
     disp = np.abs(exe - q_now)
     add("chunk_displacement", disp.max() <= gates["max_chunk_disp_rad"],
         f"max |step-state| over executed horizon = {disp.max():.4f} rad, limit {gates['max_chunk_disp_rad']}")
+    caps = joint_caps(gates)
+    if caps is not None:   # optional absolute per-joint caps (the EEF client's joint-2 floor); absent key = gate absent = behaviour as before
+        over = full - caps   # nan where no cap
+        bad = np.nan_to_num(over, nan=-1.0) > 0
+        add("joint_upper", not bad.any(),
+            "ok" if not bad.any() else "; ".join(f"step {r + 1} j{c + 1}={full[r, c]:.3f} > cap {caps[c]:.3f}" for r, c in list(zip(*np.nonzero(bad)))[:3]))
     return out
+
+
+def joint_caps(gates):
+    """gates.joint_upper_rad -> (6,) float array with nan where there is no cap, or None when the key is absent / has no number at all."""
+    v = gates.get("joint_upper_rad") if isinstance(gates, dict) else None
+    if v is None:
+        return None
+    caps = np.array([np.nan if x is None else float(x) for x in v], dtype=np.float64)
+    return caps if np.isfinite(caps).any() else None
 
 
 def trajectory_times(q_now, qs, dt, vmax):
@@ -374,7 +656,10 @@ def parse_modality_reply(reply):
 def compare_modality(info, cfg):
     """Problems between what the server's checkpoint expects and what this client sends/reads."""
     m, probs = cfg["model"], []
-    want = {"video": sorted(cfg["cameras"]), "state": [m["state_key"]], "action": [m["action_key"]], "language": [m["language_key"]]}
+    ek = eef_keys(m)
+    gs = goal_onehot_spec(m)
+    want = {"video": sorted(cfg["cameras"]), "state": [m["state_key"]] + ([ek[0]] if ek else []) + ([gs[0]] if gs else []),
+            "action": [m["action_key"]] + ([ek[1]] if ek else []), "language": [m["language_key"]]}
     for mod, keys in want.items():
         if mod in info and sorted(info[mod]["keys"]) != sorted(keys):
             probs.append(f"{mod} keys: server expects {sorted(info[mod]['keys'])}, client uses {sorted(keys)}")
@@ -854,21 +1139,24 @@ class RosIO:
     def server_ready(self, timeout):
         return self.ac.wait_for_server(timeout_sec=timeout)
 
-    def _goal(self, q_list, times):
+    def _goal(self, q_list, times, vel=None):
+        """vel None = positions only (the old goal); else one velocity row per point (the JTC then follows a cubic Hermite spline)."""
         from trajectory_msgs.msg import JointTrajectoryPoint
         from rclpy.duration import Duration
         g = self.FJT.Goal()
         g.trajectory.joint_names = list(self.joints)
-        for q, t in zip(q_list, times):
+        for k, (q, t) in enumerate(zip(q_list, times)):
             p = JointTrajectoryPoint()
             p.positions = [float(v) for v in q]
+            if vel is not None:
+                p.velocities = [float(v) for v in vel[k]]
             p.time_from_start = Duration(seconds=float(t)).to_msg()
             g.trajectory.points.append(p)
         return g
 
-    def send_goal(self, q_list, times, stop_event, accept_timeout=5.0):
+    def send_goal(self, q_list, times, stop_event, accept_timeout=5.0, vel=None):
         """Send a trajectory and wait for acceptance.  Returns the result future."""
-        fut = self.ac.send_goal_async(self._goal(q_list, times))
+        fut = self.ac.send_goal_async(self._goal(q_list, times, vel))
         if not self.wait(fut.done, accept_timeout):
             raise StopRun(EXIT_EXEC, "trajectory goal was not accepted/rejected within %.0f s" % accept_timeout)
         handle = fut.result()
@@ -913,7 +1201,8 @@ class RosIO:
         if s["q"] is None:
             say("no joint state: cannot command hold")
             return False
-        fut = self.ac.send_goal_async(self._goal([s["q"]], [hold_time_s]))
+        zero = [np.zeros(len(self.joints))] if self.cfg["execution"].get("smooth", True) else None   # single point: zero velocity
+        fut = self.ac.send_goal_async(self._goal([s["q"]], [hold_time_s], zero))
         if not self.wait(fut.done, timeout):
             say("hold goal not answered")
             return False
@@ -1081,17 +1370,17 @@ class Rollout:
                 problems.append(f"image {k}: header stamp {snap['ros_now'] - im['stamp']:.3f} s behind the clock (> {hmax})")
         return problems
 
-    def prep(self, data):
+    def prep(self, data, name="image"):
         """CompressedImage bytes -> (model RGB uint8, (full_w, full_h)) for the active backend."""
         if self.backend == "turbovla":
             return turbovla_rgb(data, self.cfg["model"], self.cfg["preprocess"])
-        return preprocess_image(data, self.cfg["preprocess"], self.cfg["model"]["video_size"])
+        return preprocess_image(data, self.cfg["preprocess"], self.cfg["model"]["video_size"], name)
 
     def preprocess(self, snap, rec):
         videos, shapes, crcs = {}, {}, {}
         import zlib
         for k, im in snap["img"].items():
-            video, (w, h) = self.prep(im["data"])
+            video, (w, h) = self.prep(im["data"], k)
             shapes[k] = [w, h]
             crcs[k] = zlib.crc32(im["data"].tobytes())
             exp = self.cfg["cameras"][k]["expected_size"]
@@ -1148,35 +1437,22 @@ class Rollout:
             res.update(verdict="refuse", problems=[msg])
             return res
         rec["chunk_raw_shape"] = list(np.asarray(raw).shape)
-        chunk, prob = normalize_chunk(raw, c["model"]["chunk_len"], len(self.joints))
-        rec["chunk"] = chunk if chunk is not None else (np.asarray(raw).astype(float).tolist() if np.asarray(raw).dtype.kind in "fiu" else str(raw)[:200])
         # the state used for the gates is read AFTER the reply (the arm may have moved while waiting)
         snap2 = self.io.snapshot()
-        gates = []
-        if prob is not None:
-            gates.append({"name": "shape", "ok": False, "detail": prob})
-        else:
-            gates.append({"name": "shape", "ok": True, "detail": f"{chunk.shape}"})
-        fresh_msg = None
+        fresh_gate = None
         if snap2["q"] is None or snap2["q_age"] > c["freshness"]["max_joint_age_s"]:
             fresh_msg = f"joint_states {None if snap2['q'] is None else round(snap2['q_age'], 3)} s old after the reply (> {c['freshness']['max_joint_age_s']})"
-            gates.append({"name": "state_fresh_at_send", "ok": False, "detail": fresh_msg})
+            fresh_gate = {"name": "state_fresh_at_send", "ok": False, "detail": fresh_msg}
         q_now = snap2["q"] if snap2["q"] is not None else snap["q"]
-        # urdf_limit_mode clamp: targets beyond the URDF limits shrunk by urdf_inset_rad are clamped onto them (the clamped
-        # chunk is what the gates check and what is executed); a target beyond them by more than urdf_clamp_max_rad is refused.
-        if chunk is not None and c["gates"].get("urdf_limit_mode", "refuse") == "clamp" and np.isfinite(chunk).all():
-            ins = c["gates"]["urdf_inset_rad"]
-            lo, hi = self.limits[:, 0] + ins, self.limits[:, 1] - ins
-            over = np.maximum(chunk - hi, lo - chunk).clip(min=0.0)
-            if over.max() > 0.0:
-                lim = float(c["gates"]["urdf_clamp_max_rad"])
-                rec["urdf_clamp"] = {f"j{j + 1}": round(float(over[:, j].max()), 4) for j in np.flatnonzero(over.max(0) > 0)}
-                gates.append({"name": "urdf_clamp", "ok": bool(over.max() <= lim),
-                              "detail": f"clamped {rec['urdf_clamp']} rad onto URDF limits -{ins} (max allowed {lim})"})
-                chunk = np.clip(chunk, lo, hi)
-                rec["chunk"] = chunk
-        gates += evaluate_gates(chunk, q_now, self.limits, c["gates"], c["training_range"]["min"], c["training_range"]["max"],
-                                c["execution"]["horizon"])
+        ek = eef_keys(c["model"])
+        # shape, clamps (URDF / training range), gates and the EEF gap: the same function the hub's model run uses (both kinds of checkpoint)
+        pr = process_groot_reply(raw, q_now, self.limits, c, eef_raw=action.get(ek[1]) if ek and isinstance(action, dict) else None, fresh_gate=fresh_gate)
+        chunk, gates = pr["chunk"], pr["gates"]
+        rec["chunk"] = chunk if chunk is not None else (np.asarray(raw).astype(float).tolist() if np.asarray(raw).dtype.kind in "fiu" else str(raw)[:200])
+        for k_, v_ in pr["notes"].items():
+            rec[k_] = v_
+        if pr["eef_gap_cm"] is not None:
+            rec["eef_gap_cm"] = round(pr["eef_gap_cm"], 3)
         rec["state_at_send"] = q_now
         rec["gates"] = gates
         ok = all(g["ok"] for g in gates)
@@ -1443,8 +1719,22 @@ class Rollout:
         let the arm settle on the last point.  Shared by both backends.  Fills `ex`."""
         c = self.cfg["execution"]
         grid_t, grid_q = np.r_[0.0, times], np.vstack([q_now, qs])
+        grid_v = None
+        if c.get("smooth", True):
+            # velocity-carrying, acceleration-limited segment (traj_smooth.py): row 0 = live pose at t = 0, then the chunk points; the
+            # monitor below follows the SAME Hermite spline.  --no-smooth keeps the positions-only goal and the linear reference.
+            TS = traj_smooth_module()
+            grid_t, grid_q, grid_v, sm = TS.smooth_segment(q_now, qs, times, c["max_joint_vel"], c.get("max_joint_acc", TS.DEFAULT_MAX_ACC))
+            times = grid_t[1:]
+            ex["stretch"] = float(ex["stretch"]) * sm["stretch"]
+            ex["duration_s"] = float(times[-1])
+            ex["smooth"] = {"stretch": sm["stretch"], "peak_vel": sm["peak_vel"], "peak_acc": sm["peak_acc"]}
+            say(f"      smoothed segment: stretch x{sm['stretch']:.2f}, {times[-1]:.2f} s, peak {sm['peak_vel']:.3f} rad/s / {sm['peak_acc']:.3f} rad/s^2")
         t_send = time.monotonic()
-        fut = self.io.send_goal(qs, times, self.stop_event)
+        if grid_v is None:
+            fut = self.io.send_goal(qs, times, self.stop_event)
+        else:
+            fut = self.io.send_goal(grid_q, grid_t, self.stop_event, vel=grid_v)
         t_acc = time.monotonic()
         deadline = t_acc + times[-1] + c["result_margin_s"]
         max_track = 0.0
@@ -1457,7 +1747,10 @@ class Rollout:
             if snap["q"] is None or snap["q_age"] > c["inflight_joint_stale_s"]:
                 raise StopRun(EXIT_INPUTS, f"joint_states stale during execution ({snap['q_age']})")
             el = time.monotonic() - t_acc
-            want = np.array([np.interp(el, grid_t, grid_q[:, j]) for j in range(len(self.joints))])
+            if grid_v is None:
+                want = np.array([np.interp(el, grid_t, grid_q[:, j]) for j in range(len(self.joints))])
+            else:
+                want = TS.hermite_eval(grid_t, grid_q, grid_v, np.array([el]))[0]
             err = float(np.max(np.abs(snap["q"] - want)))
             max_track = max(max_track, err)
             if err > c["tracking_error_rad"]:
@@ -1528,6 +1821,9 @@ class Rollout:
         else:
             say(f"action {self.cfg['ros']['action']}, horizon {e['horizon']} steps, max joint speed {e['max_joint_vel']} rad/s, "
                 f"max_steps {e['max_steps']}, max_time {e['max_time_s']} s")
+            ek = eef_keys(self.cfg["model"])
+            if ek:
+                say(f"EEF model: state also carries {ek[0]!r} (FK of the measured joints); the {ek[1]!r} output is only a cross-check, never executed")
         say(f"instruction: {self.cfg['instruction']!r}   server {self.cfg['server']['host']}:{self.cfg['server']['port']}")
         say("stop: Ctrl+C or Enter.  This is NOT an e-stop; keep the e-stop in reach.")
         print("=" * 78)
@@ -1570,6 +1866,8 @@ class Rollout:
             say("URDF joint limits: " + " ".join(f"j{i + 1}[{lo:.2f},{hi:.2f}]" for i, (lo, hi) in enumerate(self.limits)))
             self.log.write({"type": "meta", "t_iso": datetime.datetime.now().isoformat(), "mode": self.mode, "argv": sys.argv,
                             "config": {k: v for k, v in c.items()}, "urdf_limits": self.limits})
+            self.check_fit()
+            self.start_pose_note()
             if a.check:
                 code, reason = self.check(), "check"
                 return code
@@ -1622,6 +1920,34 @@ class Rollout:
                 code, reason, abnormal = EXIT_STOPPED, self.stop_reason or "stopped", True
             self.finish(code, reason, abnormal)
         return code
+
+    def check_fit(self):
+        """preprocess.mode opencv_fit: the camera aspect is judged on the FIRST frames, before anything can move (the EEF client's startup
+        check): preprocess.fit refuse + a camera whose aspect differs from model.video_size by > 1 % stops the run (observe too)."""
+        pp = self.cfg.get("preprocess") or {}
+        if self.backend != "groot" or pp.get("mode") != "opencv_fit":
+            return
+        s = self.io.snapshot()
+        sizes = {}
+        for k, im in s["img"].items():
+            try:
+                _, sizes[k] = self.prep(im["data"], k)
+            except ValueError as e:
+                raise StopRun(EXIT_INPUTS, f"REFUSED: {e}")
+        say(f"image fit '{pp['fit']}': sources " + ", ".join(f"{k} {w}x{h}" for k, (w, h) in sizes.items())
+            + f" -> {self.cfg['model']['video_size'][0]}x{self.cfg['model']['video_size'][1]}")
+
+    def start_pose_note(self):
+        """Optional config key start_pose (the training start pose): print the distance from the measured pose; a warning above 0.2 rad (the
+        first_step gate is what actually protects the arm)."""
+        sp = self.cfg.get("start_pose")
+        s = self.io.snapshot()
+        if sp is None or s["q"] is None:
+            return
+        dev = float(np.max(np.abs(s["q"] - np.asarray(sp, dtype=np.float64))))
+        say(f"current joints {np.round(s['q'], 3).tolist()}, max difference from the training start pose {dev:.3f} rad")
+        if dev > 0.2:
+            say("WARNING: not at the training start pose (every episode starts there); the model may not have seen this")
 
     def finish(self, code, reason, abnormal):
         if self.motion_enabled and self.io is not None and self.io.ac is not None and (abnormal or self.io.active is not None):
@@ -1708,7 +2034,7 @@ class Rollout:
                 f"action {self.cfg['ros']['action']}")
         for k, im in s["img"].items():
             try:
-                shp = list(self.prep(im["data"])[1])
+                shp = list(self.prep(im["data"], k)[1])
             except Exception as e:  # noqa: BLE001
                 shp = f"undecodable ({e})"
             say(f"camera {k}: {self.cfg['cameras'][k]['topic']} age {im['age']:.3f} s size {shp} expected {self.cfg['cameras'][k]['expected_size']}")
@@ -1769,9 +2095,13 @@ class Rollout:
             ch = res["chunk"]
             head += (f"  step0-state {np.max(np.abs(ch[0] - res['q_now'])):.4f}  step{len(ch)}-state "
                      f"{np.max(np.abs(ch[-1] - res['q_now'])):.4f} rad")
+        if rec.get("eef_gap_cm") is not None:
+            head += f"  eef_gap {rec['eef_gap_cm']:.2f} cm"
         say(head)
         if rec.get("urdf_clamp"):
             say(f"      clamped onto URDF limits (rad beyond): {rec['urdf_clamp']}")
+        if rec.get("train_clamp"):
+            say(f"      clamped onto the training range (rad beyond): {rec['train_clamp']}")
         for p in res["problems"]:
             say(f"      refused/failed: {p}")
 
@@ -1791,6 +2121,9 @@ def parse_args(argv=None):
     ap.add_argument("--max-time", type=float, help="seconds")
     ap.add_argument("--horizon", type=int)
     ap.add_argument("--max-joint-vel", type=float)
+    ap.add_argument("--max-joint-acc", type=float, default=0.4,
+                    help="peak joint acceleration (rad/s^2) the smoothed segment is stretched to (default 0.4; the arm itself manages ~0.55)")
+    ap.add_argument("--no-smooth", action="store_true", help="old behaviour: positions-only goals (linear reference, velocity jumps at every point)")
     ap.add_argument("--run-dir", help="log directory (default ~/groot/runs/<timestamp>)")
     ap.add_argument("--save-images", action="store_true", help="save the model input images of every query")
     return ap.parse_args(argv)
@@ -1810,17 +2143,15 @@ def main(argv=None):
                 deep_set(cfg, dotted, getattr(args, flag))
         if args.save_images:
             cfg["logging"]["save_images"] = True
+        if not args.max_joint_acc > 0:
+            raise ValueError("--max-joint-acc must be > 0")
+        cfg["execution"]["smooth"] = not args.no_smooth
+        cfg["execution"]["max_joint_acc"] = float(args.max_joint_acc)
         backend = backend_of(cfg)
         if backend == "turbovla":
             validate_turbovla_config(cfg, args)
         elif backend == "groot":
-            e = cfg["execution"]
-            if not 1 <= e["horizon"] <= cfg["model"]["chunk_len"]:
-                raise ValueError(f"execution.horizon must be in 1..{cfg['model']['chunk_len']}")
-            if not 0 < e["max_joint_vel"] <= 0.5:
-                raise ValueError("execution.max_joint_vel must be in (0, 0.5] rad/s")
-            if len(cfg["training_range"]["min"]) != 6 or len(cfg["ros"]["joints"]) != 6:
-                raise ValueError("6 joints / training_range entries expected")
+            validate_groot_config(cfg)
         else:
             raise ValueError(f"policy.backend {backend!r} unknown (groot | turbovla)")
     except (KeyError, ValueError, OSError, yaml.YAMLError) as ex:

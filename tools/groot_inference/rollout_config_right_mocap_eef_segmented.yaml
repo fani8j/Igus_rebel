@@ -1,0 +1,130 @@
+# rollout_config_right_mocap_eef_segmented.yaml -- groot_ros_rollout.py settings for the GR00T N1.7 EEF checkpoint mocap_right_flaps_segmented_eef ("model A, segmented"; GR00T-format training set mocap_right_flaps_segmented), RIGHT arm (2026-11-14).
+#   groot_ros_rollout.py --config rollout_config_right_mocap_eef_segmented.yaml [--max-queries 5]          # observe (default): queries and gates, never moves the arm
+#   groot_ros_rollout.py --config rollout_config_right_mocap_eef_segmented.yaml --execute --max-steps 64   # asks for a typed `yes`; MOCK first (--mock-yes only on mock hardware)
+# Units: rad, rad/s, seconds.  This config replaces the EEF client james_client/gr00t_real_infer.py for new runs (that script is kept as the
+# record of the 2026-11-09 runs); every guard of it that protects the arm exists here with the same or a stricter decision (see
+# tools/groot_inference/README.md, "GR00T EEF models" and the guard table in the 2026-11-14 summary).
+#
+# Checkpoint: checkpoints/mocap_right_flaps_segmented_eef/... (catalog id mocap_right_flaps_segmented_eef; the checkpoint was NOT available when this config was written, the
+#   training range is model B's: the EEF client says it is identical for A and B) (trained with rebel_lid_eef_config.py, GR00T N1.7, 15 Hz, 16-step chunks = 1.07 s).
+#   video  head, wrist_right (640x480 training videos)   state  single_arm (6 joints) + eef_9d    action  single_arm + eef_9d, delta 0..30 step 2
+#   language annotation.human.task_description
+#   The client adds eef_9d to the observation (FK of the MEASURED joints, rebel_fk.py) and executes ONLY the single_arm output;
+#   the model's own eef_9d output is a cross-check (eef gap in cm per query, logged; gates.max_eef_gap_cm null = record only).
+# Task texts: ONE flap per run (the models have no task_done signal, the EEF client refuses multi-flap runs): FLAP_INSTRUCTIONS of the EEF client,
+#   LidFront "open the front flap of the cardboard box" (the default below), LidBack "open the back flap of the cardboard box",
+#   LidRight "open the right flap of the cardboard box", LidLeft "open the left flap of the cardboard box".  Override with
+#   --instruction "<exact text>" and run once per flap.  2026-11-09: model A never reached the box (it folds up at joint 5), see the report.
+#   The server announces the same keys for both EEF models: the client cannot tell model A from model B, so check which checkpoint the
+#   server runs (start_server.sh status, or the hub's model server card) before using the matching config.
+# Values (from the EEF client and its real runs of 2026-11-09, unchanged): start pose [0, 0, 1.047, 0, 0.873, 0], execution horizon 8 of 16,
+#   start deviation 0.1 rad, step 0.05 rad, joint-2 cap 1.55 rad, training margin 0.05 rad, training range = checkpoint statistics.json
+#   new_embodiment/action/single_arm min/max (the intersection with the numbers embedded in the EEF client, rounded inward to 1e-4 rad).
+#   Those runs used the cell cameras (16:9: head 1920x1080, wrist 1280x720) with --speed-scale 0.25 (measured peak 0.18 rad/s) and the ORIGINAL
+#   client, which stretched 16:9 into 4:3.
+# Camera fit = stretch (operator decision of 2026-11-14).  Reason: the mocap training recorder squashed the full 16:9 camera picture into 640x480 WITHOUT
+#   cropping (groot_inference/README.md, recorder_pil: "The aspect ratio is NOT preserved"), the colleague's original client stretched the same way and the
+#   2026-11-09 real runs used it; crop would cut off the left and right quarter of the picture and make everything a third wider than in training.
+#   NOT verified on the EEF training set itself (mocap_right_all_flaps_10ep_clean lives on the colleague's cluster, not on our drive); the recorder used PIL
+#   BILINEAR, this client uses cv2 INTER_AREA: same geometry, slightly different resampling.  `refuse` (do not accept a 16:9 camera) and `crop` stay available:
+#   --set preprocess.fit=refuse   or   --set preprocess.fit=crop.  The code default when the key is missing is refuse (fail closed); only this file says stretch.
+#   With equal-aspect sources (the 4:3 mocap datasets in the hub's mock cameras) fit does nothing.
+# Stricter than the EEF client (on purpose): the training-range / step / URDF gates look at ALL 16 rows (validate_full_chunk), the state must be
+#   inside the training range, the URDF limits are clamped with a 0.02 rad inset and refused beyond 0.15 rad (the EEF client clipped silently),
+#   joint states may be at most 0.2 s old (0.5 s there).
+
+policy:
+  backend: groot
+
+server:
+  host: 127.0.0.1
+  port: 5555
+  timeout_s: 6.0
+  first_query_timeout_s: 60.0
+  get_action_retries: 1
+  ping_timeout_s: 3.0
+  ping_attempts: 3
+  api_token: null
+
+instruction: "open the front flap of the cardboard box"   # or back / right / left flap (see header); override with --instruction
+
+start_pose: [0.0, 0.0, 1.047, 0.0, 0.873, 0.0]   # arm_right joint angles at the start of every training episode; a warning above 0.2 rad away
+
+model:
+  state_key: single_arm
+  action_key: single_arm
+  eef:
+    state_key: eef_9d      # added to the observation: FK of the MEASURED joints (rebel_fk.eef_9d)
+    action_key: eef_9d     # the model's EEF output: cross-check only, NEVER executed
+  language_key: annotation.human.task_description
+  video_size: [640, 480]     # [W, H] of the training videos; both cameras must have the same size or the processor fails
+  chunk_len: 16
+  fps: 15.0                  # every 2nd recorded frame: nominal time between chunk steps = 1/15 s
+cameras:                     # video keys of the checkpoint (processor_config / experiment_cfg conf.yaml: head, wrist_right); topics of the 2026-11-09 runs
+  head:
+    topic: /camera/color/image_raw/compressed
+    expected_size: [1920, 1080]     # what the cell camera publishes (the hub's mock cameras publish the dataset's own size and say so)
+  wrist_right:
+    topic: /arm_right/gripper_camera/image_raw/compressed
+    expected_size: [1280, 720]
+
+# opencv_fit = the EEF client's image path: cv2 decode -> aspect check / fit -> cv2.resize INTER_AREA -> RGB (array-for-array the EEF client's
+# build_observation images).  fit: refuse | crop | stretch (shipped: stretch), applied when a camera's aspect differs from model.video_size by more than 1 %.
+preprocess:
+  mode: opencv_fit
+  fit: stretch               # operator decision 2026-11-14 (see the header); refuse | crop via --set preprocess.fit=...
+
+ros:
+  joint_states_topic: /joint_states
+  robot_description_topic: /robot_description
+  joints: [arm_right_joint1, arm_right_joint2, arm_right_joint3, arm_right_joint4, arm_right_joint5, arm_right_joint6]
+  action: /arm_right_trajectory_controller/follow_joint_trajectory   # dual-table bringup (rebel_dual_table_description)
+  controller_manager: /controller_manager
+  wait_for_inputs_s: 10.0
+
+freshness:
+  max_image_age_s: 0.5
+  max_joint_age_s: 0.2
+  max_image_header_age_s: null
+  check_image_size: true
+
+execution:
+  horizon: 8                 # steps of each chunk that are sent (the EEF client's default; 8 steps = 0.53 s of model time at 15 Hz)
+  max_joint_vel: 0.1         # rad/s per joint; timing is only ever stretched to respect it, never compressed (2026-11-09: 1/4 speed, peak 0.18)
+  max_steps: 1500            # the EEF client's per-stage limit (15 steps ~ 1 s)
+  max_time_s: 1200.0
+  confirm_timeout_s: 120.0
+  hold_time_s: 1.0
+  result_margin_s: 5.0
+  settle_tol_rad: 0.02
+  settle_timeout_s: 1.0
+  tracking_error_rad: 0.2
+  inflight_joint_stale_s: 0.5
+  max_measured_vel_factor: 2.0
+
+gates:
+  first_step_max_rad: 0.1    # EEF client --max-start-dev (run value)
+  max_step_rad: 0.05         # EEF client --max-step-rad (run value)
+  urdf_inset_rad: 0.02
+  urdf_limit_mode: clamp     # the EEF client clipped onto the URDF limits; here: clamp with an inset, refuse beyond urdf_clamp_max_rad
+  urdf_clamp_max_rad: 0.15
+  training_margin_rad: 0.05  # EEF client --train-margin
+  training_clamp: true       # within the margin: clamped onto the training range (as the EEF client); beyond: refused
+  max_chunk_disp_rad: 0.3
+  state_in_training_range: true
+  validate_full_chunk: true
+  joint_upper_rad: [null, 1.55, null, null, null, null]   # EEF client --max-j2 (joint 2 floor)
+  max_eef_gap_cm: null       # EEF client: print only
+training_range:              # statistics.json new_embodiment/action/single_arm min / max (see header)
+  min: [-0.4207, -0.6537, 0.245, -3.0277, -1.3044, -2.4604]
+  max: [1.2828, 1.6808, 2.349, 2.9108, 1.5528, 3.021]
+
+observe:
+  period_s: 1.0
+  max_queries: 0
+
+logging:
+  run_root: ~/groot/runs
+  fallback_root: /tmp/groot_runs
+  save_images: false
+  image_quality: 90

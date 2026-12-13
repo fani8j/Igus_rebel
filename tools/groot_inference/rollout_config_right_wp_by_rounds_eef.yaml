@@ -1,0 +1,125 @@
+# rollout_config_right_wp_by_rounds_eef.yaml -- groot_ros_rollout.py settings for the GR00T N1.7 EEF checkpoint wp_by_rounds_v21_eef (received 2026-11-15;
+#   checkpoint-6000; GR00T-format training set waypoint_by_rounds_v21_eef on the colleague's cluster), RIGHT arm.
+#   groot_ros_rollout.py --config rollout_config_right_wp_by_rounds_eef.yaml [--max-queries 5]          # observe (default): queries and gates, never moves the arm
+#   groot_ros_rollout.py --config rollout_config_right_wp_by_rounds_eef.yaml --execute --max-steps 64   # asks for a typed `yes`; MOCK first (--mock-yes only on mock hardware)
+# Units: rad, rad/s, seconds.
+#
+# This file is rollout_config_right_mocap_eef_clean.yaml ("model B") with FOUR differences: instruction, training_range, execution.max_steps and the comment
+#   of model.fps.  Every gate, the other execution limits, the cameras, and the start pose are the same (the camera fit is crop here, see below); read that file's header
+#   for where those values come from.  A test keeps the two files equal apart from these keys and preprocess.fit.
+# Source of the differences: the colleague's guide of 2026-11-15 (wp_by_rounds_v21_inference_guide.tar.gz, kept in
+#   scan_results/vla_hub_groot_20261114/wp_guide_20261115/): its gr00t_real_infer.py is byte-identical to the 2026-11-09 EEF client, run with
+#   --model-type clean --instruction "open the front, back and right flaps of the cardboard box" --max-steps 3500, --fps left at 15, --go-start to the
+#   start pose [0, 0, 1.047, 0, 0.873, 0].
+#   Step time: the checkpoint's action delta is 0..15 (consecutive frames); the guide's training photos are frame 611 at "about 40 s", 1554 at "1 min 45 s",
+#   2743 at "about 3 min" = 15 frames per second, so one step = 1/15 s.
+#   Start pose: it lies at the edge of this checkpoint's training range (joint 5 max 0.8784 vs 0.873, joint 2 min -0.013 vs 0), as expected when every
+#   episode starts there; the state gate allows it through the 0.05 rad training margin.
+# The task: ONE run opens the front, back and right flap in that order and returns to the start pose after each (guide: about 40 s, 1 min 45 s, 3 min at
+#   full speed).  The model has no "done" signal: the operator ends the run.  Known weakness (guide): after one flap it may try the same flap again or stop.
+#   The guide: the model knows one fixed motion; the box must stand as in its photo (reference/train_head_start.jpg), a few centimetres off can make it fail.
+# Stricter than the guide's client (on purpose, as in model B's config): first step 0.1 rad (guide default 0.3), step 0.05 rad (0.15), max_joint_vel 0.1 rad/s
+#   (the model's own steps reach about 0.014 rad per step = 0.2 rad/s, so timing is stretched: slower than the guide's "full speed"), all 16 rows checked.
+# Camera fit (2026-11-23, verified): the waypoint recordings (lid_open episode_recorder, episodes_checklist_443, record.image_size 640x480) were
+#   CENTRE-CROPPED to 4:3 and resized (crop_resize), from 1920x1080 head / 848x530 wrist_left / 1280x720 wrist_right, so this config crops.
+#   The guide's client (gr00t_real_infer.py) stretches, which squeezes the image sideways compared with training.
+# NOT verified: no run of this model on a
+#   real or mock robot was made when this file was written.
+# The server announces the same keys for every EEF model: the client cannot tell them apart, so check which checkpoint the server runs
+#   (start_server.sh info, or the hub's model server card) before using this config.
+
+policy:
+  backend: groot
+
+server:
+  host: 127.0.0.1
+  port: 5555
+  timeout_s: 6.0
+  first_query_timeout_s: 60.0
+  get_action_retries: 1
+  ping_timeout_s: 3.0
+  ping_attempts: 3
+  api_token: null
+
+instruction: "open the front, back and right flaps of the cardboard box"   # the ONLY sentence this model was trained on (colleague's guide, run_infer.sh)
+
+start_pose: [0.0, 0.0, 1.047, 0.0, 0.873, 0.0]   # arm_right joint angles at the start of every training episode; a warning above 0.2 rad away
+
+model:
+  state_key: single_arm
+  action_key: single_arm
+  eef:
+    state_key: eef_9d      # added to the observation: FK of the MEASURED joints (rebel_fk.eef_9d)
+    action_key: eef_9d     # the model's EEF output: cross-check only, NEVER executed
+  language_key: annotation.human.task_description
+  video_size: [640, 480]     # [W, H] of the training videos; both cameras must have the same size or the processor fails
+  chunk_len: 16
+  fps: 15.0                  # consecutive frames of a 15 fps training set: time between chunk steps = 1/15 s (the guide's client default)
+cameras:                     # video keys of the checkpoint (processor_config / experiment_cfg conf.yaml: head, wrist_right); topics of the 2026-11-09 runs
+  head:
+    topic: /camera/color/image_raw/compressed
+    expected_size: [1920, 1080]     # what the cell camera publishes (the hub's mock cameras publish the dataset's own size and say so)
+  wrist_right:
+    topic: /arm_right/gripper_camera/image_raw/compressed
+    expected_size: [1280, 720]
+
+# opencv_fit = the EEF client's image path: cv2 decode -> aspect check / fit -> cv2.resize INTER_AREA -> RGB (array-for-array the EEF client's
+# build_observation images).  fit: refuse | crop | stretch (shipped: stretch), applied when a camera's aspect differs from model.video_size by more than 1 %.
+preprocess:
+  mode: opencv_fit
+  fit: crop                  # 2026-11-23: like the recordings (see the header); was stretch (operator decision 2026-11-14, before the recordings were checked)
+
+ros:
+  joint_states_topic: /joint_states
+  robot_description_topic: /robot_description
+  joints: [arm_right_joint1, arm_right_joint2, arm_right_joint3, arm_right_joint4, arm_right_joint5, arm_right_joint6]
+  action: /arm_right_trajectory_controller/follow_joint_trajectory   # dual-table bringup (rebel_dual_table_description)
+  controller_manager: /controller_manager
+  wait_for_inputs_s: 10.0
+
+freshness:
+  max_image_age_s: 0.5
+  max_joint_age_s: 0.2
+  max_image_header_age_s: null
+  check_image_size: true
+
+execution:
+  horizon: 8                 # steps of each chunk that are sent (the EEF client's default; 8 steps = 0.53 s of model time at 15 Hz)
+  max_joint_vel: 0.1         # rad/s per joint; timing is only ever stretched to respect it, never compressed (2026-11-09: 1/4 speed, peak 0.18)
+  max_steps: 3500            # the colleague's guide (run_infer.sh --max-steps 3500): one run opens three flaps, about 2750 steps = 3 min at 15 Hz
+  max_time_s: 1200.0
+  confirm_timeout_s: 120.0
+  hold_time_s: 1.0
+  result_margin_s: 5.0
+  settle_tol_rad: 0.02
+  settle_timeout_s: 1.0
+  tracking_error_rad: 0.2
+  inflight_joint_stale_s: 0.5
+  max_measured_vel_factor: 2.0
+
+gates:
+  first_step_max_rad: 0.1    # EEF client --max-start-dev (run value)
+  max_step_rad: 0.05         # EEF client --max-step-rad (run value)
+  urdf_inset_rad: 0.02
+  urdf_limit_mode: clamp     # the EEF client clipped onto the URDF limits; here: clamp with an inset, refuse beyond urdf_clamp_max_rad
+  urdf_clamp_max_rad: 0.15
+  training_margin_rad: 0.05  # EEF client --train-margin
+  training_clamp: true       # within the margin: clamped onto the training range (as the EEF client); beyond: refused
+  max_chunk_disp_rad: 0.3
+  state_in_training_range: true
+  validate_full_chunk: true
+  joint_upper_rad: [null, 1.55, null, null, null, null]   # EEF client --max-j2 (joint 2 floor)
+  max_eef_gap_cm: null       # EEF client: print only
+training_range:              # THIS checkpoint's statistics.json new_embodiment/action/single_arm min / max, rounded inward to 1e-4 rad (see header)
+  min: [-0.6693, -0.013, 0.8638, -1.9807, -1.6002, -0.6258]
+  max: [0.7314, 1.1506, 2.338, 0.6888, 0.8784, 1.8537]
+
+observe:
+  period_s: 1.0
+  max_queries: 0
+
+logging:
+  run_root: ~/groot/runs
+  fallback_root: /tmp/groot_runs
+  save_images: false
+  image_quality: 90

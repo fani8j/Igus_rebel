@@ -33,7 +33,20 @@ state[t, :6] go to the server; the 16-step chunk is compared with the demo targe
     nice -n 19 ~/groot/Isaac-GR00T/.venv/bin/python -I tools/groot_inference/offline_check.py \\
         --mocap-dataset "<dir with mocap_left_*>" --stride 40 --instruction "open flap 1" --json-out /tmp/oc_flap1.json
 
-The old (--dataset) mode is for the 5 lid_open episodes converted at 640x400 (arm_right, NOT this checkpoint's training data);
+UNIFIED MODE (2026-11-14, both kinds of GR00T checkpoint, joint and EEF):  --config ROLLOUT_CONFIG --dataset DIR
+    nice -n 19 ~/groot/Isaac-GR00T/.venv/bin/python -I tools/groot_inference/offline_check.py \\
+        --config tools/groot_inference/rollout_config_right_3flaps.yaml --dataset <real_right_3nov_clean_v1> --instruction episode --json-out /tmp/oc.json
+feeds the frames and states of a LeRobot dataset (v2.1 or v3.0, any episode count) through groot_ros_rollout.py's OWN functions: the
+config's preprocessing (recorder_pil / opencv_legacy / opencv_fit + fit) -> build_observation (the EEF configs add eef_9d = FK of the
+state) -> the server -> process_groot_reply (the gates, clamps and the eef gap exactly as the terminal tool and the hub apply them).  Per
+sample it reports: MAE of the model's chunk against the dataset action (all 16 steps and the first `execution.horizon` = the executed ones)
+and against "hold still", first step / step jump, gate verdict (pass rate, which gate failed), latency and for EEF models the eef gap
+(cm).  `--instruction episode` (default) sends each episode's own task text, `config` the config's instruction, anything else is the text.
+`--image-path array` (default) resizes the decoded frame like the old checks did (no JPEG); `jpeg` runs the full client path (JPEG q90 ->
+preprocess_image) like the hub's mock cameras.  The joint state / action come from the dataset's arm named in the config (ros.joints).
+Judging the numbers: a dataset the checkpoint was TRAINED on gives an in-sample check; any other dataset only a plumbing check.
+
+The old (--dataset without --config) mode is for the 5 lid_open episodes converted at 640x400 (arm_right, NOT this checkpoint's training data);
 there --wrist-source wrist_right sends the working arm's gripper camera under the key "wrist_left" (ablation).
 """
 import argparse
@@ -137,7 +150,13 @@ def main():
     ap.add_argument("--wrist-source", choices=["wrist_left", "wrist_right", "black"], default="wrist_left", help="wrist_right only exists in the old dataset")
     ap.add_argument("--latency-calls", type=int, default=40)
     ap.add_argument("--json-out", default=None)
+    ap.add_argument("--config", default=None, help="UNIFIED MODE: a rollout_config*.yaml of groot_ros_rollout.py (joint or EEF); --dataset is then any LeRobot dataset DIR")
+    ap.add_argument("--image-path", choices=["array", "jpeg"], default="array", help="unified mode: resize the decoded frame (default) or run the full JPEG client path")
+    ap.add_argument("--max-frames", type=int, default=0, help="unified mode: at most this many samples per episode (0 = all)")
+    ap.add_argument("--fit", default=None, help="unified mode: override preprocess.fit of an opencv_fit config (refuse | crop | stretch)")
     args = ap.parse_args()
+    if args.config:
+        return main_unified(args)
 
     mocap = args.mocap_dataset is not None
     if args.stride is None:
@@ -324,6 +343,180 @@ def main():
     if args.json_out:
         Path(args.json_out).write_text(json.dumps(dict(args=vars(args), summary=summary, rows=rows), indent=1))
         print("wrote", args.json_out)
+
+
+# ======================================================================================================================== unified mode
+def _load_by_path(path, name):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(name, str(path))
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _urdf_limits(path):
+    import xml.etree.ElementTree as ET
+    root = ET.parse(path).getroot()
+    out = []
+    for i in range(1, 7):
+        j = next(j for j in root.findall("joint") if j.get("name") == f"joint{i}")
+        out.append((float(j.find("limit").get("lower")), float(j.find("limit").get("upper"))))
+    return np.array(out)
+
+
+def read_segment_frames(path, from_s, fps, wanted, h, w):
+    """Frames `wanted` (indices into the episode) of an mp4 that holds the episode from `from_s` on (LeRobot v3.0 shares files between episodes):
+    the system ffmpeg decodes from from_s and the rawvideo pipe is read in order (RGB uint8 (h, w, 3), the file's own size)."""
+    last = max(wanted)
+    cmd = ["ffmpeg", "-v", "error", "-nostdin", "-ss", f"{from_s:.4f}", "-i", str(path), "-frames:v", str(last + 1), "-f", "rawvideo", "-pix_fmt", "rgb24", "-"]
+    p = subprocess.Popen(cmd, stdout=subprocess.PIPE)
+    n, out, wanted = h * w * 3, {}, set(wanted)
+    try:
+        for i in range(last + 1):
+            buf = p.stdout.read(n)
+            if len(buf) < n:
+                break
+            if i in wanted:
+                out[i] = np.frombuffer(buf, np.uint8).reshape(h, w, 3).copy()
+    finally:
+        p.kill()
+        p.wait()
+    return out
+
+
+def main_unified(args):
+    """--config CFG --dataset DIR: see the module docstring."""
+    import cv2
+    here = Path(__file__).resolve().parent
+    R = _load_by_path(here / "groot_ros_rollout.py", "groot_ros_rollout_oc")
+    PS = _load_by_path(here.parent / "vla_hub" / "vla_hub" / "robot" / "policy_source.py", "policy_source_oc")
+    LE = _load_by_path(here.parent / "mocap_dataset" / "lerobot_episode.py", "lerobot_episode_oc")
+    cfg = R.load_config(args.config)
+    if R.backend_of(cfg) != "groot":
+        sys.exit("offline_check --config: only GR00T configs (policy.backend groot)")
+    R.validate_groot_config(cfg)
+    if args.fit:
+        cfg["preprocess"]["fit"] = args.fit
+        R.validate_groot_config(cfg)
+    limits = _urdf_limits(here.parents[1] / "src" / "igus_rebel_description" / "urdf" / "igus_rebel2.urdf")
+    joints = cfg["ros"]["joints"]
+    arm = "arm_right" if all(j.startswith("arm_right_") for j in joints) else "arm_left" if all(j.startswith("arm_left_") for j in joints) else None
+    if arm is None:
+        sys.exit("the config's ros.joints do not name one arm")
+    root = Path(args.dataset)
+    chk = PS.source_check(root, arm, cfg["cameras"])
+    if chk["problems"]:
+        sys.exit("dataset refused: " + "; ".join(chk["problems"]))
+    m, pp, ex = cfg["model"], cfg["preprocess"], cfg["execution"]
+    size = (int(m["video_size"][0]), int(m["video_size"][1]))
+    H_ = int(ex["horizon"])
+    ek = R.eef_keys(m)
+    cli = R.Gr00tClient(args.host, args.port, 120.0, None, label="GR00T")
+    print("ping:", cli.call("ping"))
+    reply = cli.call("get_modality_config")
+    info = R.parse_modality_reply(reply)
+    probs = R.compare_modality(info, cfg) if info else ["get_modality_config not understood"]
+    print("server modality:", info, "| problems:", probs)
+    rows_ep = LE.list_episodes(root)
+    wanted_eps = args.episodes if args.episodes else [e.episode_index for e in rows_ep]
+    rows, per_ep = [], []
+    stride = args.stride or 90
+    t_start = time.time()
+    for epi in wanted_eps:
+        ep = LE.load_episode(root, epi)
+        if arm not in ep.arms:
+            print(f"episode {epi}: no {arm} joints, skipped")
+            continue
+        S = np.asarray(ep.arm(arm, "state"), np.float64)
+        A = np.asarray(ep.arm(arm, "action"), np.float64)
+        fps = float(ep.fps)
+        step = int(round(fps / float(m["fps"])))             # dataset frames per model step (30 fps data, 15 Hz model: 2)
+        n = len(S)
+        ts = list(range(0, n - (m["chunk_len"] - 1) * step - 1, stride))
+        if args.max_frames:
+            ts = ts[:args.max_frames]
+        if not ts:
+            continue
+        task = ep.task if args.instruction == "episode" else cfg["instruction"] if args.instruction in (None, "config") else args.instruction
+        vids = {}
+        for slot in cfg["cameras"]:
+            key = "observation.images." + chk["video_keys"][slot]
+            path, from_s = ep.videos[key]
+            w, h = chk["sizes"][slot]
+            vids[slot] = read_segment_frames(path, from_s, fps, ts, h, w)
+        for t in ts:
+            if any(t not in vids[s] for s in vids):
+                continue
+            videos = {}
+            for slot in cfg["cameras"]:
+                fr = vids[slot][t]
+                if args.wrist_source == "black" and slot.startswith("wrist"):
+                    fr = np.zeros_like(fr)
+                if args.image_path == "jpeg":
+                    ok, buf = cv2.imencode(".jpg", np.ascontiguousarray(fr[:, :, ::-1]), [cv2.IMWRITE_JPEG_QUALITY, 90])
+                    videos[slot], _ = R.preprocess_image(np.frombuffer(buf.tobytes(), np.uint8), pp, size, slot)
+                elif pp["mode"] == "opencv_fit":
+                    videos[slot] = np.ascontiguousarray(R.fit_image(np.ascontiguousarray(fr[:, :, ::-1]), size, pp.get("fit", "refuse"), slot)[:, :, ::-1])
+                else:                                              # recorder_pil / opencv_legacy: the old checks' PIL resize
+                    from PIL import Image
+                    videos[slot] = fr if fr.shape[:2] == size[::-1] else np.asarray(Image.fromarray(fr).resize(size, Image.BILINEAR))
+            q = S[t]
+            obs = R.build_observation(videos, q, task, m)
+            t0 = time.time()
+            action = cli.get_action(obs)
+            lat = (time.time() - t0) * 1000
+            raw = action.get(m["action_key"])
+            pr = R.process_groot_reply(raw, q, limits, cfg, eef_raw=action.get(ek[1]) if ek else None)
+            p = pr["chunk"] if pr["chunk"] is not None else np.asarray(raw, np.float64).reshape(-1, 6)[: m["chunk_len"]]
+            praw = pr["raw"] if pr["raw"] is not None else p
+            demo = A[t:t + m["chunk_len"] * step:step]
+            r = {"set": root.name, "ep": epi, "t": t, "task": task, "mae": float(np.abs(praw - demo).mean()), "mae_exec": float(np.abs(praw[:H_] - demo[:H_]).mean()),
+                 "mae_hold": float(np.abs(S[t] - demo).mean()), "mae_hold_exec": float(np.abs(S[t] - demo[:H_]).mean()),
+                 "first": float(np.abs(praw[0] - S[t]).max()), "jump": float(np.abs(np.diff(praw, axis=0)).max()), "lat_ms": lat,
+                 "gates_ok": all(g["ok"] for g in pr["gates"]), "failed_gates": [g["name"] for g in pr["gates"] if not g["ok"]]}
+            if pr["eef_gap_cm"] is not None:
+                r["eef_gap_cm"] = pr["eef_gap_cm"]
+            dm, pm = demo[-1] - S[t], praw[-1] - S[t]
+            if np.linalg.norm(dm) > args.min_move:
+                r["cos"] = float(dm @ pm / (np.linalg.norm(dm) * np.linalg.norm(pm) + 1e-9))
+            rows.append(r)
+        e = [r for r in rows if r["ep"] == epi]
+        if e:
+            per_ep.append({"ep": epi, "n": len(e), "mae": float(np.mean([r["mae"] for r in e])), "mae_hold": float(np.mean([r["mae_hold"] for r in e]))})
+            if not args.quiet:
+                print(f"ep{epi:02d} {str(task)[:42]:42s} n={len(e):3d} mae {per_ep[-1]['mae']:.4f} hold {per_ep[-1]['mae_hold']:.4f} "
+                      f"first max {max(r['first'] for r in e):.3f} gates ok {np.mean([r['gates_ok'] for r in e]):.2f}"
+                      + (f" eef gap med {np.median([r['eef_gap_cm'] for r in e if 'eef_gap_cm' in r] or [np.nan]):.2f} cm" if ek else ""), flush=True)
+
+    def summ(rs):
+        first = np.array([r["first"] for r in rs])
+        jump = np.array([r["jump"] for r in rs])
+        cos = np.array([r["cos"] for r in rs if "cos" in r])
+        mae, hold = np.mean([r["mae"] for r in rs]), np.mean([r["mae_hold"] for r in rs])
+        fails = {}
+        for r in rs:
+            for g in r["failed_gates"]:
+                fails[g] = fails.get(g, 0) + 1
+        out = {"n": len(rs), "mae": float(mae), "mae_hold": float(hold), "ratio_vs_hold": float(mae / hold),
+               "mae_exec": float(np.mean([r["mae_exec"] for r in rs])), "mae_hold_exec": float(np.mean([r["mae_hold_exec"] for r in rs])),
+               "first_median": float(np.median(first)), "first_max": float(first.max()), "jump_p95": float(np.percentile(jump, 95)),
+               "cos_median": float(np.median(cos)) if len(cos) else None,
+               "gate_pass_rate": float(np.mean([r["gates_ok"] for r in rs])), "gate_fail_counts": fails,
+               "latency_ms_median": float(np.median([r["lat_ms"] for r in rs])), "latency_ms_p95": float(np.percentile([r["lat_ms"] for r in rs], 95))}
+        gaps = [r["eef_gap_cm"] for r in rs if "eef_gap_cm" in r]
+        if gaps:
+            out["eef_gap_cm"] = {"n": len(gaps), "median": float(np.median(gaps)), "p95": float(np.percentile(gaps, 95)), "max": float(max(gaps))}
+        return out
+    if not rows:
+        sys.exit("no samples")
+    out = {"config": Path(args.config).name, "dataset": str(root), "arm": arm, "video_size": list(size), "image_path": args.image_path, "stride": stride,
+           "instruction_mode": args.instruction or "config", "preprocess": pp, "modality_problems": probs, "all": summ(rows), "per_episode": per_ep,
+           "wall_s": round(time.time() - t_start, 1)}
+    print("SUMMARY", json.dumps(out, indent=1))
+    if args.json_out:
+        Path(args.json_out).write_text(json.dumps({"summary": out, "rows": rows}, indent=1))
+    return 0
 
 
 if __name__ == "__main__":

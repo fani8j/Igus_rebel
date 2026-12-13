@@ -1,0 +1,89 @@
+# Seed links for the vla_hub catalog, from the operator's notes (2026-11-11).  They are DEFAULTS: an entry (or a single
+# field) in <store>/catalog.yaml always wins.  Ids that do not exist on disk produce a catalog warning but are kept.
+#
+# models.<id>.dataset_ids   ids of datasets (path relative to the datasets root, see vla_hub/datasets.py)
+# models.<id>.offline_reports  GR00T offline-check json files (relative to groot_home), attached to this model
+# links.*                   heuristics used to guess which model an inference run used (read-only, not editable in the UI)
+
+models:
+  rebel_open_frontlid_real_12ep:          # checkpoint-2000, LEFT arm, 15 Hz
+    arm: left
+    dataset_ids: [flap_top_open_clean_v1_all12]
+    notes: >-
+      Trained on the 12 left-arm mocap episodes (flap_top_open_clean_v1_all12 is the cleaned copy of the same episodes), 15 Hz.
+      The offline checks of 2026-10-29 (offline_check*.json, dataset real_front_5ep) are attached by guess (file names do not
+      name the checkpoint).
+    offline_reports:
+      - logs/offline_check.json
+      - logs/offline_check_wrist_left.json
+      - logs/offline_check_wrist_right.json
+      - logs/offline_check_black.json
+  rebel_open_front_20ep:                  # checkpoint-3000, RIGHT arm, 30 Hz
+    arm: right
+    dataset_ids: [real_right_20261029_raw/real_right]
+    notes: Trained on the 20 real_right episodes of 29 Oct (real_right_20261029_raw), 30 Hz.
+    offline_reports:
+      - logs/offline_right20.json
+  real_right_3flaps:                      # checkpoint-3200, RIGHT arm, 15 fps
+    arm: right
+    dataset_ids: [real_right_20261029_raw/real_right, real_right_3nov_raw/real_right]
+    notes: >-
+      Trained on the 29 Oct real_right episodes plus the 3 Nov robot-playback set (real_right_3nov_raw), 15 fps;
+      the instruction picks the flap (front / back / right).
+    offline_reports:
+      - logs/offline_3flaps_1152.json
+      - logs/offline_3flaps_640.json
+  mocap_right_all_flaps_10ep_eef:         # "model B", clean
+    arm: right
+    notes: >-
+      Model B (clean): GR00T mocap EEF model from 9 Nov, RIGHT arm, one instruction for all flaps.  Training data is
+      mocap_right_all_flaps_10ep_clean (a GR00T-format copy, not in the datasets folder); dataset link unknown.
+  mocap_right_flaps_segmented_eef:        # "model A", segmented
+    arm: right
+    notes: >-
+      Model A (segmented): GR00T mocap EEF model from 9 Nov, RIGHT arm, one instruction per flap.  Training data is
+      mocap_right_flaps_segmented (a GR00T-format copy, not in the datasets folder); dataset link unknown.
+  new_mocap_flaps_segmented_rebel_lid_eef:   # received 2026-11-15, checkpoint-12000
+    arm: right
+    notes: >-
+      GR00T mocap EEF model received 15 Nov, RIGHT arm, same layout as model A (segmented), 12000 steps.  Training data is
+      new_mocap_flaps_segmented (on the colleague's cluster, not in the datasets folder); dataset link unknown.  Task texts,
+      step time and start pose are assumed to be model A's (not confirmed).
+  wp_by_rounds_v21_eef:                      # received 2026-11-15, checkpoint-6000
+    arm: right
+    notes: >-
+      GR00T EEF model received 15 Nov, RIGHT arm, 6000 steps: ONE run opens the front, back and right flap in that order
+      (instruction "open the front, back and right flaps of the cardboard box", colleague's guide of 15 Nov).  Training data is
+      waypoint_by_rounds_v21_eef (on the colleague's cluster, not in the datasets folder); dataset link unknown.  Action steps
+      are consecutive frames of a 15 fps set (the mocap EEF models: every 2nd frame of 30 fps).
+  new_mocap_flaps_norm:                      # received 2026-11-16 (new_mocap_flaps_norm.tar), checkpoint-6000; training name flaps_k16_norm
+    arm: right
+    notes: >-
+      GR00T mocap EEF model received 16 Nov, RIGHT arm, 6000 steps, one instruction per flap.  NEW kind: it also takes the target flap
+      as an extra input (goal_onehot: front / back / right / left).  The colleague's command for it is "gr00t_real_infer.py
+      --model-type segmented --goal-onehot --execute --speed-scale 0.5" with his script version of 15 Nov, which is NOT the version
+      the hub's script run starts (and that version needs flap_monitor.py, which was not in the archive).  Training data is
+      flaps_k16_norm (on the colleague's cluster, not in the datasets folder); dataset link unknown.  Task texts, step time and
+      start pose are assumed to be the segmented models' (not confirmed).
+
+datasets: {}
+runs: {}
+
+links:
+  # Run -> model guesses.  rollout_config name (as recorded in the run's meta record) -> model id.
+  # GUESS: the rollout configs were used with the checkpoint that was current on that date.
+  rollout_config_models:
+    rollout_config.yaml: rebel_open_frontlid_real_12ep               # 2026-10-29 left-arm runs
+    rollout_config_right20.yaml: rebel_open_front_20ep               # 2026-11-03
+    rollout_config_right_3flaps.yaml: real_right_3flaps
+    rollout_config_right_3flaps_single.yaml: real_right_3flaps       # 2026-11-10
+    # the unified client's EEF configs (2026-11-14): the EEF models have no linked dataset, the run card lets the operator pick one
+    rollout_config_right_mocap_eef_clean.yaml: mocap_right_all_flaps_10ep_eef
+    rollout_config_right_mocap_eef_segmented.yaml: mocap_right_flaps_segmented_eef
+    rollout_config_right_new_mocap_eef_segmented.yaml: new_mocap_flaps_segmented_rebel_lid_eef   # 2026-11-15
+    rollout_config_right_wp_by_rounds_eef.yaml: wp_by_rounds_v21_eef                              # 2026-11-15 (colleague's guide)
+    rollout_config_right_new_mocap_norm_eef.yaml: new_mocap_flaps_norm                            # 2026-11-16 (goal_onehot model)
+  # gr00t_real_infer.py --model-type -> model id (see share/groot_report_20261109.md: B = clean, A = segmented)
+  real_infer_model_types:
+    clean: mocap_right_all_flaps_10ep_eef
+    segmented: mocap_right_flaps_segmented_eef

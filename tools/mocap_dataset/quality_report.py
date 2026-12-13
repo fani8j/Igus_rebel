@@ -136,12 +136,32 @@ def analyze(ep: Episode, sigma_s: float, arm: str, rules: dict) -> dict:
     }
 
 
-def check_videos(ep: Episode) -> dict:
+def video_row_totals(eps: list) -> dict:
+    """mp4 path -> number of parquet rows of ALL the given episodes that are stored in that file.  A v3.0 dataset keeps several
+    episodes in one mp4, so the frames of the file are compared with the rows of every episode in it, not with one episode."""
+    tot: dict = {}
+    for e in eps:
+        for _, (path, _) in e.videos.items():
+            tot[str(path)] = tot.get(str(path), 0) + len(e.timestamp)
+    return tot
+
+
+def check_videos(ep: Episode, totals: dict | None = None, packets: dict | None = None) -> dict:
+    """Per camera: video frames (packets, counted once per file when ``packets`` is a cache dict) against the expected rows:
+    the rows of all episodes sharing the file (``totals`` from :func:`video_row_totals`), else this episode's own rows."""
     from video_frames import count_packets
     out = {}
     for key, (path, _) in ep.videos.items():
-        n = count_packets(path)
-        out[key.split(".")[-1]] = {"frames": n, "matches_rows": n == len(ep.timestamp)}
+        k = str(path)
+        if packets is not None and k in packets:
+            n = packets[k]
+        else:
+            n = count_packets(path)
+            if packets is not None:
+                packets[k] = n
+        expected = totals[k] if totals and k in totals else len(ep.timestamp)
+        out[key.split(".")[-1]] = {"frames": n, "expected_rows": expected, "shared_file": expected != len(ep.timestamp),
+                                   "matches_rows": n == expected}
     return out
 
 
@@ -676,9 +696,10 @@ def main(argv=None) -> int:
     thumb_shorts = args.thumb_videos.split(",") if args.thumb_videos else ["head", f"wrist_{side}"]
     print(f"{len(eps)} episodes from {args.source_root}, arm {arm}")
     res = []
+    totals, packets = video_row_totals(eps), {}
     for e in eps:
         r = analyze(e, args.sigma_s, arm, rules)
-        r["videos"] = {} if args.no_thumbs else check_videos(e)
+        r["videos"] = {} if args.no_thumbs else check_videos(e, totals, packets)
         r["thumbs"] = {} if args.no_thumbs else thumbnails(e, thumb_shorts)
         if args.video_consistency:
             r["video_consistency"] = video_consistency(e, r, args.video_consistency)

@@ -1,0 +1,64 @@
+#!/usr/bin/env python3
+"""A few lines that behave like `ros2 bag record -o DIR topics...` towards the hub (TEST ONLY; no ROS).  Writes DIR/metadata.yaml when it gets SIGINT.
+Environment switches (set through the hub's base environment):
+  FAKE_BAG_MARK=<dir>     write <dir>/bag_argv.json, <dir>/bag_env.json at start; <dir>/bag_int / bag_term when SIGINT / SIGTERM arrive
+  FAKE_BAG_FAIL=1         print a line to stderr and exit 3 at once
+  FAKE_BAG_IGNORE_INT=1   ignore SIGINT (the hub escalates to SIGTERM)
+  FAKE_BAG_IGNORE_TERM=1  ignore SIGTERM too (the hub escalates to SIGKILL)
+"""
+import json
+import os
+import signal
+import sys
+import time
+from pathlib import Path
+
+argv = sys.argv[1:]
+mark = os.environ.get("FAKE_BAG_MARK")
+if mark:
+    Path(mark).mkdir(parents=True, exist_ok=True)
+    Path(mark, "bag_argv.json").write_text(json.dumps(sys.argv))
+    Path(mark, "bag_env.json").write_text(json.dumps({k: os.environ.get(k) for k in ("ROS_DOMAIN_ID", "ROS_LOCALHOST_ONLY", "ROS_DISCOVERY_SERVER")}))
+    Path(mark, "bag_pgid.json").write_text(json.dumps({"pid": os.getpid(), "pgid": os.getpgrp(), "sid": os.getsid(0)}))
+if os.environ.get("FAKE_BAG_FAIL") == "1":
+    print("fake ros2 bag: cannot record (test)", file=sys.stderr, flush=True)
+    raise SystemExit(3)
+if argv[:2] != ["bag", "record"] or "-o" not in argv:
+    print("fake ros2: expected: bag record -o DIR topics", file=sys.stderr)
+    raise SystemExit(2)
+out = Path(argv[argv.index("-o") + 1])
+topics = [a for a in argv[argv.index("-o") + 2:]]
+
+
+def write_bag():
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "fake_0.db3").write_bytes(b"x" * 4096)
+    tw = "\n".join(f"  - topic_metadata:\n      name: {t}\n      type: std_msgs/msg/String\n    message_count: {10 + i}" for i, t in enumerate(topics))
+    (out / "metadata.yaml").write_text("rosbag2_bagfile_information:\n  version: 5\n  storage_identifier: sqlite3\n  duration:\n    nanoseconds: 2500000000\n"
+                                       "  starting_time:\n    nanoseconds_since_epoch: 1700000000000000000\n  message_count: " + str(sum(10 + i for i in range(len(topics))))
+                                       + "\n  topics_with_message_count:\n" + tw + "\n")
+
+
+def on_int(signum, frame):
+    if mark:
+        Path(mark, "bag_int").write_text(str(time.time()))
+    write_bag()
+    os._exit(0)
+
+
+def on_term(signum, frame):
+    if mark:
+        Path(mark, "bag_term").write_text(str(time.time()))
+    os._exit(143)
+
+
+signal.signal(signal.SIGINT, signal.SIG_IGN if os.environ.get("FAKE_BAG_IGNORE_INT") == "1" else on_int)
+if os.environ.get("FAKE_BAG_IGNORE_TERM") == "1":
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+else:
+    signal.signal(signal.SIGTERM, on_term)
+if mark:
+    Path(mark, "bag_ready").write_text("1")
+print("[fake ros2 bag] recording", flush=True)
+while True:
+    time.sleep(0.05)

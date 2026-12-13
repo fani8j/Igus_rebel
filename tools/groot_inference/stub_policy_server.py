@@ -20,7 +20,15 @@ get_action validates the observation like Gr00tPolicy.check_observation PLUS the
   badshape  (1,16,5)
   slow      good, but sleeps --slow-s seconds first (longer than the client timeout)
 
+  j2high    good, but from step 4 on joint2 is 1.60 rad (above the EEF configs' 1.55 cap; the first_step / step gates fail too)
   ~/venvs/gr00t_client/bin/python stub_policy_server.py --mode good --port 5555
+
+Emulating other GR00T checkpoints (2026-11-14): --obs-video-keys head,wrist_right --video-keys head,wrist_right --video-size 640x480 (the keys / size the observation must have / the server announces)
+and --eef = a GR00T EEF checkpoint (rebel_lid_eef_config.py): get_modality_config announces state [single_arm, eef_9d] and action [single_arm,
+eef_9d]; get_action REQUIRES state eef_9d float32 (1,1,9) and checks it against the FK of the received single_arm joints (so a client that
+sends anything else than the FK of the measured joints is caught), and answers with BOTH keys: single_arm (1,16,6) and eef_9d (1,16,9) = FK of
+the chunk's joints plus --eef-gap-cm along x (the cross-check the client turns into its eef gap).  --delta-stride 2 announces the EEF checkpoints'
+action delta_indices (0, 2, ..., 30) instead of 0..15.
 
 --backend turbovla speaks the TurboVLA protocol instead (tools/turbovla_inference server, same ZeroMQ ROUTER + msgpack-numpy framing):
   ping -> {"status": "ok"};  reset -> {"status": "ok"};  get_modality_config -> {"backend": "turbovla", "cameras": [head, knife, wrist_left],
@@ -44,13 +52,19 @@ import json
 import time
 import traceback
 
+import sys
+from pathlib import Path
+
 import msgpack
 import msgpack_numpy as mnp
 import numpy as np
 import zmq
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))   # rebel_fk.py (EEF emulation)
+
 VIDEO_KEYS = ("head", "wrist_left")
 STATE_KEY = ACTION_KEY = "single_arm"
+EEF_KEY = "eef_9d"
 LANGUAGE_KEY = "annotation.human.task_description"
 VIDEO_SHAPE = (1, 1, 480, 640, 3)
 CHUNK = 16
@@ -78,23 +92,33 @@ def from_bytes(data):
     return msgpack.unpackb(data, object_hook=decode_hook, raw=False)
 
 
-def check_observation(obs, expect_instruction):
-    """Mirror of Gr00tPolicy.check_observation with the shapes this checkpoint needs."""
+def check_observation(obs, expect_instruction, video_keys=VIDEO_KEYS, video_shape=VIDEO_SHAPE, eef=False):
+    """Mirror of Gr00tPolicy.check_observation with the shapes this checkpoint needs (eef: also the eef_9d state, checked against the FK of single_arm)."""
     for m in ("video", "state", "language"):
         assert m in obs and isinstance(obs[m], dict), f"observation must contain dict {m!r}"
-    for k in VIDEO_KEYS:
+    for k in video_keys:
         assert k in obs["video"], f"video key {k!r} missing (have {list(obs['video'])})"
         v = obs["video"][k]
         assert isinstance(v, np.ndarray), f"video {k}: not a numpy array ({type(v)})"
         assert v.dtype == np.uint8, f"video {k}: dtype {v.dtype}, need uint8"
-        assert v.shape == VIDEO_SHAPE, f"video {k}: shape {v.shape}, need {VIDEO_SHAPE}"
-    extra = set(obs["video"]) - set(VIDEO_KEYS)
+        assert v.shape == tuple(video_shape), f"video {k}: shape {v.shape}, need {tuple(video_shape)}"
+    extra = set(obs["video"]) - set(video_keys)
     assert not extra, f"unexpected video keys {sorted(extra)}"
     assert STATE_KEY in obs["state"], f"state key {STATE_KEY!r} missing"
     s = obs["state"][STATE_KEY]
     assert isinstance(s, np.ndarray) and s.dtype == np.float32, f"state dtype {getattr(s, 'dtype', type(s))}, need float32"
     assert s.shape == (1, 1, 6), f"state shape {s.shape}, need (1,1,6)"
     assert np.isfinite(s).all(), "state not finite"
+    want_state = {STATE_KEY} | ({EEF_KEY} if eef else set())
+    assert set(obs["state"]) == want_state, f"state keys {sorted(obs['state'])}, need {sorted(want_state)}"
+    if eef:
+        e = obs["state"][EEF_KEY]
+        assert isinstance(e, np.ndarray) and e.dtype == np.float32, f"state {EEF_KEY} dtype {getattr(e, 'dtype', type(e))}, need float32"
+        assert e.shape == (1, 1, 9), f"state {EEF_KEY} shape {e.shape}, need (1,1,9)"
+        assert np.isfinite(e).all(), f"state {EEF_KEY} not finite"
+        from rebel_fk import eef_9d
+        want = eef_9d(s[0].astype(np.float32))[None]
+        assert np.allclose(e, want, atol=1e-5), f"state {EEF_KEY} is not the forward kinematics of the single_arm joints (max diff {np.abs(e - want).max():.2e})"
     lang = obs["language"].get(LANGUAGE_KEY)
     assert isinstance(lang, list) and len(lang) == 1 and isinstance(lang[0], list) and len(lang[0]) == 1 \
         and isinstance(lang[0][0], str), f"language must be [[str]], got {lang!r}"
@@ -152,6 +176,9 @@ class Stub:
         self.tv_arm = (0, 6) if args.tv_arm_channels == "none" else tuple(int(v) for v in args.tv_arm_channels.split(","))
         assert len(self.tv_arm) == 2 and self.tv_arm[1] - self.tv_arm[0] == 6, "--tv-arm-channels must be first,first+6 or none"
         self.logf = open(args.log, "a", buffering=1) if args.log else None
+        self.video_keys = tuple(k for k in args.obs_video_keys.split(",") if k)   # what the OBSERVATION must carry (--video-keys is only what is announced)
+        w, h = (int(v) for v in args.video_size.lower().split("x"))
+        self.video_shape = (1, 1, h, w, 3)
 
     def get_action_turbovla(self, observation, options=None):
         a = self.args
@@ -206,7 +233,7 @@ class Stub:
     def get_action(self, observation, options=None):
         a = self.args
         t0 = time.monotonic()
-        check_observation(observation, a.expect_instruction)
+        check_observation(observation, a.expect_instruction, self.video_keys, self.video_shape, a.eef)
         state = observation["state"][STATE_KEY][0, 0].astype(np.float64)
         self.n += 1
         mode = a.mode
@@ -230,7 +257,18 @@ class Stub:
             chunk = chunk - state
         elif mode == "badshape":
             chunk = chunk[:, :5]
+        elif mode == "j2high":
+            chunk = np.tile(state, (CHUNK, 1))
+            chunk[3:, 1] = 1.60
         out = chunk.astype(np.float32)[None]
+        action = {ACTION_KEY: out}
+        if a.eef:
+            from rebel_fk import eef_9d
+            e = eef_9d(np.nan_to_num(chunk, nan=0.0).astype(np.float32)).astype(np.float64)
+            e[:, 0] += a.eef_gap_cm / 100.0                      # the two heads disagree by this much along x
+            if mode == "eefnan":
+                e[2, 0] = np.nan
+            action[EEF_KEY] = e.astype(np.float32)[None]
         if self.logf:
             rec = {"n": self.n, "t": time.time(), "mode": mode, "state": state.tolist(), "chunk0": out[0, 0].tolist(),
                    "chunk_last": out[0, -1].tolist(), "instruction": observation["language"][LANGUAGE_KEY][0][0],
@@ -240,7 +278,9 @@ class Stub:
             for k, v in observation["video"].items():
                 np.save(f"{a.dump_obs}/{k}.npy", v[0, 0])
             np.save(f"{a.dump_obs}/state.npy", state)
-        return {ACTION_KEY: out}, {"stub": True, "mode": mode, "n": self.n}
+            if a.eef:
+                np.save(f"{a.dump_obs}/eef_state.npy", observation["state"][EEF_KEY][0, 0])
+        return action, {"stub": True, "mode": mode, "n": self.n}
 
 
 def main():
@@ -254,7 +294,7 @@ def main():
                     "'0,6' (left, default), '7,13' (right) or 'none' (not announced, left behaviour)")
     ap.add_argument("--tv-sha", default="stub" + "0" * 60, help="turbovla: checkpoint_sha256 announced by get_modality_config")
     ap.add_argument("--first-step-offset", type=float, default=0.0, help="turbovla: add this many rad to the controlled arm's joint1 in every chunk row (first_step gate tests)")
-    ap.add_argument("--mode", default="good", choices=["good", "fast", "static", "jump", "nan", "limit", "relative", "badshape", "slow"])
+    ap.add_argument("--mode", default="good", choices=["good", "fast", "static", "jump", "nan", "limit", "relative", "badshape", "slow", "j2high", "eefnan"])
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=5555)
     ap.add_argument("--target", default="0.45,0.85,1.35,0.15,1.4,0.15", help="good/fast: absolute joint1..6 target (rad)")
@@ -265,6 +305,11 @@ def main():
     ap.add_argument("--slow-first", type=int, default=0, help="slow mode: only the first N get_action calls are slow (0 = all)")
     ap.add_argument("--video-keys", default="head,wrist_left", help="what get_modality_config claims the checkpoint uses (to test the client cross-check)")
     ap.add_argument("--action-len", type=int, default=16, help="action horizon announced by get_modality_config")
+    ap.add_argument("--obs-video-keys", default="head,wrist_left", help="video keys the observation must carry (default head,wrist_left; --video-keys only changes what is ANNOUNCED)")
+    ap.add_argument("--video-size", default="640x480", help="WxH every video must have (default 640x480; the 3flaps joint checkpoint uses 640x360)")
+    ap.add_argument("--eef", action="store_true", help="emulate a GR00T EEF checkpoint: announce / require / answer eef_9d (see the docstring)")
+    ap.add_argument("--eef-gap-cm", type=float, default=0.5, help="--eef: the answered eef_9d differs from the FK of the chunk's joints by this many cm along x")
+    ap.add_argument("--delta-stride", type=int, default=1, help="announce action delta_indices 0, stride, 2*stride, ... (EEF checkpoints: 2)")
     ap.add_argument("--expect-instruction", default=None, help="reject observations whose language differs")
     ap.add_argument("--log", default=None, help="append one JSON line per get_action")
     ap.add_argument("--dump-obs", default=None, help="directory: save the last received images/state as .npy")
@@ -306,7 +351,9 @@ def main():
                     res["arm_channels"] = list(stub.tv_arm)
             elif ep == "get_modality_config":
                 mc = lambda keys, n: {"__ModalityConfig__": True, "as_json": json.dumps({"delta_indices": list(range(n)), "modality_keys": keys})}
-                res = {"video": mc(args.video_keys.split(","), 1), "state": mc([STATE_KEY], 1), "action": mc([ACTION_KEY], args.action_len),
+                mca = lambda keys, n, st: {"__ModalityConfig__": True, "as_json": json.dumps({"delta_indices": [i * st for i in range(n)], "modality_keys": keys})}
+                res = {"video": mc(args.video_keys.split(","), 1), "state": mc([EEF_KEY, STATE_KEY] if args.eef else [STATE_KEY], 1),
+                       "action": mca([EEF_KEY, ACTION_KEY] if args.eef else [ACTION_KEY], args.action_len, args.delta_stride),
                        "language": mc([LANGUAGE_KEY], 1)}
             elif ep == "get_action":
                 res = list((stub.get_action_turbovla if tv else stub.get_action)(**req.get("data", {})))

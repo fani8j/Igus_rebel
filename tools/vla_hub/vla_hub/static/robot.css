@@ -1,0 +1,41 @@
+/* Robot page layout (2026-11-19 UI review): owned by robot.js / script_run.js / policy.js.  Shared tokens live in style.css. */
+
+/* 1. the status strip: who controls the page and the state of the three things below; each chip scrolls to its section */
+.robot-strip { margin: var(--sp-2) 0 var(--sp-3); }
+.robot-strip .row { margin: 0.25rem 0; }
+.chip.chiplink { cursor: pointer; font: inherit; font-size: 0.9rem; font-weight: 500; line-height: 1.4; min-height: 0; }
+.chip.chiplink:hover { filter: brightness(0.97); text-decoration: underline; }
+.chip.chiplink:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* 3. the three ways to run: a plain ARIA tablist; the panels that are not shown stay in the DOM */
+.robot-tabs-card { padding-top: var(--sp-2); }
+.robot-tabs { display: flex; flex-wrap: wrap; gap: 2px; border-bottom: 1px solid var(--border-strong); margin-bottom: var(--sp-3); }
+.robot-tab { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 2.5rem; padding: 0 var(--sp-3); border: 1px solid transparent; border-bottom: 0; border-radius: var(--radius-s) var(--radius-s) 0 0;
+  background: transparent; color: var(--text-2); font: inherit; font-weight: 500; cursor: pointer; margin-bottom: -1px; }
+.robot-tab:hover { background: var(--surface-2); }
+.robot-tab.sel { background: var(--surface); color: var(--accent); border-color: var(--border-strong); border-bottom: 1px solid var(--surface); font-weight: 600; box-shadow: inset 0 2px 0 var(--accent); }
+.robot-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.robot-tab-running[hidden] { display: none; }
+.robot-tabpanel[hidden] { display: none; }
+/* a card inside a tab panel is the panel itself: no second frame */
+.robot-tabpanel > .card, .robot-tabpanel > #script-run-slot > .card { border: 0; padding: 0; margin: 0; background: transparent; }
+.robot-source { margin-top: var(--sp-3); }
+
+/* inference server card */
+#model-run-card .foreign .row { margin: 0.25rem 0; }
+#copy-line { margin: 0.25rem 0; }
+
+/* the shared mock stack row under the status strip; the job identity line; the (?) popover of VH.help */
+.mock-stack-row { margin: 0 0 var(--sp-3); padding: var(--sp-1) var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--surface); }
+.mock-stack-row[hidden] { display: none; }
+.mock-stack-row .row { margin: 0.25rem 0; }
+.job-identity .big { font-weight: 600; }
+#real-plan-only { margin: var(--sp-2) 0; }
+
+/* terminal script: the start area and the limitation line */
+.sr-start-area { margin-top: var(--sp-3); padding-top: var(--sp-2); border-top: 1px solid var(--border); }
+#script-run-card .sr-names h4 { margin: 0; font-size: 1rem; }
+#sr-checks > ul.checks { margin: 0.3rem 0; }
+
+/* real robot driver: one row */
+.rs-row h3 { margin: 0; }

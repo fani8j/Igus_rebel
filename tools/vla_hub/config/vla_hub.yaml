@@ -1,0 +1,78 @@
+# vla_hub configuration.  Everything below is the built-in default; delete or change entries as needed.
+# Override the whole file with the env var VLA_HUB_CONFIG=/path/to/other.yaml.
+# Paths may use ~; relative paths are relative to this file.  The data folders are only READ, with one exception: the page "Add a model" creates a NEW folder <groot_home>/checkpoints/<id> (GR00T) or <models_home>/<id> (ACT / LeRobot / DiT), never overwrites or deletes anything.
+
+# Drive that holds the data (used for the mounted/missing flag and for the default store location).
+drive_root: /media/farhan/My Passport/igus_nvidia
+
+# LeRobot datasets: <root>/<dataset> or <root>/<raw set>/<dataset> (meta/info.json marks a dataset).
+datasets_roots:
+  - /media/farhan/My Passport/igus_nvidia/datasets
+
+# TurboVLA training runs (<home>/<set>/[<variant>/]runs/<run>/launch-plan.json) and offline evals (<set>/eval/*).
+turbovla_home: /media/farhan/My Passport/igus_nvidia/turbovla
+
+# GR00T: checkpoints/, logs/offline_*.json, share/ (reports), videos/<run id>.mp4.
+groot_home: /media/farhan/My Passport/igus_nvidia/groot
+
+# Inference run folders written by tools/groot_inference/groot_ros_rollout.py (queries.jsonl) plus bag_* rosbag2 folders.
+rollout_runs_dirs:
+  - /media/farhan/My Passport/igus_nvidia/groot/runs
+
+# Logs of the colleague's gr00t_real_infer.py run from a terminal (different format, listed best-effort as kind gr00t_real_infer).  The runs the
+# hub itself starts (<store>/script_runs/) are listed too, without a pattern here.  The model of a log under guides/ is taken from a folder name
+# on its path that is a model id (never guessed from --model-type).
+real_infer_log_globs:
+  - /media/farhan/My Passport/igus_nvidia/groot/inference_code_*/*/real_infer_logs
+  - /media/farhan/My Passport/igus_nvidia/groot/guides/*/real_infer_logs
+  - /media/farhan/My Passport/igus_nvidia/groot/guides/*/*/real_infer_logs
+  - /media/farhan/My Passport/igus_nvidia/groot/guides/*/*/*/real_infer_logs
+
+# Terminal runs recorded by the operator's scripts: <root>/<model>/real_infer_logs and <root>/<group>/<model>/real_infer_logs hold the logs, the recorder folders
+# (<ts>_rec: videos, queries, events) and, next to them, trials/<session>/trials.jsonl with the operator's labels per flap.  Only read, never written.
+# The model of a run is the deepest folder name on its path below a root that is a model id; no match = the run stays unlinked.
+recorded_run_roots:
+  - ~/gr00t_models
+
+# Where "Add a model" puts models that are not GR00T (ACT / LeRobot policies, DiT): <models_home>/<id>/<step folder>/.  Default: <drive_root>/models.
+# models_home: /media/farhan/My Passport/igus_nvidia/models
+
+# Folders "Add a model" takes model archives (.tar, .tar.gz, .tgz, .zip) from, nowhere else; nothing in them is ever deleted.
+model_inbox_dirs:
+  - ~/Downloads
+
+# How many "Add a model" copies may run at the same time (whole number, 1 to 4, default 2).  Each one runs at low disk priority.
+model_import_max_parallel: 2
+
+# The repository (inference profiles in tools/turbovla_inference/profiles, rollout configs in tools/groot_inference).
+repo_root: /home/farhan/igus_rebel_ros2
+
+# Where vla_hub keeps its own files (catalog.yaml sidecar, scan cache, replay run records).
+# Not set here on purpose: default is <drive_root>/vla_hub, falling back to ~/.local/share/vla_hub when the drive is not
+# mounted or not writable (the UI then shows a banner).  Uncomment to force a location.
+# store_dir: /media/farhan/My Passport/igus_nvidia/vla_hub
+
+# Seed links (defaults for the sidecar; the sidecar always wins).
+seed_file: catalog.seed.yaml
+
+# Seconds a scan result is kept in memory before the folders are looked at again (a rescan is cheap on an idle drive, but takes
+# seconds while another job reads from the USB drive).  The hub's own writes (a saved note, a finished job) and the Refresh button
+# in the header rescan at once; runs written by a terminal script appear within 90 s.
+memo_ttl_s: 90.0
+
+# File the cutting UI (src/dual_cut_ui) writes its URL to; when it holds a valid local URL the header shows a "Cut" link.
+# Set to "" to disable the link.
+cut_ui_url_file: ~/.cache/dual_cut_ui/url
+
+# "Keep a copy on this computer": a GR00T model step can be copied from the drive to one of these folders with one click, and is then loaded
+# from the copy (about 6 minutes instead of 11; measured 2026-11-17: 5 min 41 s, the rest is the server environment, which is also read from the drive).  The drive stays the reference: a copy is used only while the drive files are unchanged.
+# A location is "not mounted" when requires_mount is not a mount point.  Nothing is copied or removed without a click.  Delete the section to switch the feature off.
+local_model_copies:
+  min_free_after_gb: 10          # free space that must remain on the location after a copy
+  locations:
+    - {key: system, label: "System SSD", path: ~/.local/share/vla_hub/models}
+    - {key: ssd2, label: "Second internal SSD (Windows data disk)", path: /media/farhan/FE7A74E27A7498DB/vla_hub_models, requires_mount: /media/farhan/FE7A74E27A7498DB}
+
+# Recorder videos (MPEG-4) are not playable in a browser: the hub makes one H.264 copy on the first request, in <store>/cache/rec_video (never next to the
+# source).  Size cap of that folder in GB; the oldest copies are deleted above it.
+rec_video_cache_gb: 5
