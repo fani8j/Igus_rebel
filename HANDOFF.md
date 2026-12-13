@@ -13,9 +13,16 @@
   checked in two runs (sequence: left side + right top; phases/top_first: left top + right side). Mock executed OK, real untested. Open: pre-existing
   plan/execute admission race (not fixed); dual right side offsets still 11 / 4.2 mm vs 6 / 6.5 in r57-r59 (operator will re-measure). See the same README.
 
-## 2026-12-13 Repo cleanup review (Astra in a copy, lead checked; NOTHING DELETED, operator approval pending)
-- `scan_results/repo_cleanup_20261212/REPORT.md` + `delete_A.sh` (default = list only; `--apply` moves 66 paths, 124 MB, to `~/repo_cleanup_archive_<time>`).
-  Build 31/31 and mock dual + single-arm motions OK without them. 146 modified + 121 untracked entries exist only in this checkout: commit or back up first.
+## 2026-12-13 Repo cleanup DONE (Astra tested in a copy, lead applied with operator approval; MOCK checks only)
+- Work committed first (29fbd668..c2ceb8da), cleanup 2e05b65d, local only, not pushed. Not in git: cad/, box/, export/, tools/lid_open_friend/, scan_results/ (ignored).
+- Moved to `~/repo_cleanup_archive_20261213_182137_290780`: 66 class A paths (caches, 9 .bak files, *_fixedsplit, *_ui, *_bt overlays) and
+  tools/left_arm_single_frozen_20261125, b, c, d. Deleted: build_step*/install_step* (unnumbered, 2-9). Removed 13 .claude/worktrees/agent-*
+  (their changes: `~/igus_backups/agent_worktrees_20261213`, restore-checked).
+- Kept on purpose: both *_sideprobe_* overlays, side-cut-stability worktree, frozen left tools e and f, tools/right_arm_single, the executor YAML .bak files.
+- Main install rebuilt (29 packages; robot programs byte-identical; backup `~/igus_backups/main_install_before_cleanup_rebuild_20261213`). Mock OK: dual full cut
+  left_max + fixed 70 %, both cut_start stops with return, single left/right top + side. Evidence `scan_results/repo_cleanup_20261212/` (REPORT.md, after_real_20261213/).
+- Old test scripts that source removed overlays no longer work: step_exec_20261125/*/env.sh, side_probe_raised_20261128 + side_probe_lateral_20261130 env.sh (step4),
+  fixed_split_20261212/tools/{stack,rr}.sh (use stack_main.sh), bt_hcut_20261111/tools/env.sh, dual_cut_ui_20261021/mock/env.sh.
 
 ## 2026-12-12 Detection: plain-language reject cause, lid tilt limit 6 deg, per-corner overhang check, SAM3 kept loaded (lead; Neon + Astra advised, operator "apply it"; MAIN INSTALL rebuilt ~12:40; detector start needed, real cell untested; UNCOMMITTED)
 - Why: 12-11 18:06-18:34 73 detections in a row were rejected on an OPEN lid (halves ~15-17 deg against each other) without saying so.
