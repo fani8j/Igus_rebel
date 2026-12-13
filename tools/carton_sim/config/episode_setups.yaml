@@ -1,0 +1,52 @@
+# Named setups for replaying the real lid_open episodes (replay_episode.py --setup NAME).
+# A setup = a box placement + a dict of dotted config overrides on top of config/carton.yaml (which is NOT changed: carton-only scenarios and tests depend on it).
+# Precedence: carton.yaml < setup < explicit --hold / --set / --box-pose (or python kwargs).
+# Tool: arm.gripper tool_c_lehf10 with arm.toolc10.jaw_mode closed and crush off are the carton.yaml / replay defaults already, so r5 does not repeat them; r6 sets arm.gripper tool_c_lehf20_r6 (its jaw_mode closed is the arm.toolc20 default).
+# Round 6 schema (all optional, r5 / legacy use none): box_pose: meta | [x, y, yaw]; box_size; start_open: round_history | dict; target_flap: meta | LidFront; head_camera / wrist_camera: {size, groups: [{name, until, ...}]}.
+default: r6_lehf20_443
+
+setups:
+  r5_lehf10:
+    description: "LEHF10 closed, lift -0.11, box 90 deg held, LidFront edge +3 mm"
+    # Validated in round 5 (README "Iteration 11"): real_0001 -> LidFront 205 deg, 0002 226, 0003 123, 0006 136; 0004 does not open.
+    # box (x, y, yaw_deg) for EVERY episode = right_front_cell.yaml box_pose_before (measured placement). The dataset meta.json box_pose (~37 deg yaw)
+    # is a value carried over from another cell and is wrong (the head images match 90 deg).
+    box_pose: [0.009, -0.6135, 90.0]
+    overrides:
+      arm.lift: -0.11                     # fitted: the taught joints fit lift -0.11 (relift note in right_front_cell.yaml), not the USD default -0.2003
+      scene.carton_hold: fixture          # ASSUMPTION: the real box did not slide (held like by a fixture); not measured
+      arm.collision: all                  # every link collides
+      carton.flap_gap: 0.012              # m, mid-surface distance of the two major flaps = 6 mm CLEAR seam (skins are 2 x 3 mm radius); matches the dataset box gap of 6 mm
+      carton.flap_edge_lift: {fmaj+: 0.003}   # ASSUMPTION, UNMEASURED: LidFront (far major flap) free edge raised 3 mm (warped board)
+  r6_lehf20_443:
+    description: "NEWER setup (11-16 / 11-18 episodes): LEHF20K2-48 closed + finger v2 rev 3, box 443x306x343, per-episode meta pose, lift -0.103, round-history flap state, boards"
+    # 55 + 15 episodes of lid_open (episodes_fast_443, episodes_3cams_fast_443). README "Round 6" says what is measured and what is assumed.
+    box_pose: meta                         # the camera-measured pose of each round (meta.json box_pose), NOT overridden (r5 overrode it)
+    box_size: {length: 0.443, width: 0.306, height: 0.343}   # nominal (meta source_box_size); the per-episode measured values scatter +-6 mm (perception)
+    start_open: round_history              # physical state: flaps opened by the earlier episodes of the same round (meta start_open is the sim convention, not the physical state)
+    target_flap: meta                      # the flap of meta.json (LidFront / LidBack / LidLeft / LidRight)
+    head_camera:               # fitted with fit_head_camera.py (cardboard-colour IoU, frame 0 of 4 episodes per group); the calibration yaml gives a sim box ~1.3x too big in these 640x480 images
+      size: [640, 480]
+      groups:
+        - {name: head_A_1116, until: "2026-11-17", hfov_deg: 83.55, T_world_optical: [[-0.9982, 0.04772, -0.03635, 0.09033], [0.05931, 0.69448, -0.71707, -0.25977], [-0.00898, -0.71793, -0.69606, 1.71557], [0.0, 0.0, 0.0, 1.0]]}      # IoU 0.35 -> 0.78
+        - {name: head_B_1118, hfov_deg: 85.00, T_world_optical: [[-0.99917, 0.02736, -0.03028, 0.08349], [0.04079, 0.69229, -0.72047, -0.26785], [0.00125, -0.7211, -0.69282, 1.70884], [0.0, 0.0, 0.0, 1.0]]}                           # IoU 0.39 -> 0.70
+    wrist_camera:              # fit_wrist_camera.py: finger-silhouette IoU (see README); the tilt differs between the two recording days
+      size: [640, 480]
+      groups:
+        - {name: wrist_A_1116, until: "2026-11-17", tilt_deg: 26.5, z0_mm: 22.0, hfov_deg: 46.0, roll_deg: 2.5}      # IoU ~0.75
+        - {name: wrist_B_1118, tilt_deg: 20.5, z0_mm: 22.0, hfov_deg: 46.0, roll_deg: 2.5}                            # IoU ~0.68
+    overrides:
+      arm.gripper: tool_c_lehf20_r6
+      arm.lift: -0.103                     # see README round 6 (verification); the planner's TOUCH_DZ 0.0973 -> -0.2003 + 0.0973
+      scene.lid_top_z: 1.078               # planner lid top: table 0.73 + 0.343 + 0.005
+      scene.carton_hold: fixture           # ASSUMPTION, as r5: the real box did not slide (the fixed placement)
+      arm.collision: all
+      carton.flap_gap: 0.012               # 6 mm CLEAR seam (mid-surface distance 12 mm), as r5
+      scene.boards:                        # ESTIMATED from the head images (back-projected board bases on the table, height 1.0 m guessed: the real boards run beyond the image top)
+        - {a: [0.29, -1.07], b: [-0.65, -1.00], height: 1.0, thickness: 0.01}
+        - {a: [0.29, -1.07], b: [0.47, -0.54], height: 1.0, thickness: 0.01}
+        - {a: [-0.65, -1.00], b: [-0.72, -0.54], height: 1.0, thickness: 0.01}
+  legacy:
+    description: "pre-round-5 behaviour: meta.json box pose, carton.yaml defaults"
+    box_pose: null                        # null = the dataset's meta.json box_pose
+    overrides: {}

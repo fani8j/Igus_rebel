@@ -281,6 +281,37 @@ def split_labels(uncut: Optional[Sequence[Sequence[float]]], window: Sequence[fl
             "clipped_uncut_mm": [p for q in clipped for p in intersect_intervals(uncut or [], q[0], q[1])]}
 
 
+def face_tape_state(truth_uncut: Optional[Sequence[Sequence[float]]], crossing_window: Optional[Sequence[float]],
+                    tape_window: Sequence[float], length_mm: Optional[float] = None, uncut_in_tape=None) -> dict:
+    """Face label rule (operator decision 2026-11-25): labels only on the tape itself, the hand-measured truth mm may overshoot.
+    state = "uncut" if the truth has any uncut interval overlapping the OLD crossing +-60 mm window (`crossing_window`; None -> the tape
+    window itself is used), else "cut".  uncut_mm = the whole tape window if uncut, cut_mm = the whole tape window if cut, ignore_mm = the
+    rest of [0, length_mm].  truth None -> state None, no labels."""
+    lo, hi = float(tape_window[0]), float(tape_window[1])
+    if truth_uncut is None:
+        return {"state": None, "uncut_mm": [], "cut_mm": [], "ignore_mm": []}
+    ref = crossing_window if crossing_window else tape_window
+    unc = bool(intersect_intervals(truth_uncut, float(ref[0]), float(ref[1])))
+    whole = [[lo, hi]]
+    ign = subtract_intervals([0.0, float(length_mm)], whole) if length_mm else []
+    if unc and uncut_in_tape not in (None, "whole"):
+        # partial (operator 2026-11-25): the uncut part inside the tape, read from the photo; the rest of the tape is cut
+        part = intersect_intervals(uncut_in_tape, lo, hi)
+        if part:
+            cut = subtract_intervals([lo, hi], part)
+            return {"state": "partial" if cut else "uncut", "uncut_mm": part, "cut_mm": cut, "ignore_mm": ign}
+    return {"state": "uncut" if unc else "cut", "uncut_mm": whole if unc else [], "cut_mm": [] if unc else whole, "ignore_mm": ign}
+
+
+def load_tape_annotations(derived: Optional[str]) -> dict:
+    """<derived>/tape_annotations.json (cut_inspection_tape_annotations/v1) -> {box: {line: annotation}}; {} if absent."""
+    try:
+        d = _read_json(os.path.join(derived or "", "tape_annotations.json"))
+    except (OSError, ValueError):
+        return {}
+    return d.get("boxes") or {} if isinstance(d, dict) else {}
+
+
 # ============================================================================================================ lines
 def _read_json(path: str):
     with open(path) as f:
@@ -515,11 +546,121 @@ def face_visible_range(view: dict, depth_mm: Optional[np.ndarray]) -> Optional[L
     return [s0 if lo == 0 else float(mms[lo]), s1 if hi >= len(mms) - 1 else float(mms[hi])]
 
 
+MANUAL_INSET_PX = 14.0        # depth is sampled this many pixels to the face side of a manual line
+MANUAL_PATCH = 3              # half size of the median patch (px)
+MANUAL_SAMPLES = 60
+MANUAL_MIN_VALID = 8
+
+
+def _backproject(K, depth_mm, x, y):
+    """Median of the valid depths in a (2*MANUAL_PATCH+1)^2 patch around (x, y) -> 3D point (mm, camera frame) or None."""
+    H, W = depth_mm.shape
+    u, v = int(round(x)), int(round(y))
+    p = depth_mm[max(0, v - MANUAL_PATCH):min(H, v + MANUAL_PATCH + 1), max(0, u - MANUAL_PATCH):min(W, u + MANUAL_PATCH + 1)]
+    p = p[p > 0]
+    if p.size < 3 or not (0 <= u < W and 0 <= v < H):
+        return None
+    z = float(np.median(p))
+    return np.array([(x - K[0][2]) / K[0][0] * z, (y - K[1][2]) / K[1][1] * z, z])
+
+
+def manual_face_view(base: dict, manual: dict, depth_mm: Optional[np.ndarray], n: int = 49) -> Optional[dict]:
+    """A face view from a hand-measured top edge: back_corner_px = the back end of the real top edge, tape_px = the tape's two side edges on it.
+    The line is the straight image line through the three points (total least squares; direction from the back corner towards the tape and
+    beyond), from the back corner to the image border.  mm along it: 3D distance from the back corner measured on the depth image (points a
+    few pixels to the face side of the edge, median patch, zeros skipped, quadratic fit through 0); without usable depth the resolved
+    line's median px_per_mm (mm_source says which).  Returns a view with source "manual_line", tape_window_mm = mm of the two tape points."""
+    W, H = base["size_wh"]
+    B = np.array(manual["back_corner_px"], float)
+    T = np.array(manual["tape_px"], float).reshape(2, 2)
+    P = np.vstack([B[None], T])
+    c = P.mean(0)
+    d = np.linalg.svd(P - c)[2][0]
+    if np.dot(T.mean(0) - B, d) < 0:
+        d = -d
+    d = d / np.linalg.norm(d)
+    origin = c + d * np.dot(B - c, d)                          # the back corner projected onto the fitted line
+    # distance to the image border along d
+    tmax = np.inf
+    for k, lim in ((0, W - 1.0), (1, H - 1.0)):
+        if d[k] > 1e-9:
+            tmax = min(tmax, (lim - origin[k]) / d[k])
+        elif d[k] < -1e-9:
+            tmax = min(tmax, (0.0 - origin[k]) / d[k])
+    if not np.isfinite(tmax) or tmax < 20:
+        return None
+    ts = np.linspace(0.0, tmax, n)
+    xy = origin[None] + ts[:, None] * d[None]
+    nrm = np.array([-d[1], d[0]])
+    if nrm[1] < 0:
+        nrm = -nrm                                             # the face is below the edge in the image (default side)
+    meta = base["meta"]
+    K = meta["camera_info"]["K"]
+    ppm_resolved = float(np.median(base["px_per_mm"])) if base.get("px_per_mm") else 2.0
+    mm_source, mm_of_t, zmed = "resolved_px_per_mm", (lambda t: np.asarray(t, float) / ppm_resolved), None
+    notes = []
+    if depth_mm is not None and depth_mm.ndim == 2 and depth_mm.shape[:2] == (H, W):
+        sides = []
+        for sgn in (1.0, -1.0):
+            pts = [_backproject(K, depth_mm, *(xy[i] + sgn * nrm * MANUAL_INSET_PX)) for i in range(n)]
+            sides.append(pts)
+        cnt = [sum(p is not None for p in s) for s in sides]
+        pts3 = sides[1] if cnt[1] > cnt[0] else sides[0]
+        valid = [i for i, p in enumerate(pts3) if p is not None]
+        if len(valid) >= MANUAL_MIN_VALID:
+            ref = pts3[valid[0]]
+            tv = ts[valid]
+            dist = np.array([np.linalg.norm(pts3[i] - ref) for i in valid])
+            # robust: drop samples whose depth is far from the median (background / other plane)
+            zs = np.array([pts3[i][2] for i in valid])
+            ok = np.abs(zs - np.median(zs)) <= 120.0
+            if ok.sum() >= MANUAL_MIN_VALID:
+                A = np.stack([tv[ok] - tv[ok][0], (tv[ok] - tv[ok][0]) ** 2], 1)
+                coef = np.linalg.lstsq(A, dist[ok], rcond=None)[0]
+                t0 = tv[ok][0]
+                fit = lambda t: coef[0] * (np.asarray(t, float) - t0) + coef[1] * (np.asarray(t, float) - t0) ** 2   # noqa: E731
+                tt = np.linspace(0, tmax, 50)
+                mm_t = fit(tt)
+                # offset so that the back corner (t = 0) is mm 0; must be increasing and plausible (0.3 .. 3 x the resolved scale)
+                off = float(fit(0.0))
+                mono = bool(np.all(np.diff(mm_t) > 0))
+                scale = (mm_t[-1] - off) / tmax if tmax else 0
+                if mono and 0.3 / ppm_resolved <= scale <= 3.0 / ppm_resolved:
+                    mm_source, mm_of_t = "depth", (lambda t, f=fit, o=off: f(t) - o)
+                    zmed = float(np.median(zs[ok]))
+                else:
+                    notes.append("depth fit implausible")
+            else:
+                notes.append("depth samples inconsistent")
+        else:
+            notes.append(f"only {len(valid)} depth samples")
+    else:
+        notes.append("no usable depth image")
+    mm_t = np.asarray(mm_of_t(ts), float)
+    mm_t[0] = 0.0
+    mm_max = float(mm_t[-1])
+    grid = np.linspace(0.0, mm_max, n)
+    t_grid = np.interp(grid, mm_t, ts)
+    line = [[float(origin[0] + t * d[0]), float(origin[1] + t * d[1])] for t in t_grid]
+    fx = float(K[0][0])
+    ppm = [fx / (zmed)] * n if zmed else [ppm_resolved] * n
+    t_tape = [float(np.dot(T[k] - origin, d)) for k in range(2)]
+    win = sorted(float(np.interp(t, ts, mm_t)) for t in t_tape)
+    resid = [float(abs(np.cross(d, p - origin))) for p in P]
+    return {**{k: base[k] for k in ("view", "line", "kind", "image", "size_wh", "meta")}, "span_mm": [0.0, mm_max], "line_px": line, "px_per_mm": ppm,
+            "source": "manual_line", "line_source": "manual_line", "refine": {}, "visible_mm": None, "mm_source": mm_source,
+            "mm_notes": notes, "manual_fit_residual_px": [round(r, 1) for r in resid], "tape_window_mm": [round(win[0], 1), round(win[1], 1)],
+            "tape_source": "manual_line"}
+
+
 def resolve_view(adir: str, view: str, truth_lines: Sequence[str] = ("top_seam", "left_face", "right_face"), write_cache: bool = False,
                  scene_image: Optional[str] = None, refine: bool = True,
-                 tape_half_mm: float = TAPE_HALF_MM) -> Optional[dict]:
+                 tape_half_mm: float = TAPE_HALF_MM, tape_annotation: Optional[dict] = None) -> Optional[dict]:
     """The line of one after photo with the best available geometry, or None (no meta / no line / unusable).  `scene_image` = a
-    replacement colour photo for the scene refinement (e.g. person removed; same size)."""
+    replacement colour photo for the scene refinement (e.g. person removed; same size).  `tape_annotation` (faces only) = the face's entry of
+    tape_annotations.json: {"tape_mm": [a, b]} replaces the tape window by the annotated extent (tape_source "annotated"), {"manual_line":
+    {...}} replaces the whole line (manual_face_view, source "manual_line").  Without it the window is crossing +- tape_half_mm
+    ("crossing_pm60").  "crossing_window_mm" always keeps the crossing window."""
     import cv2
     try:
         meta = _read_json(os.path.join(adir, view + "_meta.json"))
@@ -574,9 +715,24 @@ def resolve_view(adir: str, view: str, truth_lines: Sequence[str] = ("top_seam",
         snap_f = _read_json(os.path.join(adir, "snapshot.json"))
     except (OSError, ValueError):
         snap_f = None
-    return {"view": view, "line": line, "kind": "face", "image": image_rel, "size_wh": size, "span_mm": span, "line_px": pts,
-            "px_per_mm": ppm, "source": source, "line_source": src, "refine": info, "meta": meta, "visible_mm": vis,
-            "tape_window_mm": tape_window_mm(snap_f, line, span[1], tape_half_mm)}
+    cw0 = tape_window_mm(snap_f, line, span[1], TAPE_HALF_MM)             # the label rule always uses the +-60 mm window
+    cw = cw0 if tape_half_mm == TAPE_HALF_MM else tape_window_mm(snap_f, line, span[1], tape_half_mm)
+    out = {"view": view, "line": line, "kind": "face", "image": image_rel, "size_wh": size, "span_mm": span, "line_px": pts,
+           "px_per_mm": ppm, "source": source, "line_source": src, "refine": info, "meta": meta, "visible_mm": vis,
+           "tape_window_mm": cw, "crossing_window_mm": cw0, "tape_source": "crossing_pm60"}
+    ann = tape_annotation if isinstance(tape_annotation, dict) else {}
+    if isinstance(ann.get("manual_line"), dict):
+        try:
+            mv = manual_face_view(out, ann["manual_line"], dep)
+        except (KeyError, TypeError, ValueError, IndexError):
+            mv = None
+        if mv is not None:
+            mv["crossing_window_mm"] = cw0
+            return mv
+    elif ann.get("tape_mm") and len(ann["tape_mm"]) == 2 and float(ann["tape_mm"][1]) > float(ann["tape_mm"][0]):
+        out["tape_window_mm"] = [float(ann["tape_mm"][0]), float(ann["tape_mm"][1])]
+        out["tape_source"] = "annotated"
+    return out
 
 
 def view_public(v: dict) -> dict:

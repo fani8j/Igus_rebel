@@ -202,13 +202,13 @@ def test_make_overlays_on_a_synthetic_box(tmp_path):
     assert a["lines"]["top_seam"]["truth"].startswith("fully cut") and a["lines"]["top_seam"]["source"] in ("projected", "refined")
     b = json.loads((out / "box_b" / "index.json").read_text())
     assert b["lines"]["left_face"]["truth"] == "no truth" and b["lines"]["left_face"]["truth_uncut_mm"] is None
-    # red at the truth stretch, green elsewhere: look at the pixels of the masked photo next to the line points
+    # whole tape window red (rule: truth overlaps the crossing window): look at the pixels of the masked photo next to the line points
     raw, masked = cv2.imread(str(out / "box_a" / "left_face.jpg")), cv2.imread(str(out / "box_a" / "left_face_mask.jpg"))
     v = face_of(root / "box_a" / "after")
     x, y = M.mm_to_px(v, 171.0)
     xg, yg = M.mm_to_px(v, 130.0)                               # inside the tape window 110-230 (crossing 170); mm 50 is ignored (no label)
     pr, pg = masked[int(y), int(x)].astype(int), masked[int(yg), int(xg)].astype(int)
-    assert pr[2] > pr[1] + 40 and pg[1] > pg[2] + 20                                       # BGR: red resp. green
+    assert pr[2] > pr[1] + 40 and pg[2] > pg[1] + 40                                       # BGR: red both
     rb = cv2.imread(str(out / "box_b" / "left_face_mask.jpg"))
     assert np.abs(rb[int(y) + 5:int(y) + 15, int(x):int(x) + 40].astype(int) - cv2.imread(str(out / "box_b" / "left_face.jpg"))[int(y) + 5:int(y) + 15, int(x):int(x) + 40].astype(int)).max() < 8   # nothing drawn without truth
 
@@ -284,8 +284,9 @@ def test_resolve_view_carries_the_window_and_overlays_write_labels(tmp_path):
     lab = json.loads((out / "labels_tape.json").read_text())
     assert lab["schema"] == "cut_inspection_labels_tape/v1" and lab["tape_half_mm"] == 60.0
     lf = lab["boxes"]["box_a"]["left_face"]
-    assert lf["tape_window_mm"] == [110.0, 230.0] and lf["uncut_mm"] == [[160.0, 182.0]] and lf["ignore_mm"] == [[0.0, 110.0], [230.0, 300.0]]
-    assert lf["cut_mm"] == [[110.0, 160.0], [182.0, 230.0]] and lf["source"] == "truth.json ∩ tape window"
+    # new rule: truth 160-182 overlaps the crossing window 110-230 -> the whole tape window is uncut
+    assert lf["tape_window_mm"] == [110.0, 230.0] and lf["uncut_mm"] == [[110.0, 230.0]] and lf["ignore_mm"] == [[0.0, 110.0], [230.0, 300.0]]
+    assert lf["cut_mm"] == [] and lf["state"] == "uncut" and lf["truth_uncut_mm"] == [[160.0, 182.0]] and lf["tape_source"] == "crossing_pm60"
     ts = lab["boxes"]["box_a"]["top_seam"]
     assert ts["label_span_mm"] == [0.0, 1000.0] and ts["ignore_mm"] == [] and ts["cut_mm"] == [[0.0, 1000.0]]
     idx = json.loads((out / "box_a" / "index.json").read_text())
@@ -305,3 +306,83 @@ def test_face_without_snapshot_points_is_no_tape_window(tmp_path):
     assert MO.main(["--root", str(root), "--out", str(out)]) == 0
     lf = json.loads((out / "labels_tape.json").read_text())["boxes"]["box_a"]["left_face"]
     assert lf["status"] == "no_tape_window" and "uncut_mm" not in lf
+
+
+# ---------------------------------------------------------------------------------------------------------- tape annotations
+def test_annotation_overrides_the_window_and_keeps_the_crossing_window(tmp_path):
+    adir = face_box(tmp_path, "box_a", painted=False)
+    v = M.resolve_view(str(adir), "left_face", tape_annotation={"tape_mm": [140, 195]})
+    assert v["tape_window_mm"] == [140.0, 195.0] and v["tape_source"] == "annotated" and v["crossing_window_mm"] == [110.0, 230.0]
+    v = M.resolve_view(str(adir), "left_face")
+    assert v["tape_window_mm"] == [110.0, 230.0] and v["tape_source"] == "crossing_pm60"
+    v = M.resolve_view(str(adir), "left_face", tape_annotation={"tape_mm": [195, 140]})      # nonsense extent -> old behaviour
+    assert v["tape_source"] == "crossing_pm60"
+
+
+def test_face_tape_state_rule():
+    cw, tw = [110.0, 230.0], [140.0, 195.0]
+    s = M.face_tape_state([[160.0, 182.0]], cw, tw, 300.0)                  # truth inside the window -> whole tape uncut
+    assert s["state"] == "uncut" and s["uncut_mm"] == [tw] and s["cut_mm"] == [] and s["ignore_mm"] == [[0.0, 140.0], [195.0, 300.0]]
+    s = M.face_tape_state([[0.0, 300.0]], cw, tw, 300.0)                    # whole face uncut -> tape uncut
+    assert s["state"] == "uncut" and s["uncut_mm"] == [tw]
+    s = M.face_tape_state([[105.0, 112.0]], cw, tw, 300.0)                  # overlaps the OLD window only (not the tape) -> still uncut
+    assert s["state"] == "uncut"
+    s = M.face_tape_state([[10.0, 60.0]], cw, tw, 300.0)                    # truth outside the old window only -> cut
+    assert s["state"] == "cut" and s["cut_mm"] == [tw] and s["uncut_mm"] == []
+    s = M.face_tape_state([], cw, tw, 300.0)                                # fully cut
+    assert s["state"] == "cut"
+    assert M.face_tape_state([[230.0, 240.0]], cw, tw, 300.0)["state"] == "cut"           # touching only: no overlap
+    assert M.face_tape_state(None, cw, tw, 300.0)["state"] is None
+
+
+def test_make_overlays_uses_annotations_and_rule(tmp_path):
+    root, derived = tmp_path / "ds", tmp_path / "derived"
+    out = derived / "overlays"
+    root.mkdir()
+    face_box(root, "box_a")
+    derived.mkdir()
+    (derived / "tape_annotations.json").write_text(json.dumps({"schema": "cut_inspection_tape_annotations/v1",
+                                                                 "boxes": {"box_a": {"left_face": {"tape_mm": [140, 195]}}}}))
+    assert MO.main(["--root", str(root), "--out", str(out)]) == 0
+    lf = json.loads((out / "labels_tape.json").read_text())["boxes"]["box_a"]["left_face"]
+    assert lf["tape_window_mm"] == [140.0, 195.0] and lf["tape_source"] == "annotated" and lf["state"] == "uncut"
+    assert lf["uncut_mm"] == [[140.0, 195.0]] and lf["cut_mm"] == [] and lf["truth_uncut_mm"] == [[160.0, 182.0]]
+    assert lf["ignore_mm"] == [[0.0, 140.0], [195.0, 300.0]]
+    # truth only outside the crossing window -> cut
+    t = json.loads((root / "box_a" / "truth.json").read_text())
+    t["lines"]["left_face"]["uncut_mm"] = [[10.0, 40.0]]
+    (root / "box_a" / "truth.json").write_text(json.dumps(t))
+    assert MO.main(["--root", str(root), "--out", str(out)]) == 0
+    lf = json.loads((out / "labels_tape.json").read_text())["boxes"]["box_a"]["left_face"]
+    assert lf["state"] == "cut" and lf["cut_mm"] == [[140.0, 195.0]] and lf["uncut_mm"] == [] and lf["truth_uncut_mm"] == [[10.0, 40.0]]
+
+
+def test_manual_line_gives_mm_from_depth_and_falls_back(tmp_path):
+    """Face plane at a constant depth z = 400 mm, fx = 1000: 1 px = 0.4 mm along the edge -> 2.5 px per mm."""
+    adir = face_box(tmp_path, "box_a", painted=False)
+    W, H = SIZE
+    dep = np.full((H, W), 400, np.uint16)
+    cv2.imwrite(str(adir / "left_face_depth.png"), dep)
+    man = {"back_corner_px": [100.0, 200.0], "tape_px": [[300.0, 200.0], [500.0, 200.0]]}   # horizontal edge
+    v = M.resolve_view(str(adir), "left_face", tape_annotation={"manual_line": man})
+    assert v["source"] == "manual_line" and v["tape_source"] == "manual_line" and v["mm_source"] == "depth"
+    assert v["line_px"][0] == pytest.approx([100.0, 200.0], abs=0.5)
+    assert all(abs(p[1] - 200.0) < 0.5 for p in v["line_px"])                       # straight, along the edge
+    a, b = v["tape_window_mm"]
+    assert a == pytest.approx(200 * 0.4, rel=0.03) and b == pytest.approx(400 * 0.4, rel=0.03)
+    x, y = M.mm_to_px(v, 100.0)
+    assert x == pytest.approx(100 + 100 / 0.4, abs=4.0)                              # 100 mm = 250 px
+    assert v["span_mm"][1] == pytest.approx((W - 1 - 100) * 0.4, rel=0.03)           # to the image border
+    # no depth: scale by the resolved line's px/mm (4.0 here)
+    cv2.imwrite(str(adir / "left_face_depth.png"), np.zeros((H, W), np.uint16))
+    v = M.resolve_view(str(adir), "left_face", tape_annotation={"manual_line": man})
+    assert v["mm_source"] == "resolved_px_per_mm" and v["tape_window_mm"][0] == pytest.approx(200 / 4.0, rel=0.02)
+
+
+def test_face_tape_state_partial_from_photo():
+    st = M.face_tape_state([[177.0, 199.0]], [93.0, 213.0], [127.0, 172.0], 306.0, uncut_in_tape=[[150.0, 172.0]])
+    assert st["state"] == "partial" and st["uncut_mm"] == [[150.0, 172.0]] and st["cut_mm"] == [[127.0, 150.0]]
+    whole = M.face_tape_state([[0.0, 306.0]], [93.0, 213.0], [127.0, 172.0], 306.0, uncut_in_tape="whole")
+    assert whole["state"] == "uncut" and whole["uncut_mm"] == [[127.0, 172.0]] and whole["cut_mm"] == []
+    cut = M.face_tape_state([], [93.0, 213.0], [127.0, 172.0], 306.0, uncut_in_tape=[[150.0, 172.0]])
+    assert cut["state"] == "cut" and cut["uncut_mm"] == []          # the photo reading only applies to faces found uncut

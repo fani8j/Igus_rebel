@@ -1,0 +1,624 @@
+{
+ "unit": "m",
+ "frame": "link6",
+ "map": {
+  "M": [
+   [
+    0.0,
+    1.0,
+    0.0
+   ],
+   [
+    -1.0,
+    0.0,
+    0.0
+   ],
+   [
+    0.0,
+    0.0,
+    1.0
+   ]
+  ],
+  "T_mm": [
+   -1.5,
+   115.3,
+   131.5
+  ],
+  "doc": "x_6 = y_F - 1.5, y_6 = 115.3 - x_F, z_6 = z_F + 131.5 (mm), same as tool_c.json"
+ },
+ "jaw_stroke_per_side_mm": 24.0,
+ "optional": [],
+ "parts": {
+  "holder_flange": {
+   "body": "static",
+   "vis": "meshes/t20_holder_flange_vis.stl",
+   "col": [
+    "meshes/t20_holder_flange_c0.stl",
+    "meshes/t20_holder_flange_c1.stl",
+    "meshes/t20_holder_flange_c2.stl",
+    "meshes/t20_holder_flange_c3.stl",
+    "meshes/t20_holder_flange_c4.stl",
+    "meshes/t20_holder_flange_c5.stl",
+    "meshes/t20_holder_flange_c6.stl",
+    "meshes/t20_holder_flange_c7.stl",
+    "meshes/t20_holder_flange_c8.stl",
+    "meshes/t20_holder_flange_c9.stl",
+    "meshes/t20_holder_flange_c10.stl",
+    "meshes/t20_holder_flange_c11.stl"
+   ],
+   "mass": 0.08,
+   "volume_m3": 6.770534223984356e-05,
+   "watertight": true,
+   "pieces_volume_over_part_volume": 1.5393955307774128,
+   "bbox_m": [
+    [
+     -0.0355,
+     -0.0537,
+     0.0527
+    ],
+    [
+     0.0407,
+     0.0747,
+     0.098655
+    ]
+   ],
+   "src": "cad/yahboom_gripper_mount_lehf20/stl/holder_flange_saddle47_trimmed.stl"
+  },
+  "holder_knife": {
+   "body": "static",
+   "vis": "meshes/t20_holder_knife_vis.stl",
+   "col": [
+    "meshes/t20_holder_knife_c0.stl",
+    "meshes/t20_holder_knife_c1.stl",
+    "meshes/t20_holder_knife_c2.stl",
+    "meshes/t20_holder_knife_c3.stl",
+    "meshes/t20_holder_knife_c4.stl",
+    "meshes/t20_holder_knife_c5.stl",
+    "meshes/t20_holder_knife_c6.stl",
+    "meshes/t20_holder_knife_c7.stl",
+    "meshes/t20_holder_knife_c8.stl",
+    "meshes/t20_holder_knife_c9.stl",
+    "meshes/t20_holder_knife_c10.stl",
+    "meshes/t20_holder_knife_c11.stl"
+   ],
+   "mass": 0.08,
+   "volume_m3": 0.0002303842377424381,
+   "watertight": false,
+   "pieces_volume_over_part_volume": 0.8876160195044658,
+   "bbox_m": [
+    [
+     -0.067823,
+     0.0503,
+     -0.017612
+    ],
+    [
+     0.019915,
+     0.105486,
+     0.100519
+    ]
+   ],
+   "src": "cad/yahboom_gripper_mount_lehf20/ref/holder_knife.stl"
+  },
+  "cover_plate": {
+   "body": "static",
+   "vis": "meshes/t20_cover_plate_vis.stl",
+   "col": [
+    "meshes/t20_cover_plate_c0.stl"
+   ],
+   "mass": 0.012,
+   "volume_m3": 2.1168165084313117e-05,
+   "watertight": true,
+   "pieces_volume_over_part_volume": 1.120035590138877,
+   "bbox_m": [
+    [
+     -0.06783,
+     0.105486,
+     -0.017593
+    ],
+    [
+     0.019899,
+     0.110986,
+     0.100537
+    ]
+   ],
+   "src": "cad/yahboom_gripper_mount_lehf20/ref/cover_plate.stl"
+  },
+  "gemini_bracket": {
+   "body": "static",
+   "vis": "meshes/t20_gemini_bracket_vis.stl",
+   "col": [
+    "meshes/t20_gemini_bracket_c0.stl",
+    "meshes/t20_gemini_bracket_c1.stl",
+    "meshes/t20_gemini_bracket_c2.stl",
+    "meshes/t20_gemini_bracket_c3.stl",
+    "meshes/t20_gemini_bracket_c4.stl"
+   ],
+   "mass": 0.02,
+   "volume_m3": 3.2767795940276294e-05,
+   "watertight": true,
+   "pieces_volume_over_part_volume": 2.43260079483272,
+   "bbox_m": [
+    [
+     -0.034051,
+     0.0599,
+     -0.026004
+    ],
+    [
+     0.027546,
+     0.126,
+     0.028158
+    ]
+   ],
+   "src": "cad/yahboom_gripper_mount_lehf20/ref/gemini_bracket.stl"
+  },
+  "gemini_cradle": {
+   "body": "static",
+   "vis": "meshes/t20_gemini_cradle_vis.stl",
+   "col": [
+    "meshes/t20_gemini_cradle_c0.stl",
+    "meshes/t20_gemini_cradle_c1.stl",
+    "meshes/t20_gemini_cradle_c2.stl"
+   ],
+   "mass": 0.01,
+   "volume_m3": 1.5404094543465427e-05,
+   "watertight": true,
+   "pieces_volume_over_part_volume": 3.342199174669265,
+   "bbox_m": [
+    [
+     -0.007607,
+     0.0647,
+     -0.02224
+    ],
+    [
+     0.038911,
+     0.1193,
+     0.012593
+    ]
+   ],
+   "src": "cad/yahboom_gripper_mount_lehf20/ref/gemini_cradle.stl"
+  },
+  "gemini_305": {
+   "body": "static",
+   "vis": "meshes/t20_gemini_305_vis.stl",
+   "col": [
+    "meshes/t20_gemini_305_c0.stl"
+   ],
+   "mass": 0.08,
+   "volume_m3": 4.057199798982466e-05,
+   "watertight": true,
+   "pieces_volume_over_part_volume": 1.0,
+   "bbox_m": [
+    [
+     -0.006978,
+     0.071,
+     -0.019492
+    ],
+    [
+     0.040074,
+     0.113,
+     0.015361
+    ]
+   ],
+   "src": "cad/yahboom_gripper_mount_lehf20/ref/gemini_305.stl"
+  },
+  "knife": {
+   "body": "static",
+   "vis": "meshes/t20_knife_vis.stl",
+   "col": [
+    "meshes/t20_knife_c0.stl"
+   ],
+   "mass": 0.12,
+   "volume_m3": 9.632188084534232e-05,
+   "watertight": true,
+   "pieces_volume_over_part_volume": 1.0914199068370225,
+   "bbox_m": [
+    [
+     -0.057409,
+     0.078999,
+     -0.008162
+    ],
+    [
+     0.054416,
+     0.104999,
+     0.167833
+    ]
+   ],
+   "src": "cad/yahboom_gripper_mount_lehf20/ref/knife.stl"
+  },
+  "yahboom_mount": {
+   "body": "static",
+   "vis": "meshes/t20_yahboom_mount_vis.stl",
+   "col": [
+    "meshes/t20_yahboom_mount_c0.stl",
+    "meshes/t20_yahboom_mount_c1.stl",
+    "meshes/t20_yahboom_mount_c2.stl",
+    "meshes/t20_yahboom_mount_c3.stl"
+   ],
+   "mass": 0.012,
+   "volume_m3": 1.6012162994800598e-05,
+   "watertight": true,
+   "pieces_volume_over_part_volume": 2.762313873694404,
+   "bbox_m": [
+    [
+     -0.041,
+     -0.029,
+     0.09935
+    ],
+    [
+     0.0272,
+     0.0296,
+     0.1357
+    ]
+   ],
+   "src": "cad/yahboom_gripper_mount_lehf20/stl/yahboom_gripper_mount_lehf20.stl"
+  },
+  "yahboom_cradle": {
+   "body": "static",
+   "vis": "meshes/t20_yahboom_cradle_vis.stl",
+   "col": [
+    "meshes/t20_yahboom_cradle_c0.stl",
+    "meshes/t20_yahboom_cradle_c1.stl"
+   ],
+   "mass": 0.006,
+   "volume_m3": 8.660421770310773e-06,
+   "watertight": true,
+   "pieces_volume_over_part_volume": 2.882705611008957,
+   "bbox_m": [
+    [
+     -0.043255,
+     -0.0222,
+     0.109615
+    ],
+    [
+     -0.017902,
+     0.0228,
+     0.14869
+    ]
+   ],
+   "src": "cad/yahboom_gripper_mount_lehf20/data/cradle_C.stl"
+  },
+  "yahboom_camera": {
+   "body": "static",
+   "vis": "meshes/t20_yahboom_camera_vis.stl",
+   "col": [
+    "meshes/t20_yahboom_camera_c0.stl",
+    "meshes/t20_yahboom_camera_c1.stl"
+   ],
+   "mass": 0.02,
+   "volume_m3": 6.457161633629511e-06,
+   "watertight": true,
+   "pieces_volume_over_part_volume": 3.346390379903376,
+   "bbox_m": [
+    [
+     -0.054207,
+     -0.0157,
+     0.113713
+    ],
+    [
+     -0.019146,
+     0.0163,
+     0.144247
+    ]
+   ],
+   "src": "cad/yahboom_gripper_mount_lehf20/data/camera_C.stl"
+  },
+  "lehf20_body": {
+   "body": "static",
+   "vis": "meshes/t20_lehf20_body_vis.stl",
+   "col": [
+    "meshes/t20_lehf20_body_c0.stl"
+   ],
+   "mass": 0.4,
+   "volume_m3": 0.0003553662944680287,
+   "watertight": false,
+   "pieces_volume_over_part_volume": 1.0,
+   "bbox_m": [
+    [
+     -0.0497,
+     -0.0634,
+     0.06435
+    ],
+    [
+     0.029,
+     0.0946,
+     0.09935
+    ]
+   ],
+   "src": "cad/yahboom_gripper_mount_lehf20/ref/asm20/lehf20_body_open0.stl"
+  },
+  "jaw1": {
+   "body": "jaw1",
+   "vis": "meshes/t20_jaw1_vis.stl",
+   "col": [
+    "meshes/t20_jaw1_c0.stl",
+    "meshes/t20_jaw1_c1.stl",
+    "meshes/t20_jaw1_c2.stl",
+    "meshes/t20_jaw1_c3.stl",
+    "meshes/t20_jaw1_c4.stl",
+    "meshes/t20_jaw1_c5.stl",
+    "meshes/t20_jaw1_c6.stl",
+    "meshes/t20_jaw1_c7.stl",
+    "meshes/t20_jaw1_c8.stl",
+    "meshes/t20_jaw1_c9.stl",
+    "meshes/t20_jaw1_c10.stl",
+    "meshes/t20_jaw1_c11.stl"
+   ],
+   "mass": 0.033,
+   "volume_m3": 4.267227808042113e-06,
+   "watertight": true,
+   "pieces_volume_over_part_volume": 1.0394676379854164,
+   "bbox_m": [
+    [
+     -0.054,
+     -0.036,
+     0.07185
+    ],
+    [
+     -0.0418,
+     0.0298,
+     0.09185
+    ]
+   ],
+   "src": "cad/yahboom_gripper_mount_lehf20/ref/asm20/lehf20_jaw1_open0.stl",
+   "collision": "CoACD threshold 0.03 max_hulls 12 seed 0 (extract_tool_c_lehf20.py --coacd-only)"
+  },
+  "finger_0": {
+   "body": "jaw1",
+   "vis": "meshes/t20_finger_0_vis.stl",
+   "col": [
+    "meshes/t20_finger_0_c0.stl",
+    "meshes/t20_finger_0_c1.stl",
+    "meshes/t20_finger_0_c2.stl",
+    "meshes/t20_finger_0_c3.stl",
+    "meshes/t20_finger_0_c4.stl",
+    "meshes/t20_finger_0_c5.stl",
+    "meshes/t20_finger_0_c6.stl",
+    "meshes/t20_finger_0_c7.stl",
+    "meshes/t20_finger_0_c8.stl",
+    "meshes/t20_finger_0_c9.stl",
+    "meshes/t20_finger_0_c10.stl",
+    "meshes/t20_finger_0_c11.stl",
+    "meshes/t20_finger_0_c12.stl",
+    "meshes/t20_finger_0_c13.stl",
+    "meshes/t20_finger_0_c14.stl",
+    "meshes/t20_finger_0_c15.stl"
+   ],
+   "mass": 0.0274,
+   "volume_m3": 1.8660817000790078e-05,
+   "watertight": true,
+   "pieces_volume_over_part_volume": 1.048196256261704,
+   "bbox_m": [
+    [
+     -0.11515,
+     -0.001615,
+     0.06335
+    ],
+    [
+     -0.054,
+     0.029485,
+     0.10035
+    ]
+   ],
+   "src": "cad/yahboom_gripper_mount_lehf20/ref/asm20/finger20_0_open0.stl",
+   "collision": "CoACD threshold 0.05 max_hulls 16 seed 0 (extract_tool_c_lehf20.py --coacd-only)"
+  },
+  "jaw2": {
+   "body": "jaw2",
+   "vis": "meshes/t20_jaw2_vis.stl",
+   "col": [
+    "meshes/t20_jaw2_c0.stl",
+    "meshes/t20_jaw2_c1.stl",
+    "meshes/t20_jaw2_c2.stl",
+    "meshes/t20_jaw2_c3.stl",
+    "meshes/t20_jaw2_c4.stl",
+    "meshes/t20_jaw2_c5.stl",
+    "meshes/t20_jaw2_c6.stl",
+    "meshes/t20_jaw2_c7.stl",
+    "meshes/t20_jaw2_c8.stl",
+    "meshes/t20_jaw2_c9.stl",
+    "meshes/t20_jaw2_c10.stl",
+    "meshes/t20_jaw2_c11.stl"
+   ],
+   "mass": 0.033,
+   "volume_m3": 4.267227848193604e-06,
+   "watertight": true,
+   "pieces_volume_over_part_volume": 1.1360449112960846,
+   "bbox_m": [
+    [
+     -0.054,
+     -0.0282,
+     0.07185
+    ],
+    [
+     -0.0418,
+     0.0376,
+     0.09185
+    ]
+   ],
+   "src": "cad/yahboom_gripper_mount_lehf20/ref/asm20/lehf20_jaw2_open0.stl",
+   "collision": "CoACD threshold 0.03 max_hulls 12 seed 0 (extract_tool_c_lehf20.py --coacd-only)"
+  },
+  "finger_1": {
+   "body": "jaw2",
+   "vis": "meshes/t20_finger_1_vis.stl",
+   "col": [
+    "meshes/t20_finger_1_c0.stl",
+    "meshes/t20_finger_1_c1.stl",
+    "meshes/t20_finger_1_c2.stl",
+    "meshes/t20_finger_1_c3.stl",
+    "meshes/t20_finger_1_c4.stl",
+    "meshes/t20_finger_1_c5.stl",
+    "meshes/t20_finger_1_c6.stl",
+    "meshes/t20_finger_1_c7.stl",
+    "meshes/t20_finger_1_c8.stl",
+    "meshes/t20_finger_1_c9.stl",
+    "meshes/t20_finger_1_c10.stl",
+    "meshes/t20_finger_1_c11.stl",
+    "meshes/t20_finger_1_c12.stl",
+    "meshes/t20_finger_1_c13.stl",
+    "meshes/t20_finger_1_c14.stl",
+    "meshes/t20_finger_1_c15.stl"
+   ],
+   "mass": 0.0274,
+   "volume_m3": 1.866081727833676e-05,
+   "watertight": true,
+   "pieces_volume_over_part_volume": 1.085277257733417,
+   "bbox_m": [
+    [
+     -0.11515,
+     -0.027885,
+     0.06335
+    ],
+    [
+     -0.054,
+     0.003215,
+     0.10035
+    ]
+   ],
+   "src": "cad/yahboom_gripper_mount_lehf20/ref/asm20/finger20_1_open0.stl",
+   "collision": "CoACD threshold 0.05 max_hulls 16 seed 0 (extract_tool_c_lehf20.py --coacd-only)"
+  }
+ },
+ "camera": {
+  "tilt_deg": 20.5,
+  "hinge_P_F_mm": [
+   115.0,
+   -30.0,
+   -2.8
+  ],
+  "C_to_F": "x_F = R_tilt(t) x_c + P, R_tilt columns x_c=(1,0,0), y_c=(0,-sin t,cos t), z_c=(0,-cos t,-sin t)",
+  "note": "frame C: +z_c = lens axis; the cradle / board meshes in the model are baked at this tilt (the render camera in cam_utils uses its own tilt parameter)"
+ },
+ "bodies": {
+  "static": {
+   "mass": 0.8400000000000001,
+   "com": [
+    -0.006387027317450937,
+    0.03720536063468457,
+    0.06430621923521765
+   ],
+   "inertia_about_com": [
+    [
+     0.00334877481154367,
+     -8.08201280299839e-05,
+     9.956450353693449e-06
+    ],
+    [
+     -8.08201280299839e-05,
+     0.0015865660887584595,
+     0.000791563478823818
+    ],
+    [
+     9.956450353693449e-06,
+     0.000791563478823818,
+     0.0026927706347555447
+    ]
+   ]
+  },
+  "jaw1": {
+   "mass": 0.0604,
+   "com": [
+    -0.06290510126787512,
+    0.011954518096034709,
+    0.08291104130815896
+   ],
+   "inertia_about_com": [
+    [
+     1.1637563945481488e-05,
+     1.1640080173319196e-06,
+     -1.1281951197029245e-06
+    ],
+    [
+     1.1640080173319196e-06,
+     2.66295242438919e-05,
+     1.0056827445835102e-06
+    ],
+    [
+     -1.1281951197029245e-06,
+     1.0056827445835102e-06,
+     3.224586420461447e-05
+    ]
+   ]
+  },
+  "jaw2": {
+   "mass": 0.0604,
+   "com": [
+    -0.06290510177548432,
+    -0.010354518134270132,
+    0.08078895625237675
+   ],
+   "inertia_about_com": [
+    [
+     1.163756391924171e-05,
+     -1.1640081833609349e-06,
+     1.1281960036317496e-06
+    ],
+    [
+     -1.1640081833609349e-06,
+     2.662952531282473e-05,
+     1.0056827839045624e-06
+    ],
+    [
+     1.1281960036317496e-06,
+     1.0056827839045624e-06,
+     3.2245865107165795e-05
+    ]
+   ]
+  }
+ },
+ "tip_mm": {
+  "0": {
+   "x_tip_mm": -115.1500015258789,
+   "tip_center_mm": [
+    -115.1500015258789,
+    0.7999999999999972,
+    81.8499984741211
+   ],
+   "gap_mm": -4.82904052734375
+  },
+  "24": {
+   "x_tip_mm": -115.1500015258789,
+   "tip_center_mm": [
+    -115.1500015258789,
+    0.7999999999999972,
+    81.8499984741211
+   ],
+   "gap_mm": 19.17095947265625
+  },
+  "48": {
+   "x_tip_mm": -115.1500015258789,
+   "tip_center_mm": [
+    -115.1500015258789,
+    0.7999999999999972,
+    81.8499984741211
+   ],
+   "gap_mm": 43.17095947265625
+  }
+ },
+ "v2_check": {
+  "finger_0_v2stl_vs_asm20_bbox_diff_mm": [
+   [
+    -0.0,
+    0.0,
+    0.0
+   ],
+   [
+    0.0,
+    0.0,
+    -0.0
+   ]
+  ],
+  "finger_1_v2stl_vs_asm20_bbox_diff_mm": [
+   [
+    -0.0,
+    0.0,
+    0.0
+   ],
+   [
+    0.0,
+    0.0,
+    -0.0
+   ]
+  ]
+ }
+}

@@ -1,0 +1,749 @@
+{
+ "unit": "m",
+ "frame": "link6",
+ "map": {
+  "M": [
+   [
+    0.0,
+    1.0,
+    0.0
+   ],
+   [
+    -1.0,
+    0.0,
+    0.0
+   ],
+   [
+    0.0,
+    0.0,
+    1.0
+   ]
+  ],
+  "T_mm": [
+   -1.5,
+   115.3,
+   131.5
+  ],
+  "doc": "x_6 = y_F - 1.5, y_6 = 115.3 - x_F, z_6 = z_F + 131.5 (mm), same as tool_c.json"
+ },
+ "smc_to_F_mm": {
+  "x_F": "x_s + 114.5",
+  "y_F": "-z_s - 6.5",
+  "z_F": "y_s - 36.2"
+ },
+ "jaw_stroke_per_side_mm": 16.0,
+ "optional": [
+  "paddle"
+ ],
+ "parts": {
+  "holder_flange": {
+   "body": "static",
+   "vis": "meshes/t10_holder_flange_vis.stl",
+   "col": [
+    "meshes/t10_holder_flange_c0.stl",
+    "meshes/t10_holder_flange_c1.stl",
+    "meshes/t10_holder_flange_c2.stl",
+    "meshes/t10_holder_flange_c3.stl",
+    "meshes/t10_holder_flange_c4.stl",
+    "meshes/t10_holder_flange_c5.stl",
+    "meshes/t10_holder_flange_c6.stl",
+    "meshes/t10_holder_flange_c7.stl",
+    "meshes/t10_holder_flange_c8.stl",
+    "meshes/t10_holder_flange_c9.stl",
+    "meshes/t10_holder_flange_c10.stl",
+    "meshes/t10_holder_flange_c11.stl"
+   ],
+   "mass": 0.08,
+   "volume_m3": 8.483902311920838e-05,
+   "watertight": true,
+   "pieces_volume_over_part_volume": 1.4619859630484862,
+   "bbox_m": [
+    [
+     -0.0615,
+     -0.0907,
+     0.0527
+    ],
+    [
+     0.0407,
+     0.0747,
+     0.098655
+    ]
+   ],
+   "src": "npz:holder_flange"
+  },
+  "holder_knife": {
+   "body": "static",
+   "vis": "meshes/t10_holder_knife_vis.stl",
+   "col": [
+    "meshes/t10_holder_knife_c0.stl",
+    "meshes/t10_holder_knife_c1.stl",
+    "meshes/t10_holder_knife_c2.stl",
+    "meshes/t10_holder_knife_c3.stl",
+    "meshes/t10_holder_knife_c4.stl",
+    "meshes/t10_holder_knife_c5.stl",
+    "meshes/t10_holder_knife_c6.stl",
+    "meshes/t10_holder_knife_c7.stl",
+    "meshes/t10_holder_knife_c8.stl",
+    "meshes/t10_holder_knife_c9.stl",
+    "meshes/t10_holder_knife_c10.stl",
+    "meshes/t10_holder_knife_c11.stl"
+   ],
+   "mass": 0.08,
+   "volume_m3": 7.34593559451336e-05,
+   "watertight": true,
+   "pieces_volume_over_part_volume": 2.8148536983842094,
+   "bbox_m": [
+    [
+     -0.067823,
+     0.0503,
+     -0.017612
+    ],
+    [
+     0.019915,
+     0.105486,
+     0.100519
+    ]
+   ],
+   "src": "npz:holder_knife"
+  },
+  "cover_plate": {
+   "body": "static",
+   "vis": "meshes/t10_cover_plate_vis.stl",
+   "col": [
+    "meshes/t10_cover_plate_c0.stl"
+   ],
+   "mass": 0.012,
+   "volume_m3": 2.117038972909142e-05,
+   "watertight": true,
+   "pieces_volume_over_part_volume": 1.1199179388586062,
+   "bbox_m": [
+    [
+     -0.06783,
+     0.105486,
+     -0.017593
+    ],
+    [
+     0.019899,
+     0.110986,
+     0.100537
+    ]
+   ],
+   "src": "npz:cover_plate"
+  },
+  "gemini_bracket": {
+   "body": "static",
+   "vis": "meshes/t10_gemini_bracket_vis.stl",
+   "col": [
+    "meshes/t10_gemini_bracket_c0.stl",
+    "meshes/t10_gemini_bracket_c1.stl",
+    "meshes/t10_gemini_bracket_c2.stl",
+    "meshes/t10_gemini_bracket_c3.stl",
+    "meshes/t10_gemini_bracket_c4.stl"
+   ],
+   "mass": 0.02,
+   "volume_m3": 3.275943202710087e-05,
+   "watertight": true,
+   "pieces_volume_over_part_volume": 2.4584738055470305,
+   "bbox_m": [
+    [
+     -0.034051,
+     0.0599,
+     -0.026004
+    ],
+    [
+     0.027514,
+     0.126,
+     0.028158
+    ]
+   ],
+   "src": "npz:gemini_bracket"
+  },
+  "gemini_cradle": {
+   "body": "static",
+   "vis": "meshes/t10_gemini_cradle_vis.stl",
+   "col": [
+    "meshes/t10_gemini_cradle_c0.stl",
+    "meshes/t10_gemini_cradle_c1.stl",
+    "meshes/t10_gemini_cradle_c2.stl"
+   ],
+   "mass": 0.01,
+   "volume_m3": 1.5404441832886494e-05,
+   "watertight": true,
+   "pieces_volume_over_part_volume": 3.341619227606026,
+   "bbox_m": [
+    [
+     -0.007603,
+     0.0647,
+     -0.022235
+    ],
+    [
+     0.038907,
+     0.1193,
+     0.012589
+    ]
+   ],
+   "src": "npz:gemini_cradle"
+  },
+  "gemini_305": {
+   "body": "static",
+   "vis": "meshes/t10_gemini_305_vis.stl",
+   "col": [
+    "meshes/t10_gemini_305_c0.stl"
+   ],
+   "mass": 0.08,
+   "volume_m3": 4.057200000000003e-05,
+   "watertight": true,
+   "pieces_volume_over_part_volume": 0.9999999999999998,
+   "bbox_m": [
+    [
+     -0.006978,
+     0.071,
+     -0.019492
+    ],
+    [
+     0.040074,
+     0.113,
+     0.015361
+    ]
+   ],
+   "src": "npz:gemini_305"
+  },
+  "yahboom_bracket": {
+   "body": "static",
+   "vis": "meshes/t10_yahboom_bracket_vis.stl",
+   "col": [
+    "meshes/t10_yahboom_bracket_c0.stl",
+    "meshes/t10_yahboom_bracket_c1.stl",
+    "meshes/t10_yahboom_bracket_c2.stl",
+    "meshes/t10_yahboom_bracket_c3.stl"
+   ],
+   "mass": 0.012,
+   "volume_m3": 3.0637039373234536e-05,
+   "watertight": true,
+   "pieces_volume_over_part_volume": 2.8208990649682986,
+   "bbox_m": [
+    [
+     -0.066472,
+     -0.134715,
+     0.0612
+    ],
+    [
+     -0.003535,
+     -0.072242,
+     0.148777
+    ]
+   ],
+   "src": "npz:yahboom_bracket"
+  },
+  "yahboom_cradle": {
+   "body": "static",
+   "vis": "meshes/t10_yahboom_cradle_vis.stl",
+   "col": [
+    "meshes/t10_yahboom_cradle_c0.stl",
+    "meshes/t10_yahboom_cradle_c1.stl"
+   ],
+   "mass": 0.006,
+   "volume_m3": 8.659354664219147e-06,
+   "watertight": true,
+   "pieces_volume_over_part_volume": 3.656398525388385,
+   "bbox_m": [
+    [
+     -0.063562,
+     -0.120896,
+     0.119929
+    ],
+    [
+     -0.011093,
+     -0.075649,
+     0.155212
+    ]
+   ],
+   "src": "npz:yahboom_cradle"
+  },
+  "yahboom": {
+   "body": "static",
+   "vis": "meshes/t10_yahboom_vis.stl",
+   "col": [
+    "meshes/t10_yahboom_c0.stl",
+    "meshes/t10_yahboom_c1.stl"
+   ],
+   "mass": 0.02,
+   "volume_m3": 6.448936968917662e-06,
+   "watertight": true,
+   "pieces_volume_over_part_volume": 3.6683130394387358,
+   "bbox_m": [
+    [
+     -0.055857,
+     -0.114409,
+     0.116957
+    ],
+    [
+     -0.018798,
+     -0.07832,
+     0.149201
+    ]
+   ],
+   "src": "npz:yahboom"
+  },
+  "knife": {
+   "body": "static",
+   "vis": "meshes/t10_knife_vis.stl",
+   "col": [
+    "meshes/t10_knife_c0.stl"
+   ],
+   "mass": 0.12,
+   "volume_m3": 9.62829694777823e-05,
+   "watertight": true,
+   "pieces_volume_over_part_volume": 1.0916023044438508,
+   "bbox_m": [
+    [
+     -0.057409,
+     0.078999,
+     -0.008162
+    ],
+    [
+     0.054423,
+     0.104999,
+     0.167833
+    ]
+   ],
+   "src": "npz:knife"
+  },
+  "gemini_plug": {
+   "body": "static",
+   "vis": "meshes/t10_gemini_plug_vis.stl",
+   "col": [
+    "meshes/t10_gemini_plug_c0.stl"
+   ],
+   "mass": 0.003,
+   "volume_m3": 4.900000000000006e-06,
+   "watertight": true,
+   "pieces_volume_over_part_volume": 1.0,
+   "bbox_m": [
+    [
+     0.030649,
+     0.082,
+     -0.029715
+    ],
+    [
+     0.04773,
+     0.102,
+     -0.003324
+    ]
+   ],
+   "src": "npz:gemini_plug"
+  },
+  "yahboom_plug": {
+   "body": "static",
+   "vis": "meshes/t10_yahboom_plug_vis.stl",
+   "col": [
+    "meshes/t10_yahboom_plug_c0.stl"
+   ],
+   "mass": 0.003,
+   "volume_m3": 4.900499999999993e-07,
+   "watertight": true,
+   "pieces_volume_over_part_volume": 1.0000000000000018,
+   "bbox_m": [
+    [
+     -0.04005,
+     -0.117824,
+     0.127317
+    ],
+    [
+     -0.027651,
+     -0.104676,
+     0.138277
+    ]
+   ],
+   "src": "npz:yahboom_plug"
+  },
+  "lehf10_body": {
+   "body": "static",
+   "vis": "meshes/t10_lehf10_body_vis.stl",
+   "col": [
+    "meshes/t10_lehf10_body_c0.stl"
+   ],
+   "mass": 0.2,
+   "volume_m3": 0.0001712159523663061,
+   "watertight": false,
+   "pieces_volume_over_part_volume": 1.0,
+   "bbox_m": [
+    [
+     -0.0352,
+     -0.0468,
+     0.0683
+    ],
+    [
+     0.029,
+     0.0783,
+     0.0953
+    ]
+   ],
+   "src": "npz:smc_gripper_0"
+  },
+  "jaw1": {
+   "body": "jaw1",
+   "vis": "meshes/t10_jaw1_vis.stl",
+   "col": [
+    "meshes/t10_jaw1_c0.stl"
+   ],
+   "mass": 0.025,
+   "volume_m3": 1.9696028189518736e-06,
+   "watertight": true,
+   "pieces_volume_over_part_volume": 2.1879165815572317,
+   "bbox_m": [
+    [
+     -0.0385,
+     -0.0246,
+     0.0733
+    ],
+    [
+     -0.0285,
+     0.0204,
+     0.0903
+    ]
+   ],
+   "src": "npz:smc_gripper_1"
+  },
+  "jaw2": {
+   "body": "jaw2",
+   "vis": "meshes/t10_jaw2_vis.stl",
+   "col": [
+    "meshes/t10_jaw2_c0.stl"
+   ],
+   "mass": 0.025,
+   "volume_m3": 1.9696028189518745e-06,
+   "watertight": true,
+   "pieces_volume_over_part_volume": 2.1879165815572277,
+   "bbox_m": [
+    [
+     -0.0385,
+     -0.0188,
+     0.0733
+    ],
+    [
+     -0.0285,
+     0.0262,
+     0.0903
+    ]
+   ],
+   "src": "npz:smc_gripper_2"
+  },
+  "finger_0": {
+   "body": "jaw1",
+   "vis": "meshes/t10_finger_0_vis.stl",
+   "col": [
+    "meshes/t10_finger_0_c0.stl",
+    "meshes/t10_finger_0_c1.stl",
+    "meshes/t10_finger_0_c2.stl",
+    "meshes/t10_finger_0_c3.stl",
+    "meshes/t10_finger_0_c4.stl",
+    "meshes/t10_finger_0_c5.stl",
+    "meshes/t10_finger_0_c6.stl",
+    "meshes/t10_finger_0_c7.stl"
+   ],
+   "mass": 0.02,
+   "volume_m3": 1.62745561623795e-05,
+   "watertight": true,
+   "pieces_volume_over_part_volume": 1.7010739225820235,
+   "bbox_m": [
+    [
+     -0.09966,
+     -0.001615,
+     0.0633
+    ],
+    [
+     -0.03851,
+     0.029485,
+     0.1003
+    ]
+   ],
+   "src": "finger_v2 jaw1"
+  },
+  "finger_1": {
+   "body": "jaw2",
+   "vis": "meshes/t10_finger_1_vis.stl",
+   "col": [
+    "meshes/t10_finger_1_c0.stl",
+    "meshes/t10_finger_1_c1.stl",
+    "meshes/t10_finger_1_c2.stl",
+    "meshes/t10_finger_1_c3.stl",
+    "meshes/t10_finger_1_c4.stl",
+    "meshes/t10_finger_1_c5.stl",
+    "meshes/t10_finger_1_c6.stl",
+    "meshes/t10_finger_1_c7.stl"
+   ],
+   "mass": 0.02,
+   "volume_m3": 1.6274556162379507e-05,
+   "watertight": true,
+   "pieces_volume_over_part_volume": 1.6683079613235678,
+   "bbox_m": [
+    [
+     -0.09966,
+     -0.027885,
+     0.0633
+    ],
+    [
+     -0.03851,
+     0.003215,
+     0.1003
+    ]
+   ],
+   "src": "finger_v2 jaw2 (rot 180 about (0,-13.5))"
+  },
+  "cables": {
+   "body": "static",
+   "vis": "meshes/t10_cables_vis.stl",
+   "col": [],
+   "mass": 0.0,
+   "volume_m3": 4.95484648125786e-06,
+   "watertight": true,
+   "pieces_volume_over_part_volume": 0.0,
+   "bbox_m": [
+    [
+     0.0183,
+     0.054,
+     0.0739
+    ],
+    [
+     0.0708,
+     0.145,
+     0.0841
+    ]
+   ],
+   "src": "npz:cables"
+  },
+  "gemini_usb": {
+   "body": "static",
+   "vis": "meshes/t10_gemini_usb_vis.stl",
+   "col": [],
+   "mass": 0.0,
+   "volume_m3": 9.085883758817729e-05,
+   "watertight": false,
+   "pieces_volume_over_part_volume": 0.0,
+   "bbox_m": [
+    [
+     -0.067714,
+     0.08975,
+     -0.069381
+    ],
+    [
+     0.037544,
+     0.161252,
+     0.010695
+    ]
+   ],
+   "src": "npz:gemini_usb"
+  },
+  "yahboom_usb": {
+   "body": "static",
+   "vis": "meshes/t10_yahboom_usb_vis.stl",
+   "col": [],
+   "mass": 0.0,
+   "volume_m3": 0.00014406255213829532,
+   "watertight": false,
+   "pieces_volume_over_part_volume": 0.0,
+   "bbox_m": [
+    [
+     -0.036585,
+     -0.155676,
+     -0.0288
+    ],
+    [
+     0.03225,
+     -0.08095,
+     0.16127
+    ]
+   ],
+   "src": "npz:yahboom_usb"
+  },
+  "knife_cord": {
+   "body": "static",
+   "vis": "meshes/t10_knife_cord_vis.stl",
+   "col": [],
+   "mass": 0.0,
+   "volume_m3": 3.7787284772440135e-06,
+   "watertight": false,
+   "pieces_volume_over_part_volume": 0.0,
+   "bbox_m": [
+    [
+     -0.055501,
+     0.089975,
+     -0.095365
+    ],
+    [
+     -0.007933,
+     0.093999,
+     -0.001435
+    ]
+   ],
+   "src": "npz:knife_cord"
+  },
+  "paddle": {
+   "body": "static",
+   "vis": "meshes/t10_paddle_vis.stl",
+   "col": [
+    "meshes/t10_paddle_c0.stl",
+    "meshes/t10_paddle_c1.stl",
+    "meshes/t10_paddle_c2.stl"
+   ],
+   "mass": 0.042,
+   "volume_m3": 3.331642075474442e-05,
+   "watertight": true,
+   "pieces_volume_over_part_volume": 1.8393314698767402,
+   "bbox_m": [
+    [
+     -0.0897,
+     -0.0292,
+     0.0953
+    ],
+    [
+     0.004,
+     0.0308,
+     0.109961
+    ]
+   ],
+   "src": "paddle stl (SMC frame)"
+  }
+ },
+ "bodies": {
+  "static": {
+   "mass": 0.646,
+   "com": [
+    -0.005244957514719348,
+    0.03937994552001816,
+    0.058360584113597166
+   ],
+   "inertia_about_com": [
+    [
+     0.0035512931667053796,
+     -0.0001932238440122869,
+     -3.0277594237706983e-06
+    ],
+    [
+     -0.0001932238440122869,
+     0.001467447898080637,
+     0.0009450279715610182
+    ],
+    [
+     -3.0277594237706983e-06,
+     0.0009450279715610182,
+     0.002835292173790963
+    ]
+   ]
+  },
+  "jaw1": {
+   "mass": 0.045,
+   "com": [
+    -0.049038651668470414,
+    0.011907360517882609,
+    0.08274682775175822
+   ],
+   "inertia_about_com": [
+    [
+     7.106765329039753e-06,
+     3.3160453919820455e-06,
+     -7.421033268874195e-07
+    ],
+    [
+     3.3160453919820455e-06,
+     2.0934299729110214e-05,
+     6.304678542696694e-07
+    ],
+    [
+     -7.421033268874195e-07,
+     6.304678542696694e-07,
+     2.47203841057689e-05
+    ]
+   ]
+  },
+  "jaw2": {
+   "mass": 0.045,
+   "com": [
+    -0.04903865166847038,
+    -0.01030736051788261,
+    0.08085317224824178
+   ],
+   "inertia_about_com": [
+    [
+     7.106765329040442e-06,
+     -3.3160453919820726e-06,
+     7.421033268874462e-07
+    ],
+    [
+     -3.3160453919820726e-06,
+     2.0934299729110997e-05,
+     6.304678542696428e-07
+    ],
+    [
+     7.421033268874462e-07,
+     6.304678542696428e-07,
+     2.4720384105768964e-05
+    ]
+   ]
+  }
+ },
+ "tip_mm": {
+  "0": {
+   "x_tip_mm": -99.66000152587891,
+   "tip_center_mm": [
+    -99.66000152587891,
+    0.7999999999999972,
+    81.8
+   ],
+   "gap_mm": -4.829043273925777
+  },
+  "16": {
+   "x_tip_mm": -99.66000152587891,
+   "tip_center_mm": [
+    -99.66000152587891,
+    0.7999999999999972,
+    81.8
+   ],
+   "gap_mm": 11.170956726074223
+  },
+  "32": {
+   "x_tip_mm": -99.66000152587891,
+   "tip_center_mm": [
+    -99.66000152587891,
+    0.7999999999999972,
+    81.8
+   ],
+   "gap_mm": 27.170956726074223
+  }
+ },
+ "v2_check": {
+  "v5_tip_face_x6_mm": -100.60000000000001,
+  "v5_tip_center_mm": [
+   -100.60000000000001,
+   0.8000000000000043,
+   81.80000000000001
+  ],
+  "v5_gap_mm_at_npz_pose": -31.42893906405891,
+  "v2_tip_face_x6_mm_open0": -99.66000152587891,
+  "tip_face_diff_v2_minus_v5_mm": 0.9399984741210972,
+  "tip_center_diff_mm": [
+   0.9399984741210972,
+   -7.105427357601002e-15,
+   -1.4210854715202004e-14
+  ],
+  "npz_jaw1_x_shift_vs_closed_mm": null,
+  "npz_jaw1_xrange_s": [
+   -19.599999999999994,
+   25.400000000000006
+  ],
+  "closed_ref_smc_1_xrange_s": [
+   -19.6,
+   25.4
+  ],
+  "npz_jaw2_x_shift_vs_closed_mm": null,
+  "npz_jaw2_xrange_s": [
+   -25.400000000000006,
+   19.599999999999994
+  ],
+  "closed_ref_smc_2_xrange_s": [
+   -25.4,
+   19.6
+  ]
+ }
+}

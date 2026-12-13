@@ -37,6 +37,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import cin_checks as chk  # noqa: E402
 import cin_events  # noqa: E402
+import cin_fixed as fixed  # noqa: E402
 import cin_geometry as geo  # noqa: E402
 
 REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
@@ -127,6 +128,13 @@ def build_parser() -> argparse.ArgumentParser:
                     help="BOTH ARMS MOVE AT THE SAME TIME (needs --arms left,right and --views <one left_*>,<one right_*>): one step to the two views, "
                          "both captures, one step home; combined collision check of the time-aligned trajectories; one prompt per step. "
                          "Default (off): one arm at a time")
+    ap.add_argument("--fixed-joints", default="", metavar="left=FILE,right=FILE",
+                    help="FIXED-POSE mode (needs --stage after, --run-id): no snapshot-derived view planning; BOTH arms move together to the taught "
+                         "single-arm joint poses (cut_view.json, key 'joints' joint1..6 -> arm_<side>_jointN), wrist colour+depth of each arm after a "
+                         "verified standstill, both arms home, one scene frame; written in the single-arm layout under --inspect-root. "
+                         "All the usual gates apply (--real, MOVE or --approve-all, coordinator, state validity, combined check). "
+                         "The snapshot is still used for the carton collision box and the scene gate")
+    ap.add_argument("--inspect-root", default="", help="--fixed-joints: root of inspect_left/ and inspect_right/ (default: --out)")
     ap.add_argument("--events", default="", metavar="PATH.jsonl",
                     help="write a machine-readable JSON-lines event stream (stage, plan, prompts, moves, captures, final exit code) to this "
                          "file, flushed per line (for a supervising UI; prompts are still answered on stdin; see cin_events.py). Terminal output unchanged")
@@ -1223,21 +1231,33 @@ def _main(args) -> int:
     if not ok:
         raise SystemExit("REFUSED: " + msg)
     say(msg)
+    if args.fixed_joints:                       # fixed-pose mode: arguments checked before any ROS use
+        try:
+            args.fixed_goals = fixed.load_goals(args.fixed_joints)
+            fixed.check_run_id(args.run_id)
+        except fixed.FixedJointsError as e:
+            raise SystemExit(f"REFUSED: {e}")
+        bad = [m for c, m in ((args.stage != "after", "--fixed-joints needs --stage after"), (sorted(arms) != ["left", "right"], "--fixed-joints needs --arms left,right"),
+                              (args.parallel, "--fixed-joints replaces --parallel"), (args.views != "all", "--fixed-joints does not take --views")) if c]
+        if bad:
+            raise SystemExit("REFUSED: " + "; ".join(bad))
     try:
         box = geo.load_snapshot(args.snapshot)
     except geo.GeometryError as e:
         raise SystemExit(f"REFUSED: {e}")
     if box.frame_id not in ("base_link", "world"):
         raise SystemExit(f"REFUSED: snapshot frame_id {box.frame_id!r} is not the dual world / left base_link")
-    try:
-        left_mount = geo.load_mount(args.left_calib, False)
-        right_mount = (geo.load_mount(args.right_calib, False) if args.right_calib else
-                       geo.load_mount(args.left_calib, True, "NOMINAL: no hand-eye exists for the right camera; the left calibration is used "
-                                                           "(same holder, as side_cut_vision seeds it)"))
-    except geo.GeometryError as e:
-        raise SystemExit(f"REFUSED: {e}")
-    mounts = {"left": left_mount, "right": right_mount}
-    say(f"mounts: left {left_mount.status} ({left_mount.path}); right {right_mount.status}")
+    mounts: dict = {}
+    if not args.fixed_joints:                   # the hand-eye mounts are for the snapshot-derived view planning only
+        try:
+            left_mount = geo.load_mount(args.left_calib, False)
+            right_mount = (geo.load_mount(args.right_calib, False) if args.right_calib else
+                           geo.load_mount(args.left_calib, True, "NOMINAL: no hand-eye exists for the right camera; the left calibration is used "
+                                                               "(same holder, as side_cut_vision seeds it)"))
+        except geo.GeometryError as e:
+            raise SystemExit(f"REFUSED: {e}")
+        mounts = {"left": left_mount, "right": right_mount}
+        say(f"mounts: left {left_mount.status} ({left_mount.path}); right {right_mount.status}")
 
     import cin_io as cio
     run = Run(args)
@@ -1386,8 +1406,138 @@ def execute_arm_legs(run, arm: str, legs: List[tuple], confirm_each: bool, captu
             capture_view(vname)
 
 
+def _run_fixed(run: Run, io, box: geo.Box, arms: List[str]) -> int:
+    """--fixed-joints: both arms to the taught single-arm joint poses (one combined step), wrist photo of each arm after a verified standstill,
+    both home, one scene frame; files in the single-arm layout.  Same gates as every other move of this tool (preflight, coordinator
+    interlock, scene gate, carton collision box, state validity, combined check, typed MOVE / --approve-all, guarded execution).  When the
+    COMBINED check refuses at plan time (nothing has moved) the two arms are planned and run one at a time through the existing
+    single-arm path (plan_arm_legs / execute_arm_legs) - each of those moves has all its own checks."""
+    import cin_io as cio
+    a = run.args
+    goals: Dict[str, np.ndarray] = {arm: np.asarray(a.fixed_goals[arm], float) for arm in arms}
+    label = "fixed_view"
+    say(f"fixed-joint mode (run {a.run_id}): " + "; ".join(f"{arm}: {np.round(goals[arm], 3).tolist()} rad" for arm in arms))
+    run.preflight(arms)
+    io.wait_joint_states()
+    run.coordinator_check()
+    gate_before = run.scene_gate_before(box)
+    prim = geo.box_primitive(box, padding_m=a.box_padding)
+    foreign = io.foreign_cin_objects()
+    if foreign:
+        say(f"WARNING: cin_* objects of ANOTHER session are in the planning scene and are not touched: {foreign} (remove them if stale)")
+    io.add_box(io.prefix + BOX_OBJECT, prim)
+    say(f"{io.prefix}carton added: size {np.round(prim['size'], 3).tolist()} m ({prim['height_source']} height)")
+    pdir = os.path.join(run.sdir, "plan")
+    os.makedirs(pdir, exist_ok=True)
+    # ---- plan everything before any motion
+    base_now = io.wait_joint_states()
+    q_now = {arm: np.array([base_now[j] for j in cio.joints_of(arm)]) for arm in arms}
+    for arm in arms:
+        if not chk.arm_is_home(q_now[arm], a.home_tol):
+            msg = (f"the {arm} arm is not at home (joints {np.round(q_now[arm], 3).tolist()} rad, tolerance {a.home_tol}): "
+                   "move both arms home first")
+            if run.execute or run.kind == "real":
+                raise SystemExit("REFUSED: " + msg)
+            say(f"WARNING: {msg} (plan-only: continuing, an execute would be refused)")
+    ok_pair, contacts = io.state_valid_pair(goals["left"], goals["right"], base_now)
+    if not ok_pair:
+        say(f"WARNING: the COMBINED fixed pose (both arms at their photo poses) is not state-valid ({contacts[:3]}); trying one arm at a time")
+    planned: Dict[Tuple[str, str], dict] = {}
+    plan_moves: List[dict] = []
+    arm_legs: Dict[str, List[tuple]] = {}
+    together = ok_pair
+    why_seq = "" if ok_pair else "combined pose not state-valid"
+    if together:
+        try:
+            mv = {arm: run.plan_move(arm, q_now[arm], goals[arm], label) for arm in arms}
+            _, dur_v, n_v = run.pair_check(label, mv, base_now)
+            mh = {arm: run.plan_move(arm, goals[arm], np.zeros(6), "home") for arm in arms}
+            _, dur_h, n_h = run.pair_check("home", mh, base_now)
+            say(f"  plan both arms {label}: {dur_v:.0f} s together, {n_v} combined positions valid; home: {dur_h:.0f} s, {n_h} combined positions valid")
+            for arm in arms:
+                plan_moves += [{k: v for k, v in m.items() if k not in ("times", "pos", "vel", "acc", "jt")} for m in (mv[arm], mh[arm])]
+        except SystemExit as e:                        # the COMBINED check refused: nothing has moved
+            if "both-arms step" not in str(e):
+                raise
+            together, why_seq = False, str(e)
+        except (cio.PlanError, PlanError_) as e:
+            together, why_seq = False, f"planning both arms together failed: {e}"
+    if not together:
+        say(f"!!! both arms together NOT possible ({why_seq}); falling back to ONE ARM AT A TIME (the existing single-arm path, all its checks)")
+        plan_moves = []
+        for arm in arms:
+            run.other_home_check(arm)
+            arm_legs[arm] = plan_arm_legs(run, arm, q_now[arm], [(f"{label}_{arm}", goals[arm]), ("home", np.zeros(6))],
+                                          {f"{label}_{arm}": goals[arm]}, set(), planned, plan_moves, allow_via=False)
+    atomic_json(os.path.join(pdir, "plan.json"), {"stage": a.stage, "mode": "execute" if run.execute else "plan-only", "hardware": run.kind,
+                                                  "fixed_joints": fixed.goal_dict(goals), "fixed_files": fixed.parse_spec(a.fixed_joints),
+                                                  "together": together, "sequential_reason": why_seq, "scale": a.scale, "moves": plan_moves})
+    EV.emit("plan_done", mode="execute" if run.execute else "plan-only", kind=run.kind, views_ok=[f"{label}_{arm}" for arm in arms], skipped={}, plan_dir=pdir)
+    if not run.execute:
+        say(f"PLAN ONLY - nothing moved. Plan: {pdir}/plan.json. Re-run with --execute{'' if run.kind != 'real' else ' --real'} to capture.")
+        return 0
+    # ---- execute
+    confirm_each = (a.confirm_each or run.kind != "mock") and not a.approve_all
+    confirm_move(io, run.kind, [f"{label}_{arm}" for arm in arms], parallel=together, approve_all=bool(a.approve_all))
+    for arm in arms:                                    # a fresh pair per arm must exist before the first motion
+        pre = f"/arm_{arm}/wrist_camera"
+        if io.grab(f"{pre}/color/image_raw", f"{pre}/depth/image_raw", f"{pre}/color/camera_info", 0, 8.0) is None:
+            raise SystemExit(f"REFUSED: no colour+depth pair from {pre} (wrist cameras off? launch rebel_cameras with wrist:=true right_wrist:=true)")
+    root = a.inspect_root or a.out
+    stamp = time.strftime("%H%M%S")
+    out_dirs: Dict[str, str] = {}
+    shutil.copy2(a.snapshot, os.path.join(run.sdir, "snapshot.json"))
+    extra = {"stage": a.stage, "box_id": a.box_id, "hardware": run.kind, "scale": a.scale, "together": together,
+             "snapshot_id": box.snapshot_id, "fixed_pose_file": fixed.parse_spec(a.fixed_joints)}
+
+    def take_photo(arm: str) -> None:
+        fr = run.acquire(arm, f"/arm_{arm}/wrist_camera")                       # verified standstill + supervision through the acquisition
+        qs = io.wait_joint_states()
+        out_dirs[arm] = fixed.write_wrist(root, arm, a.run_id, stamp, fr, qs, goals[arm], {**extra, "extra_pose_error_rad":
+                                          float(np.max(np.abs(io.q_arm(arm) - goals[arm])))}, a.snapshot)
+        say(f"  captured {arm} wrist photo -> {out_dirs[arm]}")
+        EV.emit("capture_saved", view=f"{label}_{arm}", arm=arm, dir=out_dirs[arm], color=os.path.join(out_dirs[arm], "wrist_color.png"),
+                files=["wrist_color.png", "wrist_depth.png", "wrist_depth.npy", "wrist_info.json", "capture.json"])
+
+    if together:
+        say(f"\n=== both arms together: fixed photo poses ===")
+        if run.run_parallel_step(label, goals, confirm_each, require_home=True):
+            for arm in arms:
+                take_photo(arm)
+            if not run.run_parallel_step("home", {arm: np.zeros(6) for arm in arms}, confirm_each, require_home=False):
+                say("WARNING: the home step was skipped: the arms are NOT home (both stay where they are); the run ends here")
+        else:
+            say("the fixed-pose step was skipped (nothing moved, nothing captured)")
+    else:
+        for arm in arms:
+            say(f"\n=== arm_{arm} alone: fixed photo pose ===")
+            execute_arm_legs(run, arm, arm_legs[arm], confirm_each, lambda vn, arm=arm: take_photo(arm))
+    # ---- scene frame (both arms at home) into both folders
+    scene, why = None, ""
+    if a.no_scene:
+        why = "--no-scene"
+    else:
+        try:
+            scene = run.scene_frame()[0]
+        except SceneUnavailable as e:
+            why = str(e)
+            say(f"WARNING: scene frame skipped: {why}")
+    for arm, d in out_dirs.items():
+        fixed.add_scene(d, scene, why)
+    atomic_json(os.path.join(run.sdir, "fixed_capture.json"), {"run_id": a.run_id, "stamp": stamp, "dirs": out_dirs, "scene": scene is not None,
+                                                               "scene_reason": why, "together": together, "scene_gate_before": gate_before["status"]})
+    say(f"\nfixed-joint capture {a.run_id}: {len(out_dirs)}/2 wrist photos, scene {'yes' if scene is not None else 'no'}; folders: {sorted(out_dirs.values())}")
+    EV.emit("session_saved", session_dir=run.session_dir, stage=a.stage, captures=sorted(out_dirs))
+    if len(out_dirs) != len(arms):
+        say("WARNING: not every arm was photographed (a step was skipped)")
+        return 1
+    return 0
+
+
 def _run(run: Run, io, box: geo.Box, arms: List[str], mounts: dict) -> int:
     a = run.args
+    if getattr(a, "fixed_joints", ""):
+        return _run_fixed(run, io, box, arms)
     # ---- stage 'after' needs a 'before': refused before anything else (plan-only only warns)
     before_missing = False
     if a.stage == "after" and not chk.before_views_captured(chk.load_session(os.path.join(run.session_dir, "session.json"))):

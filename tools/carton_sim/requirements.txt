@@ -1,0 +1,8 @@
+mujoco==4.0.1
+numpy
+matplotlib
+pyyaml
+pytest
+imageio[ffmpeg]
+scipy                    # replay_episode.py (geometric clearance), arm tests
+# only to regenerate arm_assets/ from the rig USD / CAD STLs (not needed to run): usd-core trimesh fast-simplification

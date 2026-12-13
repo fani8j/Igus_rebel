@@ -1,0 +1,53 @@
+{
+ "source_demo": "/home/farhan/igus_rebel_ros2/tools/lid_open_friend/scripts/lid_open/demos/real/right_front_cell.yaml",
+ "arm": "arm_right",
+ "flap": "LidFront",
+ "goal": [
+  "LidFront"
+ ],
+ "source_flap": null,
+ "start_open": {},
+ "box_pose": [
+  -0.0656,
+  -0.6422,
+  38.21
+ ],
+ "box_size": {
+  "length": 0.3927,
+  "width": 0.2764,
+  "height": 0.2944
+ },
+ "rig": "real_v3",
+ "source_rig": "v3",
+ "source_box_size": {
+  "length": 0.39,
+  "width": 0.278,
+  "height": 0.2966,
+  "wall": 0.006,
+  "lid": 0.005,
+  "gap": 0.006
+ },
+ "language_instruction": "open the front flap of the cardboard box",
+ "kind": "real",
+ "dummy_cams": [],
+ "created_at": "2026-10-26T17:22:25",
+ "real": {
+  "box_measured": {
+   "x": -0.0656,
+   "y": -0.6422,
+   "yaw_deg": 38.21
+  },
+  "box_target": null,
+  "plan_task": 0,
+  "cameras": {
+   "head": "/camera/color/image_raw/compressed",
+   "wrist_left": "/arm_left/gripper_camera/image_raw/compressed",
+   "wrist_right": "/arm_right/gripper_camera/image_raw/compressed"
+  },
+  "label_source": "operator"
+ },
+ "success": true,
+ "operator_answer": "yesy",
+ "num_steps": 675,
+ "fps": 15.0
+}

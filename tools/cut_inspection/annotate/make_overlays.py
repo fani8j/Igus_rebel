@@ -11,8 +11,11 @@ view's line_px (cin_mask.py).  A line without truth draws nothing ("no truth" in
 (after/<view>_uncut_mask.png) are not drawn; their agreement with the truth is written to index.json.  Line geometry: cin_mask.resolve_view
 (faces: depth-detected edge, else predicted; top: projected seam, refined onto the slit when consistent).  The dataset is never written (the
 edge caches are not written either); the person-removed scene (<derived>/person_removed/<box>/scene_color.png) is used for the top view if present.
-Tape window: on the side faces only the part of the top edge within +-60 mm (--tape-half-mm) of the tape crossing (cin_mask.tape_window_mm,
-from after/snapshot.json) is labelled; the rest is "ignored (no tape)" (thin grey dashed band, no label); the top seam keeps its full length.
+Tape window (faces): <derived>/tape_annotations.json (tape extent read from the photos) if it has the face ("annotated"; "manual_line" = the
+line itself was drawn by hand, cin_mask.manual_face_view), else the old snapshot crossing +-60 mm (--tape-half-mm, "crossing_pm60").  Face
+label rule: the face is UNCUT if the truth has any uncut interval overlapping the OLD crossing +-60 mm window, else CUT; the whole tape window
+gets that label (the hand-measured mm may overshoot, kept as truth_uncut_mm), the rest of the face is "ignored (no tape)" (thin grey dashed
+band, no label).  The top seam keeps its full length and the truth intervals.
 Writes <out>/labels_tape.json (cut_inspection_labels_tape/v1: per box / line length_mm, tape_window_mm or label_span_mm, uncut_mm, cut_mm,
 ignore_mm) and the same fields under lines.<line>.labels_tape in each index.json.  Faces without snapshot points: "no_tape_window", skipped.
 Also writes <out>/contact_sheet.jpg when more than one box was processed.
@@ -174,7 +177,7 @@ def _fmt(iv):
     return ", ".join(f"{a:.0f}-{b:.0f}" for a, b in iv) or "none"
 
 
-def process_box(root, out_root, box, band_mm=M.BAND_MM, derived=None, tape_half_mm=M.TAPE_HALF_MM):
+def process_box(root, out_root, box, band_mm=M.BAND_MM, derived=None, tape_half_mm=M.TAPE_HALF_MM, annotations=None):
     bdir, adir = os.path.join(root, box), os.path.join(root, box, "after")
     truth = _read(os.path.join(bdir, "truth.json")) or {}
     tl = dict(truth.get("lines") or {})
@@ -182,6 +185,9 @@ def process_box(root, out_root, box, band_mm=M.BAND_MM, derived=None, tape_half_
     corr = ((_read(os.path.join(derived or "", "truth_corrections.json")) or {}).get("boxes") or {}).get(box) or {}
     for ln, crec in corr.items():
         tl[ln] = dict(crec, corrected=True)
+    if annotations is None:
+        annotations = M.load_tape_annotations(derived)
+    ann = annotations.get(box) or {}
     odir = os.path.join(out_root, box)
     os.makedirs(odir, exist_ok=True)
     snap = _read(os.path.join(adir, "snapshot.json"))
@@ -190,7 +196,7 @@ def process_box(root, out_root, box, band_mm=M.BAND_MM, derived=None, tape_half_
     for vname, stem, line in LAYOUT:
         pr = os.path.join(derived or "", "person_removed", box, "scene_color.png") if vname == "scene" else ""
         use_pr = bool(pr) and os.path.isfile(pr)
-        v = M.resolve_view(adir, vname)                      # the refinement looks at the original photo (a pasted-over person breaks it)
+        v = M.resolve_view(adir, vname, tape_annotation=ann.get(line), tape_half_mm=tape_half_mm)                      # the refinement looks at the original photo (a pasted-over person breaks it)
         photo = os.path.join(adir, vname + "_color.png")
         entry = {"view": vname, "photo": vname + "_color.png"}
         rec["lines"][line] = entry
@@ -209,16 +215,28 @@ def process_box(root, out_root, box, band_mm=M.BAND_MM, derived=None, tape_half_
         window, lab, unc_w = None, None, unc
         if r:
             if v["kind"] == "face":
-                window = M.tape_window_mm(snap, line, length, tape_half_mm)
+                window = v.get("tape_window_mm")
+                cw = v.get("crossing_window_mm")
                 entry["tape_crossing_mm"] = None if M.tape_crossing_mm(snap, line) is None else round(M.tape_crossing_mm(snap, line), 1)
             else:
                 window = [0.0, float(length)]                 # the tape runs along the whole seam
             if window is None:
                 lab = {"length_mm": length, "status": "no_tape_window", "source": "truth.json ∩ tape window"}
                 unc_w = None                                  # no labels without a window
+            elif v["kind"] == "face":
+                length = v["span_mm"][1] if v["source"] == "manual_line" else length
+                st = M.face_tape_state(unc, cw, window, length, uncut_in_tape=(ann.get(line) or {}).get("uncut_mm"))
+                rnd = lambda iv: [[round(a, 1), round(b, 1)] for a, b in iv]  # noqa: E731
+                lab = {"length_mm": length, "tape_window_mm": [round(x, 1) for x in window], "tape_source": v.get("tape_source"),
+                       "state": st["state"], "uncut_mm": rnd(st["uncut_mm"]), "cut_mm": rnd(st["cut_mm"]), "ignore_mm": rnd(st["ignore_mm"]),
+                       "truth_uncut_mm": rnd(unc or []), "crossing_window_mm": cw,
+                       "source": "tape window + truth overlap with the crossing window"}
+                if v["source"] == "manual_line":
+                    lab.update(mm_source=v.get("mm_source"), mm_notes=v.get("mm_notes"))
+                unc_w = st["uncut_mm"]
             else:
                 sp = M.split_labels(unc, window, length)
-                lab = {"length_mm": length, ("tape_window_mm" if v["kind"] == "face" else "label_span_mm"): [round(x, 1) for x in window],
+                lab = {"length_mm": length, "label_span_mm": [round(x, 1) for x in window],
                        "uncut_mm": [[round(a, 1), round(b, 1)] for a, b in sp["uncut_mm"]],
                        "cut_mm": [[round(a, 1), round(b, 1)] for a, b in sp["cut_mm"]],
                        "ignore_mm": [[round(a, 1), round(b, 1)] for a, b in sp["ignore_mm"]],
@@ -226,7 +244,7 @@ def process_box(root, out_root, box, band_mm=M.BAND_MM, derived=None, tape_half_
                        "source": "truth.json ∩ tape window"}
                 unc_w = sp["uncut_mm"]
             entry["labels_tape"] = lab
-        entry.update(status="ok", source=v["source"], line_source=v.get("line_source"), span_mm=v["span_mm"], truth=_summary(r),
+        entry.update(status="ok", source=v["source"], line_source=v.get("line_source"), tape_source=v.get("tape_source"), span_mm=v["span_mm"], truth=_summary(r),
                      truth_uncut_mm=unc, band_px_median=round(float(np.median([p * band_mm for p in v["px_per_mm"]])), 1),
                      refine={k: x for k, x in (v.get("refine") or {}).items()})
         if line == "top_seam" and r and abs(r["length_mm"] - v["span_mm"][1]) > 15:
@@ -259,12 +277,15 @@ def process_box(root, out_root, box, band_mm=M.BAND_MM, derived=None, tape_half_
             summ = "no_tape_window: face skipped (snapshot / points missing)"
             title += "  NO LABELS"
         elif lab and v["kind"] == "face":
-            summ = f"tape window {window[0]:.0f}-{window[1]:.0f} mm: uncut {_fmt(lab['uncut_mm'])}; rest ignored (no tape)"
+            summ = (f"tape {window[0]:.0f}-{window[1]:.0f} mm: {lab['state'].upper()} (truth: {_summary(r)}) [{v.get('tape_source')}]"
+                    f"; rest ignored (no tape)")
         if vis and (vis[0] > v["span_mm"][0] or vis[1] < v["span_mm"][1]):
             entry["visible_mm"] = [round(vis[0], 1), round(vis[1], 1)]
             entry["trimmed_mm"] = {"start": round(vis[0] - v["span_mm"][0], 1), "end": round(v["span_mm"][1] - vis[1], 1)}
             title += f"  carton in view {vis[0]:.0f}-{vis[1]:.0f} mm"
         band_img, hidden = draw_band(img, v, unc_w, length, band_mm, vis, window if v['kind'] == 'face' else None)
+        if v['kind'] == 'face' and v['source'] == 'manual_line':
+            title += f"  MANUAL LINE (mm: {v.get('mm_source')})"
         if hidden:
             entry["uncut_outside_view_mm"] = [[round(a, 1), round(b, 1)] for a, b in hidden]
             summ += "  [" + ", ".join(f"{a:.0f}-{b:.0f}" for a, b in hidden) + " mm uncut OUT OF VIEW]"
@@ -341,8 +362,9 @@ def main(argv=None):
     boxes = a.box or [os.path.basename(p) for p in sorted(glob.glob(os.path.join(root, "box_*"))) if os.path.isdir(p)]
     os.makedirs(out, exist_ok=True)
     labels = {"schema": "cut_inspection_labels_tape/v1", "tape_half_mm": a.tape_half_mm, "boxes": {}}
+    ann = M.load_tape_annotations(derived)
     for b in boxes:
-        r = process_box(root, out, b, a.band_mm, derived, a.tape_half_mm)
+        r = process_box(root, out, b, a.band_mm, derived, a.tape_half_mm, ann)
         labels["boxes"][b] = {ln: e["labels_tape"] for ln, e in r["lines"].items() if "labels_tape" in e}
         print(b, {k: (v.get("source"), v.get("truth")) for k, v in r["lines"].items()})
     with open(os.path.join(out, "labels_tape.json"), "w") as f:

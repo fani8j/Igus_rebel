@@ -1,0 +1,175 @@
+# Carton push prototype parameters (MuJoCo 4.0.0). Every number here is a calibration knob.
+# Units: SI (m, kg, s, N, Pa).
+model: panels                      # panels = separate panels joined at folds (default) | shell = old continuous closed shell
+taped: true                        # panels model: top flaps taped shut (true) or free to swing open (false, flap-opening dataset case)
+carton:
+  # Box from the recorded flap-opening dataset: tools/lid_open_friend/scripts/lid_open/episodes_real/real_000*/meta.json,
+  # "source_box_size" (rig real_v3): length 0.390, width 0.278, height 0.2966, wall 0.006, lid/flap 0.005, flap gap 0.006.
+  # Measured by perception on the real episodes: ~0.393 x 0.276 x 0.2945 m.
+  size: [0.390, 0.278, 0.2966]     # nominal outer L (x) x W (y) x H (z); the 390 mm faces have normal +-y
+  target_spacing: 0.030            # mesh spacing; per-axis cell counts = round(size / spacing)
+  mass: 0.5                        # kg, total (spread over vertices by flexcomp)
+  initial_gap: 0.0005              # m between carton bottom and table at t=0
+  # Equivalent isotropic shell for the real box: DOUBLE-WALL corrugated board, ~6 mm (operator measurement); the flaps are the same board.
+  # Bending stiffness, SCAN-P 65:91 round-robin table (four-point method, several labs), double wall: MD 19.9, CD 14.8 N*m, geometric mean
+  # 17.2 N*m (same table, for reference: single wall C 10.2/4.12, A 17.9/8.17 N*m). Source:
+  # https://kemesta.fi/wp-content/uploads/2024/04/corrugated_fibreboards_and_boards__bending_stiffness__four-point_method_p_65-91.pdf
+  # E = 12 (1-nu^2) D / t^3 = 12*0.91*17.2/0.006^3 = 0.87 GPa (nu 0.3, t 6 mm). MD/CD = 1.34, so an isotropic shell is a fair fit.
+  # In-plane check (NOT measured, coordinator's estimate for 3 liners + 2 mediums): E*t ~ 5.2 MN/m; this shell gives E*t = 5.2 MN/m.
+  # History: iteration 1 E = 2 GPa (brief); iteration 2-4 E = 0.43 GPa from single-wall C-flute literature (Nordstrand D11/D22 14/5.4 N*m).
+  young: 8.7e+8                     # Pa, equivalent isotropic modulus
+  poisson: 0.3
+  thickness: 0.006                 # m, elastic thickness of walls, bottom AND flaps (same board, same E, same thickness)
+  elastic2d: both                  # none|bend|stretch|both  ("both" = membrane + hinge bending)
+  damping: 0.01                    # Rayleigh damping coefficient (s), scales stiffness
+  yield: [0.01, 0.002]             # [stretch, bend] plastic yield strains; [0, 0] = purely elastic
+  radius: 0.003                    # flex collision radius (half thickness)
+  friction: [0.5, 0.005, 0.0001]   # flex-vs-table (mixed with table by max rule)
+  condim: 3
+  solref: [0.004, 1.0]
+  solimp: [0.95, 0.99, 0.001]
+  margin: 0.0
+  selfcollide: none
+  # ---- panels model only ----
+  flap_thickness: 0.006            # m, flaps are their own flexes (needed for flex-flex collision), same 6 mm board; the collision radius is half of it (3 mm, same as the walls)
+  flap_stack_clearance: 0.0003     # m, initial gap between the stacked major and minor flap skins
+  crease_offset_clearance: 0.0003  # m, flap crease (root row) sits wall skin + flap skin + this outward AND upward of the wall top row
+  flap_selfcollide: auto           # flap flexes: non-adjacent elements and the two major flaps collide
+  flap_gap: 0.006                  # m, distance between the free-edge MID-SURFACES of the two major flaps at the top centre seam (dataset box: 6 mm clear gap).
+                                   # CAUTION (round 5): every flap is a flex with collision radius 3 mm on each side of its mid-surface, so the CLEAR gap between the collision
+                                   # skins is flap_gap - 2 * radius = 0 mm at 6 mm; a clear gap of 6 mm needs flap_gap = 12 mm.
+  # Round 5 option: warped free edge. flap_edge_lift = {fmaj+: m} lifts the free edge of that flap above the lid plane by m (smoothstep over flap_edge_lift_len m back from the
+  # free edge); fmaj+ = LidFront, fmaj- = LidBack. {} = flat flaps (default, nothing changes).
+  flap_edge_lift: {}
+  # Round 5 option: false = no flap <-> wall collision (the flap crease is at the outer top corner of the wall, so a flap pushed DOWN into the box hits the wall rim; the real flap folds in past it).
+  flap_wall_collision: true
+  flap_edge_lift_len: 0.04
+  # Folds join panel vertices by translation-only connect equality constraints (hinge: no bending moment).
+  fold_solref: [0.008, 1.0]
+  fold_solimp: [0.9999, 0.9999, 0.001]   # stiff on purpose: 0.95/0.99 gave 4.8 N/mm wall stiffness, 0.9999 gives ~11 (constraint compliance dominated)
+  # Crease rotational stiffness, N*m/rad per metre of fold (= N*mm/rad per mm). Nordstrand's box FE model used
+  # 20 (N/mm)/mm for the flap/panel creases. Implemented as one spring tendon per vertex pair across each fold.
+  # Set 0 for ideal frictionless hinges. Nordstrand's flap-fold eccentricity moment (0.6 N*mm/mm) is not modelled.
+  crease_rot_stiffness: 20.0       # N*m/rad per m of crease: elastic stiffness of every crease (wall corners, bottom edges, flap creases)
+  # Flap creases only: plastic plateau (yield) moment, N*m per m of crease. Above it the crease keeps the angle it is left at (4.0 tendon
+  # springyield: the spring reference shifts; yield angle = yield moment / stiffness = 4.3 deg). The spring is a length (tendon) spring, so
+  # this moment is exact at the closed angle and grows with the tendon lever arm when the flap is far open.
+  # 1.5 N*m/m (iteration 6, advisor estimate, NOT measured): a real closed-box crease carries "a few N*m/m"; the low end because the dataset boxes
+  # are opened repeatedly. Long flap (390 mm, 139 mm deep): ~1.5*0.39/0.139 = 4.2 N at the free edge + self weight; short flap ~3 N.
+  # The flap now stays where it is left (no flop onto the wall). Iterations 4-5 used 0.0349 / 0.002 N*m/m (nearly limp). null = elastic crease.
+  crease_yield_moment: 1.5
+  crease_damping: 0.3              # N*s/m per tendon (damps flap ringing)
+  tape_solref: [0.008, 1.0]        # the taped seam (translation lock between the two major flap edges)
+# Local crush of the corrugated board (iteration 6; literature/advisor estimates, NOT measured):
+# flat crush strength of corrugated board 150-330 kPa; advisor estimate (Fable): under a 20 mm round tip the flutes crush from ~15-30 N
+# (area grows with indentation, ~63 mm^2 at 1 mm), a lasting dent (> 0.5 mm) first appears at ~20 N; 10 kg (312 kPa) on the 20 mm cap leaves
+# ~3-4 mm. MuJoCo flex plasticity is ideal (no hardening), so one yield strain cannot give both the 20 N onset and the 3-4 mm weight residual.
+# Mechanism: the wall board is two coincident parallel shells with locked vertices: A elastic (1-fraction)*E, B plastic fraction*E with the
+# crush yield strains. Initial stiffness = full E; after B yields, A keeps carrying load (bilinear hardening). Flaps are unaffected.
+crush:
+  enabled: true
+  fraction: 0.9                    # share of the wall stiffness carried by the plastic layer B (fitted with yield: 10 kg -> 3.3 mm residual, dent onset 20 N)
+  yield: [0.01, 0.00014]           # [stretch, bend] yield strains of B (bend sets the dent onset)
+  tie_solref: [-2.0e+6, -200.0]    # stiffness/damping (N/m, N s/m) of the connect that locks each B vertex to its A vertex
+  tie_compensation: 1.2            # x E on both wall layers: the ties stay ~15-30% compliant (series), this restores the iteration-5 elastic wall stiffness
+table:
+  friction: [0.5, 0.005, 0.0001]
+stop_block:                        # fixed block behind the back (+y) wall, like the real fixture
+  width_x: 0.20                    # centred on the carton
+  thickness: 0.05
+  clearance: 0.0005                # gap between block and back wall at t=0
+probe:
+  radius: 0.010                    # tip radius (20 mm diameter round tip); the iteration-1 value was 0.005
+  length: 0.10                     # capsule shaft length behind the tip
+  mass: 5.0                        # effective probe mass; a light probe makes the soft-constraint contact compliant (m_eff scaling)
+  kp: 2.0e+5                        # position actuator stiffness (N/m)
+  kv: 2.0e+3                        # position actuator damping (N s/m)
+  start_gap: 0.002                 # m between tip and surface at displacement 0
+  friction: [0.5, 0.005, 0.0001]
+sim:
+  timestep: 0.004
+  integrator: discrete             # flex continuum elasticity needs "discrete" in 4.0 (implicit/implicitfast raise)
+  solver: Newton
+  tolerance: 1.0e-6
+  iterations: 50
+  cone: pyramidal
+push:
+  speed: 0.010                     # m/s
+  indentation: 0.020               # m, target
+  hold: 0.5                        # s
+  settle_initial: 1.5              # s
+  settle_final: 1.0                # s
+  wall_patch_radius: 0.05          # m, vertices within this of the probe axis count as "near probe"
+weight:                            # dead-load scenario: box lying on its side, 390 mm face up, 20 mm cap in the centre
+  loads_kg: [0.5, 1.0, 2.0, 5.0, 10.0]
+  cap_radius: 0.010
+  cap_mass: 0.05
+  ramp: 0.5                        # s, load ramp
+  settle: 1.0                      # s, settle after each load / unload
+# ---------------------------------------------------------------------------------------------------------------------------------
+# Arm + scene (arm_model.py, replay_episode.py). World = the lid-open rig world (the Isaac / dual_arm_rig_v3 world, z up, table top 0.73 m).
+scene:
+  table_top_z: 0.73                # tools/lid_open_friend/scripts/dual_arm_gui/scene.yaml table.top_z
+  table_xy: [0.0, -0.663]          # scene.yaml table.x / table.y (centre of the table top)
+  # Real closed-lid top (the upper surface of the closed major flaps) in the world: 1.0316 m (refs/thu_touch.yaml top_z, round-2 bundle; = table 0.73 + 0.2966 + 5 mm
+  # in the planner's own box, = 0.735 + 0.2966 if the real table / support is 5 mm higher). arm_model.episode_cfg sets the wall height so that the sim lands
+  # there (carton_model.mid_height_for_lid_top); null = the old behaviour (meta box height = wall mid-surface height, lids ~11 mm too high).
+  lid_top_z: 1.0316
+  table_size: [1.0, 0.6, 0.03]     # scene_config.TABLE_TOP_SIZE_XY x TABLE_TOP_THICK (collision box; legs are not modelled)
+  # How the carton is held on the table in the arm scenes (round 4; the real box may have been held by a holder / stop, UNKNOWN):
+  #   none        = free, rests on the table by friction only (default; the 0.5 kg box slides 10-30 cm under the arm's pushes)
+  #   fixture     = four rigid rails on the table around the bottom edges (`hold.fixture_*`): no sliding, no yaw; the box can still lift / tip over the rails
+  #   weld_bottom = every bottom-edge vertex (bottom panel rim + wall bottom rows) pinned to the table by stiff translation-only connects to the world (strongest hold)
+  carton_hold: none
+  hold:
+    fixture_height: 0.06           # m, rail height above the table top (6 cm: the box can tilt / lift over it by a few cm)
+    fixture_thickness: 0.02        # m
+    fixture_clearance: 0.0005      # m, gap between the outer skin of the walls and the rail faces
+    weld_solref: [0.008, 1.0]      # the pins (same stiffness as the folds)
+    weld_solimp: [0.9999, 0.9999, 0.001]
+arm:
+  # rig v3 (calibrated right-arm mount) at the pose the dataset was recorded with (demos/real/right_front_cell.yaml fixed_joints)
+  lift: -0.2003                    # m, lift_joint (the USD default and the calibration pose are -0.2)
+  slider_right: 0.0                # m, slider_right_joint
+  gripper: tool_c_lehf10           # tool_c_lehf10 = the tool on the right arm for the 10-26 episodes (round 3): variant C holder + knife + cameras + SMC LEHF10K2-32 + printed LEHF10 finger v2 (npz of the round-3 bundle, mapped into link6)
+                                   # | tool_c_lehf20 = round-2 CAD with the SMC LEHF20K2-48 (the WRONG gripper for the episodes, kept) | xeg32 = what the dataset rig (USD) has | lehf20 = guessed mount of the LEHF20 hulls (ASSUMED, see README)
+  collision: all                   # all = every link has its USD collision primitive | gripper = DIAGNOSTIC: only the gripper/tool collides, the arm links are ghosts
+                                   # | forearm_ghost = DIAGNOSTIC (round 5): link4 / link5 / motor5 do not collide (coarse USD primitives overlap the near lid by 12-18 mm), tool + link6 + the other links still do
+  gripper_hold: 0.0048             # m, xeg32 left_carriage_joint held during flap opening (the demo's gripper_hold; right carriage mimics it)
+  lehf20_opening_mm: 24            # total finger opening of the lehf20 variant: 0 | 24 | 48 (the STLs that exist)
+  toolc:
+    opening_mm: 20                 # total jaw opening of tool_c_lehf20 (0..48 mm, 24 mm stroke per side); NOT recorded in the dataset: ~12-24 mm from the wrist images (README), 20 used
+  toolc10:
+    opening_mm: 20                 # total jaw opening of tool_c_lehf10 (0..32 mm, 16 mm stroke per side; fingers touch below 4.83 mm); NOT recorded in the dataset, 20 used (README iteration 9)
+    # round 5: the operator says the gripper was ALWAYS CLOSED during the flap demos.
+    #   closed       = jaws commanded to fully closed with each jaw actuator limited to `grip_force_n`: the two finger pads press together (finger v2 touch at 4.83 mm total opening) and act as ONE prong
+    #   hold_opening = rounds 1-4: jaws held rigidly at `opening_mm`
+    jaw_mode: closed
+    grip_force_n: 10.0             # N, clamping force between the fingers (force limit of each jaw drive); LEHF10K2-32: "a few N to ~14 N" (operator)
+    jaw_couple: true               # closed mode: q_jaw1 = q_jaw2 (the LEHF moves both jaws from one motor), so a side load on the prong does not push the jaws sideways
+    paddle: false                  # the fixed flap paddle (out/LEHF10K2-32_flap_paddle) on the free body face: probably NOT mounted in the episodes, so off
+  toolc20:                         # round 6: tool_c_lehf20_r6 = SMC LEHF20K2-48 + printed LEHF20 finger v2 rev 3 (the newer real setup), same keys as toolc10 (additive block, no existing value changed)
+    opening_mm: 20                 # only used by jaw_mode hold_opening (0..48 mm, 24 mm stroke per side; fingers touch below 4.83 mm)
+    jaw_mode: closed               # the operator: the gripper was ALWAYS CLOSED during the flap demos
+    grip_force_n: 20.0             # N, clamping force of the two finger pads; ASSUMED: the SMC LEHF20 catalogue gripping force is 11-28 N (cad/lehf20_finger_v2/README.md)
+    jaw_couple: true
+    paddle: false                  # the flap paddle was dropped by the operator (not in the model at all)
+  base_offset_world: [0.0, 0.0, 0.0]   # m, shift of the arm base in the rig world; arm_model.calib_base_offset_world() = the post-v3 calibration (+15 mm x, +3 mm z)
+  tcp_in_link6: null               # null = automatic (midpoint of the two jaw tips); or [x, y, z] in the link6 frame
+  lehf20:                          # ASSUMED mount of the operator's tool (not in the bundle); inferred from the taught keyframes, see README "Tool mount"
+    approach: [0.0, 0.0, 1.0]      # fingers point along this axis of the link6 frame
+    spread: [1.0, 0.0, 0.0]        # the two fingers open along this axis (anchored.py's convention: tool X = finger spread)
+    tip_in_link6: [0.0, 0.0, 0.185]   # fingertip centre (the TCP) in the link6 frame, m
+  # Joint position drive: MuJoCo `position` actuators, kp = I_eff * w^2, kv = 2 zeta I_eff w, I_eff = max diagonal of the joint-space inertia
+  # over the replay start pose (see arm_model.tune_gains). Velocity feed-forward through ctrl = q_ref + kv/kp * qd_ref.
+  natural_freq_hz: 10.0
+  damping_ratio: 1.0
+  # ASSUMPTION (not from the rig): the rig USD drive allows 330 N*m on every joint, which would let the arm push a flap with ~700 N. These
+  # limits (N*m, joints 1..6) keep the contact force physical for a 2 kg-payload cobot; if a limit is hit it is reported in the summary.
+  joint_force_limit: [60.0, 60.0, 60.0, 25.0, 25.0, 25.0]
+  gravity_compensation: true       # arm bodies gravcomp = 1 (the real controller holds the arm; a PD drive alone sags ~1 mrad)
+  jaw: {kp: 2.0e+4, kv: 200.0, armature: 0.5, force_limit: 150.0}   # armature: numerical (explicit actuator at dt 4 ms), jaw stays at the hold position
+  contact:                         # arm geoms: same solref/solimp as the carton flexes (a mixed contact would soften them), friction = board on metal/PLA
+    friction: [0.5, 0.005, 0.0001]
+    solref: [0.004, 1.0]
+    solimp: [0.95, 0.99, 0.001]

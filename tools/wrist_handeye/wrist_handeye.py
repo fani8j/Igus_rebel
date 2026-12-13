@@ -691,9 +691,21 @@ def execute_all(io, args, det, seq, q_start, X_est, K, D, size, T_bb, bw, bh, ou
                     r = hm.solve_handeye(smp, K, D, do_loo=False, X_hint=X_ik)
                     dmm, ddg = hm.pose_diff(r["X"], X_ik)
                     info("  interim solve (%d samples): RMS %.2f px, X moved %.1f mm / %.2f deg vs the one used for IK" % (len(good), r["rms_px"], dmm, ddg))
-                    if r["rms_px"] < 3.0 and (dmm > 10.0 or ddg > 3.0) and k + 1 < len(poses):
-                        X_ik = r["X"]
-                        poses = poses[:k + 1] + reik(io, poses[k + 1:], X_ik, io.wait_joint_states(), args)
+                    div = r.get("rotation") or {}
+                    observable = div.get("span_deg", 0.0) >= 30.0 and (div.get("axis_eig") or [0, 0, 0])[1] >= 0.05
+                    if not observable:
+                        # 2026-11-30: a 4-sample solve with rotations about one axis put X 200 mm off and the re-IK
+                        # then dropped every remaining pose. Only re-plan from an observable interim solve.
+                        info("  interim X not used: rotations not yet diverse enough (span %.1f deg, axis eig %s)"
+                             % (div.get("span_deg", 0.0), div.get("axis_eig")))
+                    elif r["rms_px"] < 3.0 and (dmm > 10.0 or ddg > 3.0) and k + 1 < len(poses):
+                        new_poses = reik(io, poses[k + 1:], r["X"], io.wait_joint_states(), args)
+                        if len(new_poses) * 2 < len(poses) - (k + 1):
+                            info("  interim X not used: re-IK would keep only %d/%d remaining poses"
+                                 % (len(new_poses), len(poses) - (k + 1)))
+                        else:
+                            X_ik = r["X"]
+                            poses = poses[:k + 1] + new_poses
                 except Exception as e:  # noqa: BLE001
                     info("  interim solve skipped: %s" % e)
             k += 1

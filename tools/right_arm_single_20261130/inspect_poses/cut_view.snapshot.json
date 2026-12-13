@@ -1,0 +1,210 @@
+{
+  "schema": "box_h_cut_snapshot/v1",
+  "snapshot_id": "capture_frame_000006_20261130_033916_102248",
+  "capture_id": "frame_000006_20261130_033916_102248",
+  "acquisition_stamp_ns": 1796009955919806000,
+  "frame_id": "base_link",
+  "source_frame": "camera_color_optical_frame",
+  "source_file": "/media/farhan/My Passport/Igus_rebel/outputs/rgbd_captures/pipeline/frame_000006_20261130_033916_102248/20261130T033916_207433Z_89537/camera_geometry.json",
+  "seam_start": {
+    "x": 0.41376561371410925,
+    "y": -0.004419976757816191,
+    "z": 0.07524258070091844
+  },
+  "seam_end": {
+    "x": 0.4661274229812945,
+    "y": 0.4358442706066984,
+    "z": 0.07510702740177277
+  },
+  "seam_center": {
+    "x": 0.4399465183477019,
+    "y": 0.21571214692444113,
+    "z": 0.0751748040513456
+  },
+  "back_left": {
+    "x": 0.261079415273158,
+    "y": 0.01585840077158096,
+    "z": 0.0715639477475346
+  },
+  "back_right": {
+    "x": 0.3150657840978904,
+    "y": 0.4582980100628539,
+    "z": 0.07146006480803252
+  },
+  "front_left": {
+    "x": 0.5666795991719242,
+    "y": -0.02497745469529028,
+    "z": 0.07892747906529018
+  },
+  "front_right": {
+    "x": 0.6218282027990114,
+    "y": 0.4129225813408522,
+    "z": 0.07886529683216453
+  },
+  "surface_normal": {
+    "x": -0.023671120504489624,
+    "y": 0.0031230729296221997,
+    "z": 0.9997149215999221
+  },
+  "plane_rms_m": 0.0023732926287010083,
+  "back_middle_left": {
+    "x": 0.3374225144936336,
+    "y": 0.005719212006882357,
+    "z": 0.07340326422422652
+  },
+  "front_middle_left": {
+    "x": 0.4902226064430167,
+    "y": -0.014698715726553235,
+    "z": 0.07708502988310431
+  },
+  "back_middle_right": {
+    "x": 0.3905966035395925,
+    "y": 0.44707114033477613,
+    "z": 0.07328354610490265
+  },
+  "front_middle_right": {
+    "x": 0.543977812890153,
+    "y": 0.4243834259737753,
+    "z": 0.07698616211696865
+  },
+  "side_cutting_points": {
+    "schema": "side_cutting_midpoints/v1",
+    "source_mapping": {
+      "back_middle_left": [
+        "back_left",
+        "seam_start"
+      ],
+      "front_middle_left": [
+        "front_left",
+        "seam_start"
+      ],
+      "back_middle_right": [
+        "back_right",
+        "seam_end"
+      ],
+      "front_middle_right": [
+        "front_right",
+        "seam_end"
+      ]
+    }
+  },
+  "detector_method": "autolabel_v2_sam3_fold_midline",
+  "autolabel_v2_attempts": {
+    "max_attempts": 4,
+    "used": 1,
+    "retry_policy": "smart",
+    "average_frames": 1,
+    "attempts": [
+      {
+        "attempt": 1,
+        "capture_id": "frame_000006_20261130_033916_102248",
+        "exit_code": 0,
+        "pipeline_dir": "/media/farhan/My Passport/Igus_rebel/outputs/rgbd_captures/pipeline/frame_000006_20261130_033916_102248/20261130T033916_207433Z_89537",
+        "outcome": "accepted",
+        "reasons": [],
+        "retryable": false
+      }
+    ]
+  },
+  "cut_permission": {
+    "status": "allowed",
+    "reasons": [],
+    "flags": [
+      "height_not_required(scene)"
+    ]
+  },
+  "support_depth_below_top_m": 0.9035,
+  "support_depth_below_top_source": "support_clearance_mm",
+  "side_edge_lift_m": {
+    "left": 0.003142,
+    "right": 0.003584
+  },
+  "cut_surface_profile": {
+    "schema": "cut_surface_profile/v1",
+    "stations": [
+      0.05,
+      0.15,
+      0.25,
+      0.35,
+      0.45,
+      0.55,
+      0.65,
+      0.75,
+      0.85,
+      0.95
+    ],
+    "center": {
+      "from": "seam_start",
+      "to": "seam_end",
+      "height_m": [
+        0.002382,
+        0.000375,
+        -0.002075,
+        -0.003328,
+        -0.002737,
+        -0.001755,
+        -0.000922,
+        -0.000772,
+        0.001322,
+        0.003651
+      ]
+    },
+    "left": {
+      "from": "back_left",
+      "to": "front_left",
+      "height_m": [
+        0.003492,
+        0.003692,
+        0.004101,
+        0.002439,
+        0.002339,
+        0.003287,
+        0.003649,
+        0.004497,
+        0.001238,
+        0.002122
+      ]
+    },
+    "right": {
+      "from": "back_right",
+      "to": "front_right",
+      "height_m": [
+        0.003849,
+        0.002846,
+        0.002855,
+        0.005625,
+        0.004677,
+        0.003193,
+        0.002987,
+        0.003393,
+        0.00255,
+        -2.3e-05
+      ]
+    }
+  },
+  "right_arm_single": {
+    "source_file": "/media/farhan/My Passport/Igus_rebel/outputs/seam_3d_base_link.json",
+    "source_sha256": "fb2c2fcd921f0edf7d9194a6de806a359b5dfbb1a7fa110e4f0a78da932c4fe2",
+    "source_mtime": 1796009961.5029993,
+    "source_age_s_at_conversion": 29.61,
+    "stamp_age_s_at_conversion": 35.193,
+    "allow_stale": false,
+    "calibration_file": "/home/farhan/igus_rebel_ros2/src/rebel_dual_table_description/config/dual_arm_calibration.yaml",
+    "calibration_sha256": "18821e4cb966796f97c192682f4d6819b62d8bba17eb2bd6a3dab3df6cb3515a",
+    "calibration_source": "calibrated_unverified",
+    "arm_right_base": {
+      "xyz": [
+        -8.357992070818208e-05,
+        -0.4397165297206802,
+        0.004676226730001802
+      ],
+      "rpy": [
+        -0.01822495461019838,
+        0.008429085689667826,
+        0.04908320092978558
+      ]
+    },
+    "relabel": "rotate_180",
+    "frame": "right arm base_link (frame_id kept as base_link)"
+  }
+}

@@ -1,0 +1,41 @@
+{
+ "unit": "m",
+ "frame": "CAD assembly frame of asm20 (fingers point to -y, jaws open along x)",
+ "openings_mm": [
+  0,
+  24,
+  48
+ ],
+ "parts": {
+  "body": "meshes/lehf20_body.stl",
+  "jaw1_open0": "meshes/lehf20_jaw1_open0.stl",
+  "jaw2_open0": "meshes/lehf20_jaw2_open0.stl",
+  "finger0_open0": "meshes/lehf20_finger0_open0.stl",
+  "finger1_open0": "meshes/lehf20_finger1_open0.stl",
+  "jaw1_open24": "meshes/lehf20_jaw1_open24.stl",
+  "jaw2_open24": "meshes/lehf20_jaw2_open24.stl",
+  "finger0_open24": "meshes/lehf20_finger0_open24.stl",
+  "finger1_open24": "meshes/lehf20_finger1_open24.stl",
+  "jaw1_open48": "meshes/lehf20_jaw1_open48.stl",
+  "jaw2_open48": "meshes/lehf20_jaw2_open48.stl",
+  "finger0_open48": "meshes/lehf20_finger0_open48.stl",
+  "finger1_open48": "meshes/lehf20_finger1_open48.stl"
+ },
+ "tip": {
+  "0": [
+   0.1145,
+   -0.11365000152587891,
+   -0.04961851442697302
+  ],
+  "24": [
+   0.11449999999999999,
+   -0.11365000152587891,
+   -0.049657505646390654
+  ],
+  "48": [
+   0.11449999809265138,
+   -0.11365000152587891,
+   -0.0496523747614087
+  ]
+ }
+}
