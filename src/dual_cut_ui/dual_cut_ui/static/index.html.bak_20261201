@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dual-arm carton cutting</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logos"><img src="/static/lab_logo.png" alt="Hucenrotia Lab" class="logo-lab"><img src="/static/compal_logo.svg" alt="Compal" class="logo-compal"></span>
+      <span class="brand-title">Dual-arm cutting</span>
+      <nav id="ui-switch" class="ui-switch" aria-label="Switch UI" hidden><span class="cur" aria-current="page">Cut</span><a id="vla-link" target="_blank" rel="noopener noreferrer">VLA</a></nav>
+    </div>
+    <div id="state-pill" class="pill offline" aria-live="polite">COORDINATOR OFFLINE</div>
+    <div id="chips" class="chips" aria-label="Cell health"></div>
+    <div class="opbox">
+      <span id="op-label" class="who ro">Read-only</span>
+      <button id="take-control" type="button" class="small opctl" hidden>Take control</button>
+    </div>
+    <div class="stop-group">
+      <button id="stop" type="button" aria-label="Software stop">Software stop</button>
+      <p class="stop-caption">Not an emergency stop &mdash; keep the hardware e-stop in reach</p>
+    </div>
+  </header>
+
+  <div class="statusbars">
+    <div id="banner-backend" class="banner warn" role="alert" hidden>No answer from the UI server. Retrying.</div>
+    <div id="banner-auth" class="banner bad" role="alert" hidden>Token missing or invalid: open the URL printed by the dual_cut_ui node.</div>
+    <div id="banner-stop" class="banner ok" role="alert" hidden><span id="banner-stop-text"></span><button id="banner-stop-close" type="button" class="small">Dismiss</button></div>
+    <div id="banner-unconfirmed" class="banner bad big" role="alert" hidden>STOP UNCONFIRMED &mdash; USE THE E-STOP. The inspection tool could not confirm that the arm stands still.</div>
+    <div id="banner-orphan" class="banner bad" role="alert" hidden><span id="banner-orphan-text"></span><button id="orphan-stop" type="button" class="small stopinsp opctl">Stop orphan inspection</button></div>
+    <div id="banner-error" class="banner bad" role="alert" hidden><span id="banner-error-text"></span><button id="banner-error-close" type="button" class="small">Dismiss</button></div>
+  </div>
+
+  <main>
+    <section id="cams" aria-label="Cameras">
+      <div class="camhead">
+        <strong id="cam-title">Cameras</strong>
+        <button id="det-toggle" type="button" class="small toggle" aria-pressed="false" hidden>Show detection</button>
+        <div class="cam-menu-wrap">
+          <button id="cam-menu-btn" type="button" class="small" aria-expanded="false" aria-controls="cam-menu">Cameras on/off</button>
+          <div id="cam-menu" class="cam-menu" role="group" aria-label="Cameras shown" hidden></div>
+        </div>
+      </div>
+      <div id="tile-large" class="tile"><img id="img-large" alt="large camera view"><span class="cap" id="cap-large"></span><span class="nosig" id="nosig-large">no signal</span></div>
+      <div id="small-tiles" class="small-tiles"></div>
+    </section>
+
+    <section id="right" aria-label="Cut">
+      <div class="card ctl opctl">
+        <div class="row">
+          <button id="btn-dp" type="button" class="big primary grow opctl">Detect &amp; plan</button>
+          <button id="btn-more" type="button" class="small opctl" aria-expanded="false">More</button>
+        </div>
+        <div id="adv-row" class="row adv" hidden>
+          <button id="btn-detect" type="button" class="small opctl">Detect only</button>
+          <button id="btn-plan" type="button" class="small opctl">Plan only</button>
+          <button id="btn-cancel-job" type="button" class="small opctl" hidden>Cancel detect</button>
+          <button id="btn-rearm" type="button" class="small opctl">Rearm</button>
+        </div>
+        <ul id="steps" class="steps"></ul>
+        <div id="perm-line" class="permline unk" role="status" hidden></div>
+        <div id="place-notes" class="placenotes" aria-label="Placement pre-check (information only)" hidden></div>
+        <div class="row switchrow">
+          <button id="btn-enable" type="button" role="switch" aria-checked="false" class="opctl grow">Enable execution</button>
+          <span class="muted">Coordinator: <span id="gates-readback" class="readback off">?</span></span>
+        </div>
+        <div id="allow-row" class="row switchrow" hidden>
+          <button id="btn-allow" type="button" role="switch" aria-checked="false" class="opctl grow">Allow blocked detection</button>
+          <span class="muted">Coordinator: <span id="allow-readback" class="readback off">?</span></span>
+        </div>
+        <div class="row switchrow"><span id="knife-line" class="muted">Knife: -</span>
+          <button id="btn-knives-off" type="button" class="small opctl">I checked: both knives are off</button></div>
+        <button id="cut-btn" type="button" class="big opctl" disabled>Cut</button>
+        <div id="exec-line" class="execline" hidden></div>
+        <div id="insp-run-line" class="notice insprun opctl" hidden><span id="insp-run-text"></span><button id="insp-stop-ctl" type="button" class="small stopinsp opctl">STOP inspection</button></div>
+        <div id="insp-offer-card" class="notice opctl" hidden>Cut finished. <button id="insp-offer-go" type="button" class="small opctl">Inspect AFTER...</button> <button id="insp-offer-x" type="button" class="small opctl">Not now</button></div>
+        <div id="last-action" class="lastaction" aria-live="polite"></div>
+        <div id="why" class="why"></div>
+      </div>
+
+      <details id="offsets-card" class="card offsets">
+        <summary><strong>Side-cut offsets</strong> <span id="off-summary" class="muted"></span></summary>
+        <p class="muted off-help">Shifts the side cut of one arm (mm): <b>toward</b> = into the carton (negative = out), <b>up</b> = along the top-face normal, <b>end out</b> = the stroke END this much further out than its start. <b>top across</b> = shifts only the top (middle-seam) cut line sideways (+ = toward the box front as labelled by the detector). Planning parameters only, nothing moves. Saved values are shown with their time; with offsets_auto_restore (default on) they ARE re-applied to an arm whenever its executor appears (UI start, dual stack restart), and "Restore saved" re-applies them on demand. Apply overwrites the saved values. <b>blade down-angle</b> (deg, 0 = off, max 25) tilts the side-cut blade down so it enters the gap of "wall outer" cartons; after a Plan the achieved angle is shown below the arm. Only the left arm is tested. <b>add measured lid lift to up</b> (per arm) adds the lid height the camera measured at this side edge to <b>up</b>, per plan: lower your manual up by about that much. The measured lift in the latest snapshot is shown before planning, the one actually used after the Plan. <b>Changing them clears the retained plan: Plan again before Cut.</b></p>
+        <div id="off-notice" class="notice" hidden></div>
+        <div id="off-snapshot-lift" class="muted off-note"></div>
+        <div class="off-arm" data-arm="left">
+          <div class="row"><strong class="off-title">Left arm</strong><label>toward (mm) <input id="off-left-toward" type="number" inputmode="decimal" step="0.1" min="-10" max="15" autocomplete="off" aria-label="Left arm toward (mm)"></label><label>up (mm) <input id="off-left-up" type="number" inputmode="decimal" step="0.1" min="-8" max="12" autocomplete="off" aria-label="Left arm up (mm)"></label><label>end out (mm) <input id="off-left-end_out" type="number" inputmode="decimal" step="0.1" min="-10" max="10" autocomplete="off" aria-label="Left arm end out (mm)"></label><label title="top across (mm, + = toward box front)">top across (mm, + = toward box front) <input id="off-left-top_across" type="number" inputmode="decimal" step="0.1" min="-10" max="10" autocomplete="off" aria-label="Left arm top across (mm, + = toward box front)" title="top across (mm, + = toward box front)"></label><label title="back up (mm, + = higher at the back corner)">back up (mm, + = higher at the back corner) <input id="off-left-back_up" type="number" inputmode="decimal" step="0.1" min="-10" max="10" autocomplete="off" aria-label="Left arm back up (mm, + = higher at the back corner)" title="back up (mm, + = higher at the back corner)"></label><label title="blade down-angle (deg)">blade down-angle (deg) <input id="off-left-down_deg" type="number" inputmode="decimal" step="0.5" min="0" max="25" autocomplete="off" aria-label="Left arm blade down-angle (deg)" title="blade down-angle (deg)"></label></div>
+          <div id="off-left-angled" class="off-angled muted"></div>
+          <div class="row"><label title="adds the lid height the camera measured at this side edge to up, per plan">add measured lid lift to up <input id="off-left-edge_lift" type="checkbox" aria-label="Left arm: add measured lid lift to up"></label></div>
+          <div id="off-left-edgelift" class="off-angled muted"></div>
+          <div class="row"><button id="off-left-apply" type="button" class="small primary opctl">Apply</button><button id="off-left-reset" type="button" class="small opctl">Reset to 0</button><button id="off-left-restore" type="button" class="small opctl" hidden>Restore saved</button>
+            <span class="muted">Executor holds: <span id="off-left-readback" class="readback unk">?</span></span></div>
+          <div id="off-left-note" class="muted off-note"></div>
+        </div>
+        <div class="off-arm" data-arm="right">
+          <div class="row"><strong class="off-title">Right arm</strong><label>toward (mm) <input id="off-right-toward" type="number" inputmode="decimal" step="0.1" min="-10" max="15" autocomplete="off" aria-label="Right arm toward (mm)"></label><label>up (mm) <input id="off-right-up" type="number" inputmode="decimal" step="0.1" min="-8" max="12" autocomplete="off" aria-label="Right arm up (mm)"></label><label>end out (mm) <input id="off-right-end_out" type="number" inputmode="decimal" step="0.1" min="-10" max="10" autocomplete="off" aria-label="Right arm end out (mm)"></label><label title="top across (mm, + = toward box front)">top across (mm, + = toward box front) <input id="off-right-top_across" type="number" inputmode="decimal" step="0.1" min="-10" max="10" autocomplete="off" aria-label="Right arm top across (mm, + = toward box front)" title="top across (mm, + = toward box front)"></label><label title="back up (mm, + = higher at the back corner)">back up (mm, + = higher at the back corner) <input id="off-right-back_up" type="number" inputmode="decimal" step="0.1" min="-10" max="10" autocomplete="off" aria-label="Right arm back up (mm, + = higher at the back corner)" title="back up (mm, + = higher at the back corner)"></label><label title="blade down-angle (deg) - right arm UNTESTED">blade down-angle (deg) - right arm UNTESTED <input id="off-right-down_deg" type="number" inputmode="decimal" step="0.5" min="0" max="25" autocomplete="off" aria-label="Right arm blade down-angle (deg) - right arm UNTESTED" title="blade down-angle (deg) - right arm UNTESTED"></label></div>
+          <div id="off-right-angled" class="off-angled muted"></div>
+          <div class="row"><label title="adds the lid height the camera measured at this side edge to up, per plan">add measured lid lift to up <input id="off-right-edge_lift" type="checkbox" aria-label="Right arm: add measured lid lift to up"></label></div>
+          <div id="off-right-edgelift" class="off-angled muted"></div>
+          <div class="row"><button id="off-right-apply" type="button" class="small primary opctl">Apply</button><button id="off-right-reset" type="button" class="small opctl">Reset to 0</button><button id="off-right-restore" type="button" class="small opctl" hidden>Restore saved</button>
+            <span class="muted">Executor holds: <span id="off-right-readback" class="readback unk">?</span></span></div>
+          <div id="off-right-note" class="muted off-note"></div>
+        </div>
+      </details>
+
+      <div class="card result" id="result">
+        <div id="tabbar" class="tabs" role="tablist">
+          <button type="button" role="tab" class="tab" data-tab="summary">Summary</button>
+          <button type="button" role="tab" class="tab" data-tab="detection">Detection</button>
+          <button type="button" role="tab" class="tab" data-tab="phases">Phases</button>
+          <button type="button" role="tab" class="tab" data-tab="plan">Plan</button>
+          <button type="button" role="tab" class="tab" data-tab="log">Log</button>
+          <button type="button" role="tab" class="tab" data-tab="inspection">Inspection</button>
+        </div>
+        <div id="result-body" class="tabbody">Nothing yet.</div>
+        <div id="inspection-body" class="tabbody insp" hidden>
+          <div class="insp-head"><span id="insp-mode" class="chip unk">?</span><strong id="insp-status">Inspection</strong></div>
+          <div id="insp-unconfirmed" class="insp-unconfirmed" role="alert" hidden></div>
+          <div id="insp-offer" class="notice" hidden>The cut has finished: take the AFTER photos (same box id as BEFORE).</div>
+          <div id="insp-form" class="insp-form opctl">
+            <div class="row"><label>Box id <input id="insp-box" type="text" maxlength="64" autocomplete="off" spellcheck="false"></label>
+              <label>Scale <input id="insp-scale" type="number" step="0.01" min="0.01" max="0.20" value="0.20"></label>
+              <label>Views <input id="insp-views" type="text" value="left_face,right_face" autocomplete="off" spellcheck="false"></label></div>
+            <div class="row"><span class="muted">Arms</span><label class="chk"><input id="insp-arm-left" type="checkbox" checked> left</label><label class="chk"><input id="insp-arm-right" type="checkbox" checked> right</label>
+              <label class="chk"><input id="insp-planonly" type="checkbox"> plan only (no motion)</label>
+              <label class="chk"><input id="insp-parallel" type="checkbox" checked> both arms together (one view per arm)</label>
+              <label class="chk" title="The one typed MOVE approves every move of the run: no per-move prompt. Software stop and the emergency button still work."><input id="insp-approveall" type="checkbox" checked> approve all moves at once</label></div>
+            <div class="row"><label>Run id <input id="insp-runid" type="text" maxlength="120" autocomplete="off"></label><label>Recording dir <input id="insp-recdir" type="text" maxlength="250" autocomplete="off"></label>
+              <label class="chk"><input id="insp-cutdone" type="checkbox"> cut was done earlier</label></div>
+            <div class="row switchrow"><button id="insp-motion" type="button" role="switch" aria-checked="false" class="opctl grow">Enable inspection motion</button><span class="muted">Inspection: <span id="insp-motion-rb" class="readback off">off</span></span></div>
+            <div class="row"><button id="insp-before" type="button" class="primary grow opctl">Inspect BEFORE</button><button id="insp-after" type="button" class="grow opctl">Inspect AFTER</button></div>
+            <div id="insp-why" class="why"></div>
+          </div>
+          <div class="row"><button id="insp-stop" type="button" class="big stopinsp opctl">STOP inspection</button></div>
+          <div id="insp-prompt"></div>
+          <div id="insp-move" class="muted"></div>
+          <div id="insp-plan" class="insp-grid"></div>
+          <div id="insp-caps" class="insp-grid"></div>
+          <pre id="insp-log" class="log"></pre>
+          <div class="row"><button id="insp-truth-open" type="button" class="small opctl">Record truth for this box</button></div>
+          <div id="insp-truth" class="insp-truth"></div>
+          <div id="insp-truth-msg" class="muted"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="backdrop" class="backdrop" hidden></div>
+
+  <dialog id="dlg-confirm">
+    <h2 id="dlg-confirm-title">Confirm</h2>
+    <p id="dlg-confirm-text"></p>
+    <div class="actions"><button id="dlg-confirm-no" type="button">Cancel</button><button id="dlg-confirm-yes" type="button" class="primary">Yes</button></div>
+  </dialog>
+
+  <dialog id="dlg-cut">
+    <h2>Cut now?</h2>
+    <dl id="dlg-cut-summary" class="facts"></dl>
+    <p class="muted">Hold the red button for 1.5 s. Letting go early cancels.</p>
+    <div class="actions">
+      <button id="dlg-cut-no" type="button">Cancel</button>
+      <button id="dlg-cut-hold" type="button" class="hold"><div class="bar" id="hold-bar"></div><span>HOLD TO CUT</span></button>
+    </div>
+  </dialog>
+
+  <dialog id="dlg-image"><img id="img-zoom" alt="detection overlay" style="width:100%"><div class="actions"><button id="dlg-image-close" type="button">Close</button></div></dialog>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

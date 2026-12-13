@@ -22,7 +22,10 @@ import tornado.web
 from .auth import Auth
 from .camera import DEFAULT_CAMERAS_OFF, CameraHub, overlay_jpeg, parse_camera_off, parse_camera_spec
 from .placement import PlacementLimits
+from .url_link import DEFAULT_URL_FILE, DEFAULT_VLA_URL_FILE, VlaLink, remove_url_file, write_url_file
 from .domains import check_localhost_param, plan_domains, select_camera_source, startup_message
+from .inspection import DEFAULT_OUT as DEFAULT_INSPECTION_OUT
+from .offsets import DEFAULT_OFFSETS_FILE
 from .core import (Config, DEFAULT_DETECT_ACTION, DEFAULT_DETECT_CWD, DEFAULT_DETECT_OUTPUT_DIR, DEFAULT_SNAPSHOT_FILE,
                    UiCore)
 
@@ -45,8 +48,9 @@ def find_static_dir() -> str:
 
 
 class Context:
-    def __init__(self, core: UiCore, hub: CameraHub, auth: Auth, overlay_widths=None, jpeg_quality: int = 80):
+    def __init__(self, core: UiCore, hub: CameraHub, auth: Auth, overlay_widths=None, jpeg_quality: int = 80, vla_link=None):
         self.core, self.hub, self.auth = core, hub, auth
+        self.vla_link = vla_link                  # VlaLink or None; display-only link to the VLA UI
         self.overlay_widths = overlay_widths or {"small": 640, "large": 1280}
         self.jpeg_quality = jpeg_quality
         self.action_pool = ThreadPoolExecutor(max_workers=4, thread_name_prefix="ui-action")
@@ -124,6 +128,7 @@ class StateHandler(ApiHandler):
             state = ctx.core.state(pid, view)
             state["cameras"] = ctx.hub.status()
             state["cameras_default_off"] = ctx.hub.default_off
+            state["vla_ui_url"] = ctx.vla_link.get() if ctx.vla_link is not None else None
             return state
         try:
             state = await self.run(ctx.state_pool, build)
@@ -183,6 +188,84 @@ class ActionHandler(ApiHandler):
         self.reply(reply)
 
 
+class InspectionPost(ApiHandler):
+    """POST /api/inspection/{start,answer,stop,truth}: the inspection whitelist of core.INSPECTION_ACTIONS (separate from /api/action).
+    STOP runs on the stop pool and needs no operator role (like the Software stop)."""
+
+    async def do_post(self, name):
+        raw = self.request.body
+        try:
+            body = json.loads(raw) if raw.strip() else {}
+        except ValueError:
+            body = None
+        if not isinstance(body, dict):
+            return self.fail(400, "body must be a JSON object")
+        ctx = self.ctx
+        pool = ctx.stop_pool if name == "stop" else ctx.action_pool
+        try:
+            status, reply = await self.run(pool, ctx.core.inspection_dispatch, name, body, self.page_id())
+        except RuntimeError:
+            return self.fail(503, "server is shutting down")
+        self.set_status(status)
+        self.reply(reply)
+
+
+class InspectionActionHandler(InspectionPost):
+    async def post(self, name):
+        await self.do_post(name)
+
+
+class InspectionEventsHandler(ApiHandler):
+    """GET /api/inspection/events?since=<event seq>&log_since=<log index>: the event stream and the log of the current job."""
+
+    def get(self):
+        def num(name):
+            try:
+                return max(0, int(self.get_query_argument(name, "0")))
+            except ValueError:
+                return 0
+        self.reply(self.ctx.core.inspection_events(num("since"), num("log_since")))
+
+
+class InspectionTruthHandler(InspectionPost):
+    """GET /api/inspection/truth?box_id=...: what the truth form needs (line lengths, references, an existing truth.json).
+    POST /api/inspection/truth: save the truth form (validated with truth.py's functions, written atomically)."""
+
+    async def post(self):
+        await self.do_post("truth_save")
+
+    async def get(self):
+        from .inspection import ArgError, NotFound
+        box = self.get_query_argument("box_id", "")
+        try:
+            info = await self.run(self.ctx.image_pool, self.ctx.core.inspection_truth_info, box)
+        except ArgError as e:
+            return self.fail(400, str(e))
+        except NotFound as e:
+            return self.fail(404, str(e))
+        except RuntimeError:
+            return self.fail(503, "server is shutting down")
+        self.reply(info)
+
+
+class InspectionImageHandler(ApiHandler):
+    """GET /api/inspection/image?box_id=...&path=<relative path below the box directory>: read-only, path-confined, png/jpg only."""
+
+    async def get(self):
+        from .inspection import ArgError, NotFound
+        try:
+            data, ctype = await self.run(self.ctx.image_pool, self.ctx.core.inspection_image,
+                                         self.get_query_argument("box_id", ""), self.get_query_argument("path", ""))
+        except ArgError as e:
+            return self.fail(400, str(e))
+        except NotFound as e:
+            return self.fail(404, str(e))
+        except RuntimeError:
+            return self.fail(503, "server is shutting down")
+        self.set_header("Content-Type", ctype)
+        self.finish(data)
+
+
 class Index(tornado.web.RequestHandler):
     """The page itself is public on localhost (it carries no data); everything it fetches needs the token."""
 
@@ -219,7 +302,8 @@ class StaticHandler(tornado.web.StaticFileHandler):
 
 def _log_request(handler):
     if handler.get_status() < 400 and (handler.request.path in ("/api/state", "/api/detection.jpg")
-                                        or handler.request.path.startswith("/api/camera/")):
+                                        or handler.request.path.startswith("/api/camera/")
+                                        or handler.request.path in ("/api/inspection/events", "/api/inspection/image")):
         return
     logging.getLogger("dual_cut_ui.http").info("%d %s %s", handler.get_status(), handler.request.method, handler.request.path)
 
@@ -233,6 +317,10 @@ def make_app(ctx: Context, static_dir: Optional[str] = None):
         (r"/api/camera/([A-Za-z0-9_]+)\.jpg", CameraHandler),
         (r"/api/detection\.jpg", DetectionHandler),
         (r"/api/action", ActionHandler),
+        (r"/api/inspection/(start|answer|stop|stop_orphan|motion)", InspectionActionHandler),
+        (r"/api/inspection/events", InspectionEventsHandler),
+        (r"/api/inspection/truth", InspectionTruthHandler),
+        (r"/api/inspection/image", InspectionImageHandler),
     ]
     return tornado.web.Application(routes, ctx=ctx, static_dir=static_dir, log_function=_log_request)
 
@@ -344,7 +432,11 @@ def main(args=None):
                           ("camera_jpeg_quality", 70), ("camera_idle_s", 10.0), ("coordinator", "/dual_cut_coordinator"),
                           ("log_file", DEFAULT_LOG_FILE), ("camera_domain_id", -1), ("detect_domain_id", -1),
                           ("camera_localhost_only", -1), ("detect_mode", "action"), ("detect_action", DEFAULT_DETECT_ACTION),
-                          ("detect_timeout_s", 300.0), ("schedule_mode", "sequence"), ("placement_limits", "")):
+                          ("detect_timeout_s", 300.0), ("schedule_mode", "sequence"), ("placement_limits", ""),
+                          ("url_file", DEFAULT_URL_FILE), ("vla_ui_url_file", DEFAULT_VLA_URL_FILE),
+                          ("inspection_enabled", True), ("inspection_dir", ""), ("inspection_out", DEFAULT_INSPECTION_OUT),
+                          ("inspection_real", False), ("inspection_allow_unmounted", False),
+                          ("offsets_file", DEFAULT_OFFSETS_FILE), ("knife_auto", True)):
         node.declare_parameter(name, default)
     node.declare_parameter("detect_command", [""])        # string array; [""] = not given (use the default command)
     gp = lambda n: node.get_parameter(n).value  # noqa: E731
@@ -382,7 +474,12 @@ def main(args=None):
                      detect_action=str(gp("detect_action")).strip() or DEFAULT_DETECT_ACTION,
                      detect_timeout_s=float(gp("detect_timeout_s")), schedule_mode=str(gp("schedule_mode")).strip(),
                      coordinator="/" + str(gp("coordinator")).strip("/"),
-                     plan_timeout_s=float(gp("plan_timeout_s")), control_grace_s=float(gp("control_grace_s")))
+                     plan_timeout_s=float(gp("plan_timeout_s")), control_grace_s=float(gp("control_grace_s")),
+                     inspection_enabled=bool(gp("inspection_enabled")), inspection_dir=os.path.expanduser(str(gp("inspection_dir"))),
+                     inspection_out=os.path.expanduser(str(gp("inspection_out"))), inspection_real=bool(gp("inspection_real")),
+                     inspection_allow_unmounted=bool(gp("inspection_allow_unmounted")), inspection_domain_id=node_domain,
+                     offsets_file=os.path.expanduser(str(gp("offsets_file")).strip()), knife_auto_enabled=bool(gp("knife_auto")),
+                     inspection_camera_domain=domains.camera_domain, inspection_camera_localhost=camera_localhost)
     except ValueError as e:
         node.get_logger().error(str(e))
         node.destroy_node()
@@ -415,6 +512,8 @@ def main(args=None):
         (node.get_logger().info if why is None else node.get_logger().error)(line)
     else:
         LOG.info("Detect runs the command %s", " ".join(cfg.command()))
+    LOG.info("Inspection: %s, capture.py %s, dataset %s, hardware flag --real %s", "enabled" if cfg.inspection_enabled else "DISABLED",
+             "in " + cfg.inspection_dir if cfg.inspection_dir else "auto-located", cfg.inspection_out, "ON (REAL cell)" if cfg.inspection_real else "off (mock)")
     LOG.info("Plan sets the coordinator's schedule_mode to %s first" % cfg.schedule_mode if cfg.schedule_mode
              else "Plan leaves the coordinator's schedule_mode alone")
     core = UiCore(bridge, cfg)
@@ -422,7 +521,8 @@ def main(args=None):
                     quality=int(gp("camera_jpeg_quality")), idle_s=float(gp("camera_idle_s")),
                     default_off=parse_camera_off(str(gp("cameras_off")), cameras))
     auth = Auth(port)
-    ctx = Context(core, hub, auth)
+    url_file = str(gp("url_file") or "").strip()
+    ctx = Context(core, hub, auth, vla_link=VlaLink(str(gp("vla_ui_url_file") or "").strip()))
     executor = MultiThreadedExecutor(num_threads=4)
     executor.add_node(node)
     ros_thread = threading.Thread(target=executor.spin, name="ros-executor", daemon=True)
@@ -442,6 +542,8 @@ def main(args=None):
         node.get_logger().info(f"dual-cut UI listening on 127.0.0.1:{port}")
         node.get_logger().info(f"open {auth.url()}")
         print(f"dual-cut UI: {auth.url()}", flush=True)
+        if url_file:
+            write_url_file(auth.url(), url_file)         # failure = warning only; read by the VLA UI for its "Cut" link
         await stopped.wait()
         server.stop()
 
@@ -461,6 +563,7 @@ def main(args=None):
             except (ValueError, OSError):
                 pass
         # the gates must be closed while the executor still runs (the parameter call needs it), so ROS goes down last
+        remove_url_file(auth.url(), url_file)
         run_shutdown(shutdown_steps(core, hub, ctx, camera_ctx[0].teardown if camera_ctx else None), node_log)
         try:
             executor.shutdown()

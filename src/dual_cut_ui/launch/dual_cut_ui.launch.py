@@ -15,6 +15,11 @@ detect_action (/box_seam_detector/detect_box), detect_timeout_s (300).  Action m
 exists in the box-seam-detection install: start the UI with
     source /home/farhan/orca/workspaces/igus_rebel_ros2/box-seam-detection/install/setup.bash
 sourced (after the other setup files), otherwise the Detect step fails with that hint.
+url_file / vla_ui_url_file: the token URL file this UI writes and the VLA UI URL file it reads (header link "Cut | VLA"); empty disables.
+Inspection (after-cut photos with tools/cut_inspection/capture.py, "Inspection" tab): inspection_enabled (true), inspection_dir (empty = tools/cut_inspection next to
+the source tree), inspection_out (dataset root; default the external drive), inspection_real (false = mock: capture.py is started WITHOUT --real; true = the REAL
+cell: WITH --real; capture.py itself refuses either one when the hardware is the other kind), inspection_allow_unmounted (mock tests only).  The capture process
+gets camera_domain_id / camera_localhost_only as --camera-domain / --camera-localhost-only and the UI node's own domain as ROS_DOMAIN_ID.
 placement_limits (JSON, thresholds of the information-only placement pre-check; see dual_cut_ui/placement.py).
 Plan: schedule_mode (default sequence) is set on the coordinator before every plan call; empty = leave the coordinator's value alone.
 Enable execution writes only execution_enabled and execute_phase_a_enabled true (phase B is not touched); every off path writes all three false.
@@ -35,6 +40,17 @@ def launch_setup(context):
               "detect_timeout_s": float(arg("detect_timeout_s")), "schedule_mode": arg("schedule_mode"),
               "camera_domain_id": int(arg("camera_domain_id")), "detect_domain_id": int(arg("detect_domain_id")),
               "camera_localhost_only": int(arg("camera_localhost_only"))}
+    truthy = lambda name: arg(name).strip().lower() in ("true", "1", "yes", "on")        # noqa: E731
+    params["inspection_enabled"] = truthy("inspection_enabled")
+    params["inspection_real"] = truthy("inspection_real")
+    params["inspection_allow_unmounted"] = truthy("inspection_allow_unmounted")
+    for name in ("inspection_dir", "inspection_out"):
+        if arg(name):
+            params[name] = arg(name)
+    params["knife_auto"] = truthy("knife_auto")
+    params["offsets_file"] = arg("offsets_file")            # empty = no persistence of the side-cut offsets
+    params["url_file"] = arg("url_file")                    # empty = do not write the file
+    params["vla_ui_url_file"] = arg("vla_ui_url_file")      # empty = no link to the VLA UI
     for name in ("snapshot_file", "detect_cwd", "detect_output_dir", "cameras", "cameras_off"):
         if arg(name):
             params[name] = arg(name)
@@ -76,5 +92,20 @@ def generate_launch_description():
         DeclareLaunchArgument("placement_limits", default_value="",
                               description='JSON object overriding the (information only) placement pre-check thresholds, e.g. '
                                           '{"right_table_x_max_m": 0.41, "left_reach_enabled": false}; empty = defaults (see placement.py)'),
+        DeclareLaunchArgument("inspection_enabled", default_value="true", description="enable the Inspection tab (capture.py supervisor)"),
+        DeclareLaunchArgument("inspection_dir", default_value="", description="directory of capture.py / truth.py; empty = tools/cut_inspection of this checkout"),
+        DeclareLaunchArgument("inspection_out", default_value="", description="inspection dataset root (capture.py --out); empty = /media/farhan/My Passport/igus_nvidia/cut_inspection"),
+        DeclareLaunchArgument("inspection_real", default_value="false",
+                              description="true on the REAL cell: capture.py gets --real (needs the typed-MOVE prompt, answered in the page by hold-to-confirm); false = mock hardware"),
+        DeclareLaunchArgument("inspection_allow_unmounted", default_value="false",
+                              description="MOCK TESTS ONLY: capture.py --allow-unmounted (dataset root on the root filesystem)"),
+        DeclareLaunchArgument("url_file", default_value="~/.cache/dual_cut_ui/url",
+                              description="file this UI writes its token URL to (0600; removed on exit); empty = do not write it"),
+        DeclareLaunchArgument("vla_ui_url_file", default_value="~/.cache/vla_hub/url",
+                              description="file holding the VLA UI URL (written by tools/vla_hub) for the header link; empty = no link"),
+        DeclareLaunchArgument("offsets_file", default_value="~/.cache/dual_cut_ui/side_cut_offsets.json",
+                              description="last applied per-arm side-cut offsets (written back automatically at UI start and after a dual stack restart); empty = do not persist"),
+        DeclareLaunchArgument("knife_auto", default_value="true",
+                              description="pulse each arm's knife trigger (tool DOut31, a toggle) once at run start and once at run end / stop"),
         OpaqueFunction(function=launch_setup),
     ])

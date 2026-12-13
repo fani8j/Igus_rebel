@@ -83,7 +83,7 @@
 
   // The reply of the latest action stays here until the next action; rendering never touches it.
   const LABELS = { detect_and_plan: 'Detect & plan', detect: 'Detect', plan: 'Plan', cancel_job: 'Cancel', rearm: 'Rearm',
-    set_execution_enabled: 'Execution', set_allow_blocked_detection: 'Blocked detection', execute: 'Cut', take_control: 'Take control', release_control: 'Release control', software_stop: 'Software stop' };
+    set_execution_enabled: 'Execution', set_allow_blocked_detection: 'Blocked detection', set_side_cut_offsets: 'Side-cut offsets', reset_side_cut_offsets: 'Side-cut offsets reset', restore_side_cut_offsets: 'Side-cut offsets restore', execute: 'Cut', take_control: 'Take control', release_control: 'Release control', software_stop: 'Software stop' };
   let lastSeq = 0, jobWatch = null;
   function setLast(cls, text) {
     lastSeq++;
@@ -152,7 +152,22 @@
   const STATE_CLASS = { IDLE: 'idle', PLANNING: 'planning', PLANNED: 'planned', WAITING_BARRIER: 'waiting', EXECUTING: 'executing', STOPPED: 'stopped' };
   function chip(cls, text, title) { return '<span class="chip ' + cls + '"' + (title ? ' title="' + esc(title) + '"' : '') + '>' + esc(text) + '</span>'; }
   const gatesKnown = () => !!(S && S.coordinator && S.coordinator.online && S.gates && S.gates.fresh);
+  // Link to the VLA UI: only a strictly local token URL ever becomes an href (set as a DOM property, never via innerHTML).
+  const VLA_URL_RE = /^http:\/\/127\.0\.0\.1:[0-9]{1,5}\/\?token=[A-Za-z0-9_-]{1,200}$/;
+  function renderUiSwitch() {
+    const sw = $('ui-switch'), a = $('vla-link');
+    const u = S && S.vla_ui_url;
+    if (typeof u === 'string' && VLA_URL_RE.test(u)) {
+      if (a._u !== u) { a.href = u; a._u = u; }
+      sw.hidden = false;
+    } else {
+      sw.hidden = true;
+      if (a._u !== null) { a.removeAttribute('href'); a._u = null; }
+    }
+  }
+
   function renderTop() {
+    renderUiSwitch();
     const c = S.coordinator || {};
     const pill = $('state-pill');
     let text, cls;
@@ -306,6 +321,132 @@
     sw.setAttribute('aria-checked', on ? 'true' : 'false');
     setText(sw, on ? 'Blocked detection ALLOWED - click to switch off' : 'Allow blocked detection');
     sw.disabled = !op || (!on && !!c.stop_latched) || pending.has('allow');
+  }
+
+  // ------------------------------------------------- per-arm side-cut offsets (executor planning parameters)
+  const OFF_KEYS = ['toward', 'up', 'end_out', 'top_across', 'back_up', 'down_deg', 'edge_lift'], OFF_ARMS = ['left', 'right'];
+  const offDirty = { left: false, right: false }, offShown = { left: null, right: null };
+  let offErr = '';      // the executor's / server's refusal of the last write (e.g. the combined-depth cap), shown in full in the card
+  const offIn = (arm, key) => $('off-' + arm + '-' + key);
+  const offFmt = (v) => (typeof v === 'number' && isFinite(v)) ? String(Math.round(v * 100) / 100) : '';
+  // a held/saved value counts as non-default when a number is not 0 or the lid-lift switch is on
+  const offNonZero = (h) => !!h && OFF_KEYS.some((k) => k === 'edge_lift' ? h[k] === true : (h[k] != null && h[k] !== 0));
+  function offText(h) { return h ? 'toward ' + offFmt(h.toward) + ' mm, up ' + offFmt(h.up) + ' mm, end out ' + offFmt(h.end_out) + ' mm, top across ' + (h.top_across == null ? 'n/a (executor lacks it)' : offFmt(h.top_across) + ' mm') + ', back up ' + (h.back_up == null ? 'n/a (executor lacks it)' : offFmt(h.back_up) + ' mm') + ', blade down-angle ' + (h.down_deg == null ? 'n/a (executor lacks it)' : offFmt(h.down_deg) + ' deg') + ', add measured lid lift to up ' + (h.edge_lift == null ? 'n/a (executor lacks it)' : (h.edge_lift ? 'ON' : 'off')) : 'unknown (executor not answering)'; }
+  // achieved blade down-angle of the newest plan (the executor's "angled blade:" log line) and the warning when it should be there but is not
+  function renderAngled(arm, ang, h) {
+    const el = $('off-' + arm + '-angled');
+    const ln = ang.line, p = ln && ln.parsed;
+    let txt = '';
+    if (ln) {
+      txt = p ? 'Blade down-angle of the ' + (ln.current ? 'last plan' : 'EARLIER plan (not this one)') + ': requested ' + offFmt(p.requested) + ' deg, achieved min ' + offFmt(p.min) + ' / median ' + offFmt(p.median) + ' / max ' + offFmt(p.max) + ' deg over ' + p.stations + ' stations'
+              : 'Executor says: ' + short(ln.text, 160);
+      txt += ' (' + Math.round(ln.age_s) + ' s ago)';
+    } else if (h && h.down_deg) {
+      txt = 'No achieved blade angle reported yet (Plan first).';
+    }
+    if (ang.warning) txt = (txt ? txt + ' ' : '') + 'WARNING: ' + ang.warning;
+    el.className = 'off-angled ' + (ang.warning ? 'warn' : 'muted');
+    setText(el, txt);
+  }
+  // the executor's "side edge lift:" line of the newest plan (snapshot lift, operator up, effective up) and the warning when it should be there but is not
+  function renderEdgeLift(arm, el8, h) {
+    const el = $('off-' + arm + '-edgelift');
+    const ln = el8.line;
+    let txt = '';
+    if (ln) {
+      txt = 'Lid lift of the ' + (ln.current ? 'last plan' : 'EARLIER plan (not this one)') + ': ' + short(String(ln.text).replace(/^side edge lift:\s*/, ''), 200) + ' (' + Math.round(ln.age_s) + ' s ago)';
+    } else if (h && h.edge_lift === true) {
+      txt = 'No lid-lift result reported yet (Plan first).';
+    }
+    if (el8.warning) txt = (txt ? txt + ' ' : '') + 'WARNING: ' + el8.warning;
+    el.className = 'off-angled ' + (el8.warning ? 'warn' : 'muted');
+    setText(el, txt);
+  }
+  function renderOffsets() {
+    const o = S.offsets;
+    if (!o) return;
+    const op = !!at(S, 'operator', 'is_operator');
+    const active = [];
+    for (const arm of OFF_ARMS) {
+      const a = (o.arms || {})[arm] || {}, h = a.held_mm || null;
+      const sig = h ? JSON.stringify(h) : '';
+      if (!offDirty[arm] && offShown[arm] !== sig) {           // never overwrite what the operator is typing
+        for (const k of OFF_KEYS) { if (k === 'edge_lift') offIn(arm, k).checked = !!h && h[k] === true; else offIn(arm, k).value = h ? offFmt(h[k]) : ''; }
+        offIn(arm, 'edge_lift').disabled = !!h && h.edge_lift == null;      // old executor: unavailable
+        offIn(arm, 'top_across').disabled = !!h && h.top_across == null;
+        offIn(arm, 'back_up').disabled = !!h && h.back_up == null;
+        offIn(arm, 'down_deg').disabled = !!h && h.down_deg == null;      // old executor: unavailable, the other three still work
+        offShown[arm] = sig;
+      }
+      if (offNonZero(h)) active.push(arm);
+      const rb = $('off-' + arm + '-readback');
+      rb.className = 'readback ' + (!h ? 'unk' : (offNonZero(h) ? 'on' : 'off'));
+      setText(rb, offText(h));
+      let note = '';
+      if (a.saved_mm) {
+        const when = a.saved_at ? new Date(a.saved_at * 1000).toLocaleString() : 'time unknown';
+        note = 'Saved (' + when + '): ' + offText(a.saved_mm) + (a.differs_from_saved ? ' - differs from what the executor holds now; not applied automatically.' : ' (same as the executor)');
+      }
+      setText($('off-' + arm + '-note'), note);
+      renderAngled(arm, a.angled || {}, h);
+      renderEdgeLift(arm, a.edge_lift || {}, h);
+      $('off-' + arm + '-restore').hidden = !(a.saved_mm && a.differs_from_saved);
+      const dis = !op || !o.can_apply || pending.has('off-' + arm);
+      $('off-' + arm + '-restore').disabled = dis;
+      $('off-' + arm + '-apply').disabled = dis;
+      $('off-' + arm + '-reset').disabled = dis;
+    }
+    const sl = o.snapshot_lift_mm;
+    setText($('off-snapshot-lift'), 'Lid lift in the snapshot: ' + (!sl ? 'not in this snapshot' : OFF_ARMS.map((a) => a + ' ' + (typeof sl[a] === 'number' ? (sl[a] >= 0 ? '+' : '') + offFmt(sl[a]) + ' mm' : 'n/a')).join(', ')));
+    const n = $('off-notice');
+    const lines = [];
+    if (o.plan_invalid) lines.push('Offsets changed: the retained plan is invalid. Press Plan again before Cut.');
+    if (offErr) lines.push('NOT applied: ' + offErr);
+    if (o.file_problem) lines.push('Saved offsets: ' + o.file_problem);
+    if (!o.can_apply && (o.blockers || []).length) lines.push('Locked: ' + short(o.blockers[0], 120));
+    n.hidden = !lines.length;
+    setText(n, lines.join(' '));
+    setText($('off-summary'), active.length ? '(' + active.join(' + ') + ' non-zero)' : '(all 0)');
+  }
+  function offRead(arm) {
+    const out = { arm };
+    const names = { toward: 'toward_mm', up: 'up_mm', end_out: 'end_out_mm', top_across: 'top_across_mm', back_up: 'back_up_mm', down_deg: 'down_deg', edge_lift: 'edge_lift' };
+    const ranges = (S && S.offsets && S.offsets.ranges_mm) || {};
+    for (const k of OFF_KEYS) {
+      if (k === 'edge_lift') { out.edge_lift = !offIn(arm, k).disabled && !!offIn(arm, k).checked; continue; }
+      if (offIn(arm, k).disabled) { out[names[k]] = 0; continue; }          // unavailable on this executor
+      const raw = String(offIn(arm, k).value == null ? '' : offIn(arm, k).value).trim();
+      const v = raw === '' ? NaN : Number(raw);
+      const u = k === 'down_deg' ? 'deg' : 'mm';
+      if (!isFinite(v)) { return { error: k.replace('_', ' ') + ' must be a number (' + u + ')' }; }
+      const rg = ranges[k];
+      if (rg && (v < rg[0] || v > rg[1])) { return { error: k.replace('_', ' ') + ' ' + v + ' ' + u + ' is outside [' + rg[0] + ', ' + rg[1] + '] ' + u }; }
+      out[names[k]] = v;
+    }
+    return out;
+  }
+  for (const arm of OFF_ARMS) {
+    for (const k of OFF_KEYS) offIn(arm, k).addEventListener(k === 'edge_lift' ? 'change' : 'input', () => { offDirty[arm] = true; });
+    $('off-' + arm + '-apply').addEventListener('click', async () => {
+      const args = offRead(arm);
+      if (args.error) { setLast('bad', 'Side-cut offsets (' + arm + '): ' + args.error); return; }
+      const r = await runAction('off-' + arm, 'set_side_cut_offsets', args);
+      offErr = r.ok ? '' : String(r.message || 'failed');
+      if (r.ok) { offDirty[arm] = false; offShown[arm] = null; }
+      if (S) renderOffsets();
+    });
+    $('off-' + arm + '-reset').addEventListener('click', async () => {
+      const r = await runAction('off-' + arm, 'reset_side_cut_offsets', { arm });
+      offErr = r.ok ? '' : String(r.message || 'failed');
+      if (r.ok) { offDirty[arm] = false; offShown[arm] = null; }
+      if (S) renderOffsets();
+    });
+    $('off-' + arm + '-restore').addEventListener('click', async () => {
+      const r = await runAction('off-' + arm, 'restore_side_cut_offsets', { arm });
+      offErr = r.ok ? '' : String(r.message || 'failed');
+      if (r.ok) { offDirty[arm] = false; offShown[arm] = null; }
+      if (S) renderOffsets();
+    });
   }
 
   // ---------------------------------------------------------------- result
@@ -462,6 +603,7 @@
   }
   function renderResult() {
     const body = $('result-body');
+    if (tab === 'inspection' && !present) return;                  // the Inspection tab has its own container (renderInspection)
     let html;
     if (present) html = presenterHTML();
     else if (tab === 'detection') html = detectionHTML();
@@ -496,8 +638,20 @@
     if (S.server_time - a.at < 120) { showError(a.message); setLast('bad', short(a.message, 200)); }
   }
 
+  function renderKnife() {
+    const k = S.knife;
+    $('knife-line').hidden = $('btn-knives-off').hidden = !k;
+    if (!k) return;
+    const t = (v) => (v === 'on' ? 'on' : (v === 'off' ? 'off' : 'UNKNOWN'));
+    setText($('knife-line'), 'Knife: left ' + t(k.left) + ', right ' + t(k.right) + (k.auto ? '' : ' (auto trigger disabled)'));
+    $('knife-line').className = (k.left === 'unknown' || k.right === 'unknown') ? 'bad' : 'muted';
+    $('btn-knives-off').disabled = !S.operator || !S.operator.is_operator;
+  }
+  $('btn-knives-off').addEventListener('click', () => runAction('knives', 'knives_checked_off', {}));
+
   function render() {
     checkAlert();
+    renderKnife();
     renderTop();
     renderSteps();
     watchJob();
@@ -506,6 +660,8 @@
     refreshOverlay().then(() => {});
     renderResult();
     renderCamList();
+    renderInspection();
+    renderOffsets();
   }
   for (const b of document.querySelectorAll('.tab')) {
     b.addEventListener('click', () => { tab = b.dataset.tab; if (S) render(); });
@@ -727,6 +883,482 @@
   });
   $('dlg-image-close').addEventListener('click', () => $('dlg-image').close());
   document.addEventListener('visibilitychange', () => { if (!document.hidden) pollNow(); });
+
+
+  // ------------------------------------------------------------------ inspection (tools/cut_inspection/capture.py, supervised by the server)
+  // The page only shows what the server reports and sends answers to the CURRENT prompt; every gate lives in capture.py and the server.
+  // Moves (MOVE / per-move go) need the hold-to-confirm (1.5 s) and the execution switch ON; STOP works from any page.
+  const STOP_UNCONFIRMED_AFTER_S = 5;       // a STOP with no move_cancelled / end event after this many seconds is shown as 'not confirmed'
+  const STOP_UNCONF_TEXT = 'STOP UNCONFIRMED - USE THE E-STOP. The inspection tool could not confirm that the arm stands still.';
+  const insp = { orphanEndedSeen: null, init: false, boxTouched: false, imgs: new Map(), truth: null, truthBox: null, offerDismissed: 0, seenEnd: null, hold: null, starting: false };
+  const IS = () => (S && S.inspection) || null;
+  function two(n) { return (n < 10 ? '0' : '') + n; }
+  function defaultBoxId() {
+    const d = new Date();
+    return 'box_' + d.getFullYear() + two(d.getMonth() + 1) + two(d.getDate()) + '_' + two(d.getHours()) + two(d.getMinutes()) + two(d.getSeconds());
+  }
+  // images need the token header, so they are fetched and shown as blob URLs (cached; null while loading)
+  function imgUrl(box, rel) {
+    if (!box || !rel) return null;
+    const key = box + '/' + rel, got = insp.imgs.get(key);
+    if (typeof got === 'string') return got === 'fail' ? null : got;
+    if (got === 'loading') return null;
+    insp.imgs.set(key, 'loading');
+    fetch('/api/inspection/image?box_id=' + encodeURIComponent(box) + '&path=' + encodeURIComponent(rel), { headers: { 'X-Token': token }, cache: 'no-store' })
+      .then(async (r) => { if (!r.ok) throw new Error('HTTP ' + r.status); insp.imgs.set(key, URL.createObjectURL(await r.blob())); if (S) renderInspection(); })
+      .catch(() => { insp.imgs.set(key, 'fail'); });
+    return null;
+  }
+  const inspRunning = (j) => !!(j && j.state !== 'ended');
+  function inspBlockers(stage) {
+    const I = IS();
+    let b = ((I && I.blockers && I.blockers[stage]) || []).slice();
+    if (stage === 'after' && $('insp-cutdone').checked) b = b.filter((x) => !String(x).startsWith('Inspect AFTER needs'));
+    return b;
+  }
+  function inspStatusText(j) {
+    if (!j) return 'No inspection yet.';
+    const base = (j.stage === 'before' ? 'BEFORE' : 'AFTER') + ' ' + j.box_id;
+    if (inspRunning(j)) {
+      const m = j.move;
+      return base + ': running' + (m ? ' - ' + (m.arm || '') + ' ' + (m.label || '') + ' ' + (m.phase === 'gates' ? '(final gates)' : (m.phase || '')) : '') + (j.stop_requested_at ? ' - STOP sent' : '');
+    }
+    const oc = { completed: 'finished', planned: 'plan only finished (no motion)', stopped: 'STOPPED', stop_unconfirmed: 'STOP UNCONFIRMED', refused: 'REFUSED', failed: 'FAILED' }[j.outcome] || j.outcome;
+    return base + ': ' + oc + (j.exit_code != null ? ' (exit ' + j.exit_code + ')' : '') + (j.refusal ? ' - ' + short(j.refusal, 160) : '');
+  }
+  function promptHTML(j, I, canMove) {
+    const pp = j && inspRunning(j) ? j.pending_prompt : null;
+    if (!pp) return '';
+    const hold = (answer, label) => '<button type="button" class="hold insp-hold opctl" data-pid="' + esc(pp.id) + '" data-answer="' + answer + '"' + (canMove ? '' : ' disabled') +
+      '><div class="bar"></div><span>' + label + '</span></button>';
+    const btn = (answer, label, extra) => '<button type="button" class="insp-ans opctl ' + (extra || '') + '" data-pid="' + esc(pp.id) + '" data-answer="' + answer + '">' + label + '</button>';
+    const warn = canMove ? '' : '<p class="muted">Switch "Enable inspection motion" on to be able to move.</p>';
+    if (pp.kind === 'move_confirm_once') {
+      return '<div class="insp-prompt real"><h3>REAL hardware: the arms WILL move, one at a time</h3><p>Views: ' + esc((pp.views || []).join(', ')) +
+        '. Box where the snapshot says, e-stop in hand. Hold to type MOVE for capture.py.</p>' + warn + '<div class="row">' + hold('move', 'HOLD TO MOVE') + btn('decline', 'Cancel inspection') + '</div></div>';
+    }
+    if (pp.kind === 'per_move') {
+      const u = imgUrl(j.box_id, pp.preview_rel);
+      return '<div class="insp-prompt"><h3>' + (pp.arm === 'both' ? 'Move BOTH arms at the same time: ' : 'Move ' + esc(pp.arm) + ' arm to ') + esc(pp.label) + '</h3><p>' + num(pp.max_change_deg, 0, ' deg') + ' max joint change, about ' + num(pp.duration_s, 0, ' s') +
+        '. The final gates run after you confirm; the planned view is below (yellow = tape line, green = must be in the picture, red = knife).</p>' +
+        (u ? '<img data-full="' + u + '" src="' + u + '" alt="planned view">' : (pp.preview_rel ? '<p class="muted">loading the planned view...</p>' : '')) + warn +
+        '<div class="row">' + hold('go', 'HOLD TO GO') + btn('skip', 'Skip this move') + btn('quit', 'Quit inspection') + '</div></div>';
+    }
+    if (pp.kind === 'ack_unconfirmed') {
+      return '<div class="insp-prompt real"><h3>STOP UNCONFIRMED - USE THE E-STOP</h3><p>The tool left its collision objects in the planning scene. Remove them only once the arm is safe (ACK), or keep them.</p>' +
+        '<div class="row">' + btn('ack', 'ACK: remove the collision objects', 'danger') + btn('decline', 'Keep them') + '</div></div>';
+    }
+    return '<div class="insp-prompt"><p>Prompt "' + esc(pp.kind) + '" cannot be answered from this page.</p></div>';
+  }
+  function renderInspection() {
+    const I = IS();
+    const showTab = tab === 'inspection' && !present;
+    $('result-body').hidden = showTab;
+    $('inspection-body').hidden = !showTab;
+    const job = I && I.job, running = inspRunning(job);
+    if (running && job.pending_prompt && insp.autoTab !== job.id) { insp.autoTab = job.id; tab = 'inspection'; }   // show the MOVE prompt at once
+    const op = !!at(S, 'operator', 'is_operator');
+    // control-card lines (always visible): running inspection with its STOP, the "Inspect AFTER" offer
+    $('insp-run-line').hidden = !running;
+    if (running) setText($('insp-run-text'), 'Inspection ' + inspStatusText(job) + ' ');
+    $('insp-stop-ctl').disabled = !running;
+    const offer = !!(I && I.after_offer && !running && I.cut_done && I.cut_done.count > insp.offerDismissed && op);
+    $('insp-offer-card').hidden = !offer;
+    const unconf = !!(job && (job.outcome === 'stop_unconfirmed' || (job.stop_unconfirmed && inspRunning(job))));
+    // a STOP that never finishes is invisible otherwise: after STOP_UNCONFIRMED_AFTER_S without move_cancelled / end, say so loudly
+    const stuck = !!(job && inspRunning(job) && !unconf && job.stop_wait_s != null && job.stop_wait_s >= STOP_UNCONFIRMED_AFTER_S && !(job.move && job.move.phase === 'cancelled'));
+    const alarm = unconf || stuck;
+    const alarmText = stuck ? 'STOP not confirmed after ' + n0(job.stop_wait_s) + ' s - USE THE E-STOP' : STOP_UNCONF_TEXT;
+    $('banner-unconfirmed').hidden = !alarm;
+    setText($('banner-unconfirmed'), alarmText);
+    // an inspection left running by an earlier UI process (found through its marker): blocks Cut / Detect / Plan / Rearm / new inspections
+    const orph = I && I.orphan;
+    $('banner-orphan').hidden = !orph;
+    if (orph) setText($('banner-orphan-text'), 'ORPHAN inspection (' + (orph.stage || '?') + ' ' + (orph.box_id || '?') + ', pid ' + orph.pid + ') of an earlier UI session is still running. Cut, Detect, Plan, Rearm and new inspections are blocked until it ends.');
+    const oe = I && I.orphan_end;
+    if (oe && insp.orphanEndedSeen !== oe.at) { insp.orphanEndedSeen = oe.at; setLast('info', oe.message); }
+    if (!I) return;
+    if (!insp.init) { $('insp-box').value = I.last_box_id || defaultBoxId(); insp.init = true; }
+    if (job && job.state === 'ended' && job.id !== insp.seenEnd) {            // a finished job: next box id, truth form after AFTER
+      insp.seenEnd = job.id;
+      if (job.stage === 'after' && !insp.boxTouched) $('insp-box').value = defaultBoxId();
+      if (job.stage === 'after' && job.outcome === 'completed') loadTruth(job.box_id);
+    } else if (job && job.state !== 'ended') insp.seenEnd = null;
+    if (!showTab) return;
+    const mode = $('insp-mode');
+    mode.className = 'chip ' + (I.real ? 'bad' : 'ok');
+    setText(mode, I.real ? 'REAL cell' : 'mock');
+    setText($('insp-status'), I.problem ? 'Inspection unavailable: ' + I.problem : inspStatusText(job));
+    const un = $('insp-unconfirmed');
+    un.hidden = !alarm;
+    setText(un, alarm ? (stuck ? alarmText : 'STOP UNCONFIRMED - USE THE E-STOP. ' + short((job && job.unconfirmed_detail) || '', 200)) : '');
+    $('insp-offer').hidden = !offer;
+    const motionOn = !!(I.motion && I.motion.on);
+    const planOnly = $('insp-planonly').checked;
+    const sw = $('insp-motion');
+    sw.setAttribute('aria-checked', motionOn ? 'true' : 'false');
+    setText(sw, motionOn ? 'Inspection motion ENABLED - click to disable' : 'Enable inspection motion');
+    sw.disabled = !op || (!motionOn && !!(I.motion && (I.motion.blockers || []).length)) || pending.has('insp-motion');
+    setText($('insp-motion-rb'), motionOn ? 'ENABLED' : ((I.motion && (I.motion.blockers || []).length) ? 'blocked: ' + short(I.motion.blockers[0], 140) : 'off'));
+    let why = '';
+    for (const st of ['before', 'after']) {
+      const b = inspBlockers(st).concat(!planOnly && !motionOn ? ['inspection motion is not enabled: use "Enable inspection motion" first (it switches off again when the inspection ends or is stopped)'] : []);
+      const dis = !op || running || b.length > 0 || insp.starting;
+      $(st === 'before' ? 'insp-before' : 'insp-after').disabled = dis;
+      if (!why && !running && op && b.length) why = (st === 'before' ? 'BEFORE: ' : 'AFTER: ') + short(b[0], 150) + (b.length > 1 ? ' (+' + (b.length - 1) + ' more)' : '');
+    }
+    setText($('insp-why'), running ? '' : (op ? why : 'read-only: you are not the operator'));
+    $('insp-stop').disabled = !running;
+    setHTML($('insp-prompt'), promptHTML(job, I, op && motionOn && !(job && job.stop_requested_at)));
+    const mv = job && running && job.move ? 'Move: ' + (job.move.arm || '') + ' ' + (job.move.label || '') + ' - ' + (job.move.phase || '') + (job.move.reason ? ' (' + short(job.move.reason, 120) + ')' : '') : '';
+    setText($('insp-move'), mv);
+    const fig = (u, cap, cls) => '<figure class="' + (cls || '') + '">' + (u ? '<img data-full="' + u + '" src="' + u + '" alt="' + esc(cap) + '">' : '<div class="muted" style="height:5.5rem">' + (cls === 'skip' ? 'no view' : 'loading') + '</div>') + '<figcaption>' + esc(cap) + '</figcaption></figure>';
+    const pv = job ? Object.values(job.plan_views || {}) : [];
+    setHTML($('insp-plan'), pv.map((v) => v.ok ? fig(imgUrl(job.box_id, v.preview_rel), 'plan ' + v.view + (v.reused ? ' (reused)' : '')) : fig(null, v.view + ': ' + short(v.reason, 80), 'skip')).join(''));
+    setHTML($('insp-caps'), job ? (job.captures || []).map((c) => fig(imgUrl(job.box_id, c.color_rel), (c.view || '') + (c.pose_error_mm != null ? ' (' + num(c.pose_error_mm, 1, ' mm') + ')' : ''))).join('') : '');
+    const lg = $('insp-log');
+    const text = job ? (job.log || []).join('\n') : '';
+    if (lg._t !== text) { lg._t = text; lg.textContent = text; lg.scrollTop = lg.scrollHeight; }
+  }
+
+  async function inspStart(stage) {
+    const arms = ['left', 'right'].filter((a) => $('insp-arm-' + a).checked);
+    const args = { stage, box_id: $('insp-box').value.trim(), views: $('insp-views').value.trim() || 'all', arms, scale: parseFloat($('insp-scale').value),
+      execute: !$('insp-planonly').checked, parallel: $('insp-parallel').checked, approve_all: $('insp-approveall').checked, run_id: $('insp-runid').value.trim(), recording_dir: $('insp-recdir').value.trim(), assume_cut_done: $('insp-cutdone').checked };
+    if (args.execute) {
+      const real = !!(IS() && IS().real);
+      if (!(await confirmDialog('Photograph the carton (' + stage.toUpperCase() + ')?', 'The ' + arms.join(' and ') + ' arm' + (arms.length > 1 ? 's' : '') + ' will move to photograph box ' + args.box_id +
+        (args.parallel ? ', BOTH arms at the same time' : ', one arm at a time') + ', each move confirmed by you with hold-to-confirm. ' + (real ? 'REAL hardware: keep the e-stop in reach. ' : '') + 'The inspection motion switch goes off again when it ends.', 'Start'))) return;
+    }
+    insp.starting = true;
+    setLast('info', 'Inspection ' + stage + '...');
+    const r = await api('POST', '/api/inspection/start', args);
+    insp.starting = false;
+    setLast(r.ok ? 'ok' : 'bad', 'Inspection: ' + short(r.message || (r.ok ? 'started' : 'failed'), 200));
+    if (!r.ok && r.status !== 409) showError('Inspection: ' + (r.message || 'failed'));
+    if (r.ok) tab = 'inspection';
+    pollNow();
+  }
+  $('insp-motion').addEventListener('click', async () => {
+    const on = !!(at(IS(), 'motion', 'on'));
+    if (on) { const r = await api('POST', '/api/inspection/motion', { enabled: false }); setLast(r.ok ? 'ok' : 'bad', 'Inspection motion: ' + short(r.message, 160)); pollNow(); return; }
+    if (!(await confirmDialog('Allow the inspection to move the arms?', 'This lets you confirm moves of the inspection (capture.py) with hold-to-confirm. It does NOT arm the cut: the coordinator\'s execution gates stay off and must stay off. It switches off again when the inspection ends, on STOP, on Software stop, or when this UI closes.', 'Enable'))) return;
+    pending.add('insp-motion');
+    const r = await api('POST', '/api/inspection/motion', { enabled: true });
+    pending.delete('insp-motion');
+    setLast(r.ok ? 'ok' : 'bad', 'Inspection motion: ' + short(r.message, 200));
+    if (!r.ok && r.status !== 409) showError('Inspection motion: ' + (r.message || 'failed'));
+    pollNow();
+  });
+  $('insp-before').addEventListener('click', () => inspStart('before'));
+  $('insp-after').addEventListener('click', () => inspStart('after'));
+  $('insp-box').addEventListener('input', () => { insp.boxTouched = true; });
+  async function inspStop() {
+    setLast('info', 'Inspection STOP: sending...');
+    const r = await api('POST', '/api/inspection/stop', {});
+    setLast(r.ok ? 'ok' : 'bad', 'Inspection STOP: ' + short(r.message || (r.ok ? 'sent' : 'failed'), 200));
+    pollNow();
+  }
+  $('insp-stop').addEventListener('click', inspStop);
+  $('insp-stop-ctl').addEventListener('click', inspStop);
+  $('orphan-stop').addEventListener('click', async () => {
+    setLast('info', 'Stop orphan inspection: sending...');
+    const r = await api('POST', '/api/inspection/stop_orphan', {});
+    setLast(r.ok ? 'ok' : 'bad', 'Stop orphan inspection: ' + short(r.message || (r.ok ? 'sent' : 'failed'), 200));
+    pollNow();
+  });
+  $('insp-offer-go').addEventListener('click', () => { tab = 'inspection'; if (S) render(); });
+  $('insp-offer-x').addEventListener('click', () => { insp.offerDismissed = at(IS(), 'cut_done', 'count') || 0; if (S) render(); });
+
+  async function inspAnswer(pid, answer, extra) {
+    const job = at(IS(), 'job');
+    if (!job) return;
+    const r = await api('POST', '/api/inspection/answer', Object.assign({ job: job.id, prompt_id: pid, answer }, extra || {}));
+    setLast(r.ok ? 'ok' : 'bad', 'Inspection: ' + short(r.message || (r.ok ? 'answered' : 'failed'), 200));
+    if (!r.ok && r.status !== 409) showError('Inspection: ' + (r.message || 'failed'));
+    pollNow();
+  }
+  // hold-to-confirm (inline, no dialog: the Software stop stays reachable); a changed prompt cancels it
+  function inspHoldStop() {
+    const h = insp.hold;
+    if (!h) return;
+    if (h.raf) cancelAnimationFrame(h.raf);
+    const bar = h.btn && h.btn.querySelector && h.btn.querySelector('.bar');
+    if (bar) bar.style.width = '0';
+    insp.hold = null;
+  }
+  function inspHoldStep() {
+    const h = insp.hold;
+    if (!h) return;
+    const pp = at(IS(), 'job', 'pending_prompt');
+    if (!pp || pp.id !== h.pid || h.btn.disabled) { inspHoldStop(); return; }
+    const p = Math.min(1, (performance.now() - h.t0) / HOLD_MS);
+    const bar = h.btn.querySelector && h.btn.querySelector('.bar');
+    if (bar) bar.style.width = (p * 100).toFixed(0) + '%';
+    if (p >= 1) { const { pid, answer } = h; inspHoldStop(); inspAnswer(pid, answer, { hold_ms: HOLD_MS }); return; }
+    h.raf = requestAnimationFrame(inspHoldStep);
+  }
+  function inspHoldStart(btn) {
+    if (insp.hold || !btn || btn.disabled) return;
+    insp.hold = { btn, t0: performance.now(), pid: Number(btn.dataset.pid), answer: btn.dataset.answer, raf: 0 };
+    insp.hold.raf = requestAnimationFrame(inspHoldStep);
+  }
+  const inspHoldTarget = (e) => (e && e.target && e.target.closest) ? e.target.closest('.insp-hold') : null;
+  $('insp-prompt').addEventListener('pointerdown', (e) => { const b = inspHoldTarget(e); if (b) { e.preventDefault(); inspHoldStart(b); } });
+  for (const ev of ['pointerup', 'pointercancel']) $('insp-prompt').addEventListener(ev, inspHoldStop);
+  $('insp-prompt').addEventListener('pointerleave', (e) => { if (insp.hold && e.target === insp.hold.btn) inspHoldStop(); }, true);   // not for the inner span
+  $('insp-prompt').addEventListener('keydown', (e) => { const b = inspHoldTarget(e); if (b && (e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); inspHoldStart(b); } });
+  $('insp-prompt').addEventListener('keyup', (e) => { if (e.key === ' ' || e.key === 'Enter') inspHoldStop(); });
+  $('insp-prompt').addEventListener('click', async (e) => {
+    const b = e.target && e.target.closest ? e.target.closest('.insp-ans') : null;
+    if (b) {
+      const pid = Number(b.dataset.pid), answer = b.dataset.answer;
+      if (answer === 'ack') {
+        if (await confirmDialog('Remove the collision objects?', 'Only do this once the arm is safe (stopped and checked, or the e-stop pressed).', 'ACK')) inspAnswer(pid, 'ack', { confirm: true });
+      } else inspAnswer(pid, answer);
+      return;
+    }
+    const im = e.target && e.target.dataset && e.target.dataset.full;
+    if (im) { $('img-zoom').src = im; openDlg('dlg-image'); }
+  });
+  $('inspection-body').addEventListener('click', (e) => {
+    const im = e.target && e.target.dataset && e.target.dataset.full;
+    if (im && !(e.target.closest && e.target.closest('#insp-prompt'))) { $('img-zoom').src = im; openDlg('dlg-image'); }
+  });
+
+  // truth form (physical ground truth per tape line; validated by the server with truth.py's functions)
+  const TRUTH_LINES = ['top_seam', 'left_face', 'right_face'];
+  // "Draw the uncut part": paint over the photo where the line is still uncut; painted pixels near the projected line become mm.
+  // v.line_px[i] is the pixel at span_mm[0] + (span_mm[1] - span_mm[0]) * i / (n - 1) mm from the reference end (same direction as truth.py's REFERENCE).
+  const DRAW_NEAR_PX = 25, DRAW_GAP_MM = 3, DRAW_MIN_MM = 2, TICK_MM = 50;
+  const draw = new Map();
+  const drawHtml = (v) => '<div class="tdraw" data-view="' + esc(v.view) + '"><div class="row"><strong>' + esc(v.view) + '</strong>' +
+    '<label><input type="radio" name="tool-' + esc(v.view) + '" data-act="draw-tool" data-tool="brush" checked> brush</label>' +
+    '<label><input type="radio" name="tool-' + esc(v.view) + '" data-act="draw-tool" data-tool="erase"> eraser</label>' +
+    '<label>size <input type="range" min="2" max="60" value="14" data-act="draw-size"></label>' +
+    '<button type="button" class="small" data-act="draw-clear">Clear</button>' +
+    '<button type="button" class="small" data-act="draw-snap" title="Rebuild the painted mask as a ' + (v.band_mm || 12) + ' mm band along the line from the uncut stretches (the mask file then follows the edge, not the brush strokes)">Snap to line</button>' +
+    '<button type="button" class="small" data-act="draw-download" title="Download the photo with the line and the mask as a PNG">Overlay PNG</button></div>' +
+    '<canvas class="tcanvas" data-view="' + esc(v.view) + '" width="' + v.size_wh[0] + '" height="' + v.size_wh[1] + '"></canvas>' +
+    '<p class="muted">line: ' + (v.line_source === 'detected_edge_and_corners' ? 'edge and corners found in the photo' : v.line_source === 'detected_edge_projected_ends' ? 'edge found in the photo (ends from the plan)' : v.line_source === 'refined' ? 'seam from the snapshot, snapped onto the slit seen in the photo' : v.line_source === 'projected' ? 'seam projected from the snapshot (not snapped to the photo - check it)' : 'planned (not found in the photo - check it)') + '</p></div>';
+  const joinMm = (iv, gap, min) => {
+    iv = iv.slice().sort((a, b) => a[0] - b[0]);
+    const out = [];
+    for (const p of iv) { const l = out[out.length - 1]; if (l && p[0] - l[1] < gap) l[1] = Math.max(l[1], p[1]); else out.push([p[0], p[1]]); }
+    return out.filter((p) => p[1] - p[0] >= min);
+  };
+  // data: RGBA ImageData data (alpha > 127 = painted); returns [[start_mm, end_mm], ...] merged (gaps < 3 mm filled, pieces < 2 mm dropped), clamped to [0, limit].
+  function uncutIntervals(v, data, w, h, limit) {
+    const pts = v.line_px, n = pts.length, segs = [];
+    const mm = (i) => v.span_mm[0] + (v.span_mm[1] - v.span_mm[0]) * i / (n - 1);
+    for (let i = 0; i < n - 1; i++) {
+      const a = pts[i], b = pts[i + 1];
+      if (!a || !b || a[0] == null || b[0] == null) continue;
+      segs.push([a[0], a[1], b[0] - a[0], b[1] - a[1], mm(i), mm(i + 1)]);
+    }
+    const bins = new Uint8Array(Math.ceil(limit) + 2), r2 = DRAW_NEAR_PX * DRAW_NEAR_PX;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      if (data[(y * w + x) * 4 + 3] <= 127) continue;
+      let best = r2, at = null;
+      for (const s of segs) {
+        const l2 = s[2] * s[2] + s[3] * s[3];
+        const t = l2 > 0 ? Math.max(0, Math.min(1, ((x - s[0]) * s[2] + (y - s[1]) * s[3]) / l2)) : 0;
+        const dx = x - s[0] - t * s[2], dy = y - s[1] - t * s[3], d = dx * dx + dy * dy;
+        if (d <= best) { best = d; at = s[4] + t * (s[5] - s[4]); }
+      }
+      if (at !== null) bins[Math.floor(Math.max(0, Math.min(limit, at)))] = 1;
+    }
+    const iv = [];
+    for (let k = 0; k < bins.length; k++) if (bins[k]) { const e = Math.min(k + 1, limit); if (e > k) iv.push([k, e]); }
+    return joinMm(joinMm(iv, 1e-6, 0), DRAW_GAP_MM, DRAW_MIN_MM).map((p) => [Math.round(p[0] * 10) / 10, Math.round(p[1] * 10) / 10]);
+  }
+  function lineAt(v, m) {                                  // [x, y, dx, dy] at mm along the line (piecewise linear between the samples), null outside / out of view
+    const pts = v.line_px, n = pts.length;
+    const f = (m - v.span_mm[0]) / (v.span_mm[1] - v.span_mm[0]) * (n - 1), i = Math.max(0, Math.min(n - 2, Math.floor(f))), a = pts[i], b = pts[i + 1];
+    if (!a || !b || a[0] == null || b[0] == null || f < -1e-9 || f > n - 1 + 1e-9) return null;
+    const t = f - i; return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, b[0] - a[0], b[1] - a[1]];
+  }
+  function ppmAt(v, m) {                                   // pixels per mm at mm along the line (camera distance), 2 if unknown
+    const p = v.px_per_mm; if (!p || !p.length) return 2;
+    const f = Math.max(0, Math.min(p.length - 1, (m - v.span_mm[0]) / (v.span_mm[1] - v.span_mm[0]) * (p.length - 1))), i = Math.min(p.length - 2, Math.floor(f));
+    return p.length < 2 ? p[0] : p[i] + (p[i + 1] - p[i]) * (f - i);
+  }
+  // Fill the band (band_mm wide, converted with px_per_mm) around the line for each [start_mm, end_mm]; same geometry as tools/cut_inspection/cin_mask.py render_mask.
+  function snapMask(d, intervals) {
+    const v = d.v, m = d.mask.getContext('2d'), band = v.band_mm || 12;
+    m.clearRect(0, 0, d.mask.width, d.mask.height);
+    m.globalCompositeOperation = 'source-over'; m.fillStyle = '#ff0000';
+    for (const iv of intervals) {
+      const a = Math.max(iv[0], v.span_mm[0]), b = Math.min(iv[1], v.span_mm[1]);
+      if (!(b > a)) continue;
+      const ts = []; for (let t = a; t < b; t += 2) ts.push(t); ts.push(b);
+      const L = [], R = [];
+      for (const t of ts) {
+        const p = lineAt(v, t); if (!p) continue;
+        const len = Math.hypot(p[2], p[3]) || 1, nx = -p[3] / len, ny = p[2] / len, hw = 0.5 * band * ppmAt(v, t);
+        L.push([p[0] + nx * hw, p[1] + ny * hw]); R.push([p[0] - nx * hw, p[1] - ny * hw]);
+      }
+      if (L.length < 2) continue;
+      m.beginPath(); L.concat(R.reverse()).forEach((q, k) => (k ? m.lineTo(q[0], q[1]) : m.moveTo(q[0], q[1]))); m.closePath(); m.fill();
+    }
+    d.touched = true; drawRedraw(d);
+  }
+  function parseUncutText(text, limit) {                   // '120-190, 300-441' / 'all' -> [[a, b], ...]
+    const t = (text || '').trim().toLowerCase();
+    if (t === 'all') return [[0, limit]];
+    const out = [];
+    for (const part of t.split(/[;,]/)) { const mm = part.trim().match(/^(\d+(?:\.\d+)?)\s*(?:-|to|\.\.)\s*(\d+(?:\.\d+)?)/); if (mm) out.push([parseFloat(mm[1]), parseFloat(mm[2])]); }
+    return out;
+  }
+  function drawRedraw(d) {
+    const c = d.ctx, v = d.v, pts = v.line_px, n = pts.length;
+    c.clearRect(0, 0, d.cv.width, d.cv.height);
+    if (d.img) c.drawImage(d.img, 0, 0);
+    c.globalAlpha = 0.45; c.drawImage(d.mask, 0, 0); c.globalAlpha = 1;
+    const at = (m) => lineAt(v, m);
+    c.strokeStyle = '#ffd400'; c.lineWidth = 2; c.beginPath();
+    let pen = false;
+    for (const p of pts) { if (!p || p[0] == null) { pen = false; continue; } if (pen) c.lineTo(p[0], p[1]); else c.moveTo(p[0], p[1]); pen = true; }
+    c.stroke();
+    c.font = '18px sans-serif'; c.fillStyle = '#ffd400'; c.strokeStyle = '#000'; c.lineWidth = 3;
+    for (let m = Math.ceil(v.span_mm[0] / TICK_MM) * TICK_MM; m <= v.span_mm[1]; m += TICK_MM) {
+      const p = at(m); if (!p) continue;
+      const len = Math.hypot(p[2], p[3]) || 1, nx = -p[3] / len, ny = p[2] / len;
+      c.beginPath(); c.moveTo(p[0] - nx * 10, p[1] - ny * 10); c.lineTo(p[0] + nx * 10, p[1] + ny * 10); c.stroke();
+      c.strokeText(m + '', p[0] + nx * 14, p[1] + ny * 14 + 6); c.fillText(m + '', p[0] + nx * 14, p[1] + ny * 14 + 6);
+    }
+  }
+  function drawSync(d) {                                   // painted mask -> text field + fully-cut select of its line (all views of the line merged)
+    const el = $('insp-truth').querySelector('.tline[data-line="' + d.ln + '"]');
+    if (!el) return;
+    const f = (k) => el.querySelector('[data-f="' + k + '"]');
+    const len = parseFloat(f('length').value);
+    let iv = [];
+    for (const o of draw.values()) {
+      if (o.ln !== d.ln || !o.touched) continue;
+      const w = o.cv.width, h = o.cv.height;
+      iv = iv.concat(uncutIntervals(o.v, o.mask.getContext('2d').getImageData(0, 0, w, h).data, w, h, isFinite(len) ? len : o.v.span_mm[1]));
+    }
+    iv = joinMm(iv, DRAW_GAP_MM, DRAW_MIN_MM);
+    f('uncut').value = iv.map((p) => p[0] + '-' + p[1]).join(', ');
+    if (iv.length) { f('fully').value = 'n'; f('fully').dataset.auto = '1'; }
+    else if (f('fully').value === 'n' && f('fully').dataset.auto) f('fully').value = 'y';
+  }
+  async function initDraw(box, ln, v) {
+    const cv = $('insp-truth').querySelector('canvas[data-view="' + v.view + '"]');
+    if (!cv || !cv.getContext) return;
+    const mask = document.createElement('canvas'); mask.width = cv.width; mask.height = cv.height;
+    const d = { ln, v, cv, mask, ctx: cv.getContext('2d'), img: null, tool: 'brush', size: 14, down: false, last: null, touched: false };
+    draw.set(v.view, d);
+    const load = async (rel) => {
+      const r = await fetch('/api/inspection/image?box_id=' + encodeURIComponent(box) + '&path=' + encodeURIComponent(rel), { headers: { 'X-Token': token }, cache: 'no-store' });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const im = new Image(), url = URL.createObjectURL(await r.blob());
+      await new Promise((ok, bad) => { im.onload = ok; im.onerror = () => bad(new Error('bad image')); im.src = url; });
+      return im;
+    };
+    try { d.img = await load(v.image); } catch (e) { setText($('insp-truth-msg'), 'Photo ' + v.view + ' not loaded: ' + short(String(e.message || e), 100)); }
+    if (v.mask) {
+      try {                                                // an earlier drawing: white = painted
+        const t = document.createElement('canvas'); t.width = cv.width; t.height = cv.height;
+        const tc = t.getContext('2d'); tc.drawImage(await load(v.mask), 0, 0);
+        const px = tc.getImageData(0, 0, t.width, t.height), dd = px.data;
+        for (let i = 0; i < dd.length; i += 4) { dd[i + 3] = dd[i] > 127 ? 255 : 0; dd[i] = 255; dd[i + 1] = 0; dd[i + 2] = 0; }
+        mask.getContext('2d').putImageData(px, 0, 0); d.touched = true;
+      } catch (e) { /* no usable old mask: start empty */ }
+    }
+    drawRedraw(d);
+    const pos = (ev) => { const b = cv.getBoundingClientRect(); return [(ev.clientX - b.left) * cv.width / b.width, (ev.clientY - b.top) * cv.height / b.height]; };
+    const stroke = (a, b) => {
+      const m = mask.getContext('2d');
+      m.globalCompositeOperation = d.tool === 'erase' ? 'destination-out' : 'source-over';
+      m.strokeStyle = m.fillStyle = '#ff0000'; m.lineWidth = d.size; m.lineCap = m.lineJoin = 'round';
+      m.beginPath(); m.moveTo(a[0], a[1]); m.lineTo(b[0], b[1] + 0.01); m.stroke();
+      d.touched = true; drawRedraw(d);
+    };
+    cv.addEventListener('pointerdown', (ev) => { ev.preventDefault(); if (cv.setPointerCapture) cv.setPointerCapture(ev.pointerId); d.down = true; d.last = pos(ev); stroke(d.last, d.last); });
+    cv.addEventListener('pointermove', (ev) => { if (!d.down) return; const p = pos(ev); stroke(d.last, p); d.last = p; });
+    const up = () => { if (d.down) { d.down = false; drawSync(d); } };
+    cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  }
+  function maskPng(d) {                                    // 8-bit gray PNG as data URL (255 = painted), null when nothing is painted
+    const w = d.cv.width, h = d.cv.height, src = d.mask.getContext('2d').getImageData(0, 0, w, h), a = src.data;
+    let any = false;
+    for (let i = 0; i < a.length; i += 4) { const g = a[i + 3] > 127 ? 255 : 0; if (g) any = true; a[i] = a[i + 1] = a[i + 2] = g; a[i + 3] = 255; }
+    if (!any) return null;
+    const t = document.createElement('canvas'); t.width = w; t.height = h; t.getContext('2d').putImageData(src, 0, 0);
+    return t.toDataURL('image/png');
+  }
+
+  async function loadTruth(box, keepMsg) {
+    if (!box) return;
+    const r = await api('GET', '/api/inspection/truth?box_id=' + encodeURIComponent(box));
+    const msg = $('insp-truth-msg');
+    if (!r.ok) { setText(msg, 'Truth form: ' + short(r.message, 160)); return; }
+    insp.truth = r; insp.truthBox = box;
+    const ex = r.existing && r.existing.lines || {};
+    const row = (ln) => {
+      const l = r.lines[ln] || {}, e = ex[ln];
+      const sel = e ? (e.fully_cut ? 'y' : 'n') : '';
+      const unc = e && !e.fully_cut ? (e.uncut_mm || []).map((p) => p[0] + '-' + p[1]).join(', ') : '';
+      const len = e ? e.length_mm : (l.length_mm != null ? Math.round(l.length_mm * 10) / 10 : '');
+      return '<div class="tline" data-line="' + ln + '"><strong>' + ln + '</strong><span class="muted">' + esc(l.reference || '') + (l.cut_path_span_mm ? ' (side cut covers ' + esc(l.cut_path_span_mm.join(' to ')) + ' mm)' : '') + '</span>' +
+        '<label>Fully cut? <select data-f="fully"><option value=""' + (sel === '' ? ' selected' : '') + '>skip this line</option><option value="y"' + (sel === 'y' ? ' selected' : '') + '>yes, fully cut</option><option value="n"' + (sel === 'n' ? ' selected' : '') + '>no, uncut stretches</option></select></label>' +
+        '<label>Uncut mm <input type="text" data-f="uncut" value="' + esc(unc) + '" placeholder="120-190, 300-441 or all"></label>' +
+        '<label>Length mm <input type="number" step="0.1" data-f="length" value="' + esc(len) + '"></label>' +
+        '<label>Note <input type="text" data-f="note" maxlength="500" value="' + esc(e ? e.note : '') + '"></label>' +
+        ((r.views && r.views[ln]) || []).map(drawHtml).join('') + '</div>';
+    };
+    draw.clear();
+    setHTML($('insp-truth'), '<h3>Ground truth for ' + esc(box) + '</h3>' + (r.existing ? '<div class="notice">truth.json exists (recorded ' + esc(any(r.existing.recorded_at)) + '): saving replaces it, the old file is kept as .bak.</div>' : '') +
+      TRUTH_LINES.map(row).join('') + '<div class="row"><button type="button" class="primary opctl" data-act="truth-save">Save truth.json</button></div>');
+    if (!keepMsg) setText(msg, '');
+    for (const ln of TRUTH_LINES) for (const v of ((r.views && r.views[ln]) || [])) initDraw(box, ln, v);
+  }
+  $('insp-truth-open').addEventListener('click', () => loadTruth($('insp-box').value.trim()));
+  $('insp-truth').addEventListener('input', (e) => {
+    const t = e.target, dv = t && t.dataset && t.dataset.act === 'draw-size' && t.closest ? draw.get(t.closest('.tdraw').dataset.view) : null;
+    if (dv) dv.size = parseFloat(t.value) || 14;
+  });
+  $('insp-truth').addEventListener('click', async (e) => {
+    const b = e.target && e.target.dataset && e.target.dataset.act;
+    const dv = (e.target && e.target.closest && e.target.closest('.tdraw')) ? draw.get(e.target.closest('.tdraw').dataset.view) : null;
+    if (dv && b === 'draw-tool') { dv.tool = e.target.dataset.tool; return; }
+    if (dv && b === 'draw-clear') { dv.mask.getContext('2d').clearRect(0, 0, dv.mask.width, dv.mask.height); dv.touched = true; drawRedraw(dv); drawSync(dv); return; }
+    if (dv && b === 'draw-snap') {                          // the stretches (painted, else the text field) -> the accurate band along the line
+      const el = $('insp-truth').querySelector('.tline[data-line="' + dv.ln + '"]'), len = parseFloat(el.querySelector('[data-f="length"]').value), limit = isFinite(len) ? len : dv.v.span_mm[1];
+      // the text field: painting already writes its stretches there (drawSync), and a typed edit or a Clear must not be overridden by an old painting
+      const iv = parseUncutText(el.querySelector('[data-f="uncut"]').value, limit);
+      snapMask(dv, iv);
+      setText($('insp-truth-msg'), 'Mask of ' + dv.v.view + ' rebuilt along the line: ' + (iv.length ? iv.map((p) => p[0] + '-' + p[1]).join(', ') + ' mm' : 'nothing uncut') + '.');
+      return;
+    }
+    if (dv && b === 'draw-download') {
+      dv.cv.toBlob((bl) => { const a = document.createElement('a'); a.href = URL.createObjectURL(bl); a.download = (insp.truthBox || 'box') + '_' + dv.v.view + '_overlay.png'; document.body.appendChild(a); a.click(); a.remove(); });
+      return;
+    }
+    if (b !== 'truth-save') return;
+    const lines = {};
+    for (const el of $('insp-truth').querySelectorAll('.tline')) {
+      const f = (n) => el.querySelector('[data-f="' + n + '"]');
+      const fully = f('fully').value;
+      if (!fully) continue;
+      const len = parseFloat(f('length').value);
+      lines[el.dataset.line] = { fully_cut: fully === 'y', uncut_text: fully === 'y' ? '' : f('uncut').value, note: f('note').value, length_mm: isFinite(len) ? len : undefined };
+    }
+    const masks = {};
+    for (const d of draw.values()) if (lines[d.ln] && d.touched) masks[d.v.view] = maskPng(d);
+    const body = { box_id: insp.truthBox, lines, masks };
+    let r = await api('POST', '/api/inspection/truth', body);
+    if (!r.ok && r.needs_overwrite) {
+      if (await confirmDialog('Replace truth.json?', 'This box already has a truth.json. The old file is kept as .bak.', 'Replace')) r = await api('POST', '/api/inspection/truth', Object.assign({ overwrite: true }, body));
+      else { setText($('insp-truth-msg'), 'Not saved.'); return; }
+    }
+    const msg = $('insp-truth-msg');
+    msg.className = r.ok ? 'msg-ok' : 'msg-bad';
+    setText(msg, r.ok ? 'Saved: ' + (r.summary || []).join(' | ') : 'Not saved: ' + short(r.message, 200));
+    if (r.ok) loadTruth(insp.truthBox, true);
+  });
 
   poll();
 })();

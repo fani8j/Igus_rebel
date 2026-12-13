@@ -1,4 +1,5 @@
 """Orderly shutdown: gates false within a bounded time, logged where it survives a closed stderr, no hostage taking."""
+import os
 import logging
 import sys
 import threading
@@ -191,3 +192,13 @@ def _reset_logging():
         h.close()
     log.propagate = True
     logging.raiseExceptions = True
+
+
+def test_main_writes_and_removes_the_url_file_and_exposes_the_launch_args():
+    import inspect
+    src = inspect.getsource(server.main)
+    assert "write_url_file(auth.url(), url_file)" in src and "remove_url_file(auth.url(), url_file)" in src
+    assert src.index("remove_url_file(") < src.index("run_shutdown(")
+    assert '"url_file"' in src and '"vla_ui_url_file"' in src
+    launch = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "launch", "dual_cut_ui.launch.py")).read()
+    assert 'DeclareLaunchArgument("url_file"' in launch and 'DeclareLaunchArgument("vla_ui_url_file"' in launch

@@ -17,7 +17,8 @@ def env(tmp_path):
 
 def test_whitelist_is_exactly_the_approved_set():
     assert set(ACTIONS) == {"take_control", "release_control", "software_stop", "detect", "plan", "detect_and_plan",
-                            "set_execution_enabled", "set_allow_blocked_detection", "execute", "rearm", "cancel_job"}
+                            "set_execution_enabled", "set_allow_blocked_detection", "set_side_cut_offsets",
+                            "reset_side_cut_offsets", "restore_side_cut_offsets", "execute", "rearm", "cancel_job", "knives_checked_off"}
     assert {a for a, (_m, needs) in ACTIONS.items() if not needs} == {"software_stop", "take_control"}
 
 

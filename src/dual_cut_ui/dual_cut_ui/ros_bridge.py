@@ -14,7 +14,8 @@ from typing import Callable, Deque, Dict, List, Optional, Tuple
 from action_msgs.srv import CancelGoal
 from controller_manager_msgs.srv import ListControllers, ListHardwareComponents
 from dual_cut_msgs.msg import CoordinatorStatus
-from rcl_interfaces.msg import Parameter, ParameterType, ParameterValue
+from igus_rebel_msgs.srv import SetDigitalOutput
+from rcl_interfaces.msg import Log, Parameter, ParameterType, ParameterValue
 from rcl_interfaces.srv import GetParameters, SetParameters
 from rclpy.action import ActionClient
 from rclpy.callback_groups import ReentrantCallbackGroup
@@ -65,7 +66,7 @@ def _plain(v):
 
 class RosBridge(B.Bridge):
     def __init__(self, node, coordinator: str, controllers: Dict[str, str],
-                 controller_manager: str = "/controller_manager"):
+                 controller_manager: str = "/controller_manager", dout_services: Optional[Dict[str, str]] = None):
         self.node = node
         self.ns = "/" + coordinator.strip("/")
         self.controllers = {arm: "/" + name.strip("/") for arm, name in controllers.items()}
@@ -79,6 +80,9 @@ class RosBridge(B.Bridge):
         self._hw: Optional[Tuple[Dict[str, bool], float]] = None
         self._gates: Optional[Tuple[dict, float]] = None
         self._allow_blocked: Optional[Tuple[Optional[bool], float]] = None
+        self._offsets: Dict[str, Tuple[Dict[str, Optional[float]], float]] = {}
+        self._angled: Dict[str, Tuple[str, float]] = {}   # arm -> newest "angled blade: ..." executor log line (from /rosout)
+        self._edge_lift: Dict[str, Tuple[str, float]] = {}   # arm -> newest "side edge lift: ..." executor log line (from /rosout)
         self._pending: Dict[str, float] = {}
         self._detect_type = None                          # compal_box_msgs.action.DetectBox, imported lazily
         self._detect_import_error: Optional[str] = None
@@ -91,14 +95,25 @@ class RosBridge(B.Bridge):
         node.create_subscription(CoordinatorStatus, f"{self.ns}/status", self._on_status, reliable, callback_group=group)
         node.create_subscription(String, f"{self.ns}/plan_report", self._on_plan_report, latched(1), callback_group=group)
         node.create_subscription(String, f"{self.ns}/exec_report", self._on_exec_report, latched(20), callback_group=group)
+        # The executor logs "angled blade: requested down-angle ..." (INFO) after planning; the coordinator does not forward it, so it
+        # is read from /rosout (reliable, volatile: compatible with the transient-local rosout publishers, no replay of old lines).  Cheap filter, no blocking.
+        node.create_subscription(Log, "/rosout", self._on_rosout, QoSProfile(
+            depth=500, reliability=ReliabilityPolicy.RELIABLE), callback_group=group)
         self._triggers = {n: node.create_client(Trigger, f"{self.ns}/{n}", callback_group=group) for n in TRIGGERS}
         self._set_params = node.create_client(SetParameters, f"{self.ns}/set_parameters", callback_group=group)
         self._get_params = node.create_client(GetParameters, f"{self.ns}/get_parameters", callback_group=group)
+        self.executor_ns = {arm: f"/arm_{arm}/box_h_cut_executor" for arm in B.ARMS}
+        self._off_set = {arm: node.create_client(SetParameters, f"{ns}/set_parameters", callback_group=group)
+                         for arm, ns in self.executor_ns.items()}
+        self._off_get = {arm: node.create_client(GetParameters, f"{ns}/get_parameters", callback_group=group)
+                         for arm, ns in self.executor_ns.items()}
         cm = "/" + controller_manager.strip("/")
         self._list_controllers = node.create_client(ListControllers, f"{cm}/list_controllers", callback_group=group)
         self._list_hw = node.create_client(ListHardwareComponents, f"{cm}/list_hardware_components", callback_group=group)
         self._cancel = {arm: node.create_client(CancelGoal, f"{name}/follow_joint_trajectory/_action/cancel_goal",
                                                 callback_group=group) for arm, name in self.controllers.items()}
+        self._dout = {arm: node.create_client(SetDigitalOutput, svc, callback_group=group)
+                      for arm, svc in (dout_services or {a: f"/igus_rebel_{a}/set_digital_output" for a in B.ARMS}).items()}
         node.create_timer(POLL_PERIOD_S, self._poll, callback_group=group)
 
     # ---- subscriptions --------------------------------------------------------------------------------------------
@@ -119,6 +134,27 @@ class RosBridge(B.Bridge):
     def _on_plan_report(self, msg: String) -> None:
         with self._lock:
             self._plan_report = (str(msg.data), time.monotonic())
+
+    def _on_rosout(self, msg: Log) -> None:
+        text = str(msg.msg)
+        if text.startswith(B.ANGLED_BLADE_PREFIX):
+            store = self._angled
+        elif text.startswith(B.EDGE_LIFT_PREFIX):
+            store = self._edge_lift
+        else:
+            return
+        arm = B.rosout_arm(str(msg.name))
+        if arm is not None:
+            with self._lock:
+                store[arm] = (text, time.monotonic())
+
+    def edge_lift_line(self, arm):
+        with self._lock:
+            return self._edge_lift.get(arm)
+
+    def angled_blade(self, arm):
+        with self._lock:
+            return self._angled.get(arm)
 
     def _on_exec_report(self, msg: String) -> None:
         with self._lock:
@@ -154,6 +190,10 @@ class RosBridge(B.Bridge):
         with self._lock:
             return self._allow_blocked
 
+    def side_cut_offsets(self, arm):
+        with self._lock:
+            return self._offsets.get(arm)
+
     # ---- polling (timer callback: only call_async, never wait) ---------------------------------------------------------
     def _begin(self, key: str, client) -> bool:
         now = time.monotonic()
@@ -172,6 +212,8 @@ class RosBridge(B.Bridge):
     def _poll(self) -> None:
         self._poll_gates()
         self._poll_allow_blocked()
+        for arm in B.ARMS:
+            self._poll_offsets(arm)
         if self._begin("ctrl", self._list_controllers):
             fut = self._list_controllers.call_async(ListControllers.Request())
             fut.add_done_callback(self._on_controllers)
@@ -240,6 +282,34 @@ class RosBridge(B.Bridge):
                 self.node.get_logger().warn(f"get_parameters {B.ALLOW_BLOCKED_PARAM}: {e}", throttle_duration_sec=30.0)
         fut.add_done_callback(done)
 
+    def _poll_offsets(self, arm: str) -> None:
+        """The executor's side-cut offset parameters (its own request: an executor without them must not disturb anything)."""
+        client = self._off_get[arm]
+        if not self._begin("offsets_" + arm, client):
+            return
+        req = GetParameters.Request()
+        req.names = [B.OFFSET_PARAMS[k] for k in B.OFFSET_KEYS]
+        fut = client.call_async(req)
+
+        def done(f):
+            self._end("offsets_" + arm)
+            try:
+                r = f.result()
+                if len(r.values) != len(B.OFFSET_KEYS):
+                    vals = {k: None for k in B.OFFSET_KEYS}
+                    if len(r.values) == len(B.OFFSET_KEYS) - len(B.OFFSET_OPTIONAL):      # old executor dropped the optional ones
+                        raw = {k: _decode(v) for k, v in zip([k for k in B.OFFSET_KEYS if k not in B.OFFSET_OPTIONAL], r.values)}
+                        vals.update({k: (float(v) if isinstance(v, float) else None) for k, v in raw.items()})
+                else:
+                    raw = {k: _decode(v) for k, v in zip(B.OFFSET_KEYS, r.values)}
+                    vals = {k: ((v if isinstance(v, bool) else None) if k in B.OFFSET_BOOL_KEYS
+                                else (float(v) if isinstance(v, float) else None)) for k, v in raw.items()}
+                with self._lock:
+                    self._offsets[arm] = (vals, time.monotonic())
+            except Exception as e:  # noqa: BLE001
+                self.node.get_logger().warn(f"get_parameters offsets {arm}: {e}", throttle_duration_sec=30.0)
+        fut.add_done_callback(done)
+
     # ---- blocking calls (worker threads) ---------------------------------------------------------------------------------
     def _call(self, client, request, timeout_s: float, require_ready: bool = True):
         """(response, error).  Stop-type calls pass require_ready=False: the request is sent even if discovery is late."""
@@ -306,6 +376,46 @@ class RosBridge(B.Bridge):
             return False, f"{B.ALLOW_BLOCKED_PARAM} not set: " + (resp.results[0].reason if resp.results else "short answer")
         self._poll_allow_blocked()                  # refresh the read-back now rather than at the next 1 Hz tick
         return True, f"{B.ALLOW_BLOCKED_PARAM} set {'true' if enabled else 'false'}"
+
+    def set_digital_output(self, arm: str, output: int, on: bool, timeout_s: float) -> Tuple[bool, str]:
+        client = self._dout.get(arm)
+        if client is None:
+            return False, f"no digital output service for {arm!r}"
+        req = SetDigitalOutput.Request()
+        req.output.output = int(output)
+        req.output.is_on = bool(on)
+        resp, err = self._call(client, req, timeout_s, require_ready=bool(on))     # the OFF write is sent even if discovery is late
+        if resp is None:
+            return False, f"{arm} DOut {output} {'on' if on else 'off'}: {err}"
+        if not resp.success:
+            return False, f"{arm} DOut {output} {'on' if on else 'off'} refused: {resp.message}"
+        return True, f"{arm} DOut {output} {'on' if on else 'off'} sent"
+
+    def set_side_cut_offsets(self, arm: str, values_m: Dict[str, float], timeout_s: float) -> Tuple[bool, str]:
+        if arm not in self._off_set:
+            return False, f"unknown arm {arm!r}"
+        req = SetParameters.Request()
+        with self._lock:
+            held = (self._offsets.get(arm) or ({}, 0.0))[0]
+        for k in B.OFFSET_KEYS:
+            if k in B.OFFSET_OPTIONAL and k in held and held[k] is None:
+                if values_m[k]:
+                    return False, f"{arm} executor has no {B.OFFSET_PARAMS[k]} (old executor): {k} cannot be set"
+                continue                             # unavailable and 0: leave it, the other offsets are still written
+            if k in B.OFFSET_BOOL_KEYS:
+                pv = ParameterValue(type=ParameterType.PARAMETER_BOOL, bool_value=bool(values_m[k]))
+            else:
+                pv = ParameterValue(type=ParameterType.PARAMETER_DOUBLE, double_value=float(values_m[k]))
+            req.parameters.append(Parameter(name=B.OFFSET_PARAMS[k], value=pv))
+        resp, err = self._call(self._off_set[arm], req, timeout_s)
+        if resp is None:
+            return False, f"{arm} side-cut offsets: {err}"
+        bad = [f"{p.name}: {r.reason}" for p, r in zip(req.parameters, resp.results) if not r.successful]
+        self._poll_offsets(arm)                     # refresh the read-back now rather than at the next 1 Hz tick
+        if bad or len(resp.results) != len(req.parameters):
+            return False, f"{arm} side-cut offsets not set: " + "; ".join(bad or ["short answer"])
+        return True, f"{arm} side-cut offsets set (" + ", ".join((f"{k} {'on' if values_m[k] else 'off'}" if k in B.OFFSET_BOOL_KEYS
+                                                                    else f"{k} {values_m[k] * B.OFFSET_TO_EXECUTOR[k]:.2f} {B.OFFSET_UNITS[k]}") for k in B.OFFSET_KEYS) + ")"
 
     def cancel_all(self, arm: str, timeout_s: float) -> Tuple[bool, str]:
         client = self._cancel[arm]

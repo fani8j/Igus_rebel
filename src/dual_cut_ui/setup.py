@@ -15,6 +15,8 @@ setup(
         (f"share/{package_name}/launch", glob("launch/*.py")),
         # web UI front end (found next to server.py in the source tree, here when installed)
         (f"share/{package_name}/ui_static", [f for f in glob(f"{package_name}/static/*") if os.path.isfile(f)]),
+        # web fonts (Inter, JetBrains Mono, with their licences) referenced by style.css as /static/fonts/...
+        (f"share/{package_name}/ui_static/fonts", [f for f in glob(f"{package_name}/static/fonts/*") if os.path.isfile(f)]),
         # MOCK ONLY helpers (simulated detector, simulated cameras); never used on the real cell
         (f"lib/{package_name}", glob("scripts/mock_*.py")),
     ],

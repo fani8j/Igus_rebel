@@ -253,3 +253,34 @@ class TestStopLatency(Base):
         import inspect
         from dual_cut_ui import server
         assert "image_pool, ctx.core.detection_info" in inspect.getsource(server.DetectionHandler.get)
+
+
+class TestVlaUiUrl(Base):
+    def setUp(self):
+        super().setUp()
+        self.vla = os.path.join(self._tmp.name, "vla_url")
+        from dual_cut_ui.url_link import VlaLink
+        self.ctx.vla_link = VlaLink(self.vla)
+
+    def url(self):
+        r = self.get("/api/state")
+        assert r.code == 200
+        return self.j(r)["vla_ui_url"]
+
+    def test_valid_missing_garbage_nonlocal_and_disappearing(self):
+        assert self.url() is None
+        good = "http://127.0.0.1:8097/?token=abc_DEF-1"
+        open(self.vla, "w").write(good + "\n")
+        assert self.url() == good
+        open(self.vla, "w").write("garbage\n")
+        assert self.url() is None
+        open(self.vla, "w").write("http://evil.example:8097/?token=abc\n")
+        assert self.url() is None
+        open(self.vla, "w").write(good + "\n")
+        assert self.url() == good
+        os.remove(self.vla)
+        assert self.url() is None
+
+    def test_null_when_no_link_is_configured(self):
+        self.ctx.vla_link = None
+        assert self.url() is None

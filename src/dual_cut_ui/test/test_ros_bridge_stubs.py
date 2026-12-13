@@ -246,3 +246,70 @@ def test_allow_blocked_poll_is_separate_and_tolerates_a_coordinator_without_the_
     rb._get_params = Getter(exc=RuntimeError("down"))
     rb._poll_allow_blocked()                                         # a failing poll keeps the last value and does not raise
     assert rb.allow_blocked()[0] is None
+
+
+# ---- blade down-angle: rosout line capture and the optional parameter
+def test_ros_bridge_keeps_the_newest_angled_blade_line_per_arm_from_rosout():
+    rb = stub_bridge(None, None)
+    rb._angled = {}
+    line = "angled blade: requested down-angle 15.0 deg, achieved min 12.5 / median 14.8 / max 15.2 deg over 37 stations"
+    mk = lambda name, msg: types.SimpleNamespace(name=name, msg=msg)  # noqa: E731
+    rb._on_rosout(mk("arm_left.box_h_cut_executor", "planning ..."))                  # other text: ignored
+    rb._on_rosout(mk("arm_left.box_h_cut_executor", line))
+    rb._on_rosout(mk("dual_cut_coordinator", line))                                   # not an executor: ignored
+    assert rb.angled_blade("left")[0] == line and rb.angled_blade("right") is None
+    rb._on_rosout(mk("arm_right.box_h_cut_executor", line.replace("15.0", "9.0")))
+    assert "9.0" in rb.angled_blade("right")[0] and "15.0" in rb.angled_blade("left")[0]
+
+
+def test_ros_bridge_set_offsets_skips_or_refuses_an_executor_without_down_deg():
+    rb = stub_bridge(None, None)
+    rb._off_set = {"left": object()}
+    held = {k: 0.0 for k in B.OFFSET_KEYS}
+    held["down_deg"] = None
+    rb._offsets = {"left": (held, 0.0)}
+    vals = {k: 0.0 for k in B.OFFSET_KEYS}
+    vals["down_deg"] = 5.0
+    ok, msg = rb.set_side_cut_offsets("left", vals, 1.0)
+    assert ok is False and "left_parallel_target_down_deg" in msg and "down_deg cannot be set" in msg
+    sent = []
+    rb._call = lambda client, req, t, **k: (sent.append([p.name for p in req.parameters]) or None, "stub: no answer")
+    rb._poll_offsets = lambda arm: None
+    vals["down_deg"] = 0.0
+    rb.set_side_cut_offsets("left", vals, 1.0)
+    assert "left_parallel_target_down_deg" not in sent[0] and "left_cut_offset_toward_m" in sent[0]
+
+
+# ---- measured lid lift: rosout line capture and the bool parameter
+def test_ros_bridge_keeps_the_newest_edge_lift_line_per_arm_from_rosout():
+    rb = stub_bridge(None, None)
+    rb._edge_lift, rb._angled = {}, {}
+    mk = lambda name, msg: types.SimpleNamespace(name=name, msg=msg)  # noqa: E731
+    line = "side edge lift: on, snapshot lift +3.2 mm (file face left), operator up +1.0 mm, effective up +4.2 mm"
+    rb._on_rosout(mk("arm_left.box_h_cut_executor", "planning ..."))
+    rb._on_rosout(mk("arm_left.box_h_cut_executor", line))
+    rb._on_rosout(mk("dual_cut_coordinator", line))
+    assert rb.edge_lift_line("left")[0] == line and rb.edge_lift_line("right") is None and rb.angled_blade("left") is None
+    rb._on_rosout(mk("arm_right.box_h_cut_executor", line.replace("+3.2", "+2.1")))
+    assert "+2.1" in rb.edge_lift_line("right")[0] and "+3.2" in rb.edge_lift_line("left")[0]
+
+
+def test_ros_bridge_sends_edge_lift_as_a_bool_parameter_and_refuses_it_on_an_old_executor():
+    from rcl_interfaces.msg import ParameterType
+    rb = stub_bridge(None, None)
+    rb._off_set = {"left": object()}
+    rb._offsets = {"left": (dict(B.OFFSET_ZERO), 0.0)}
+    sent = []
+    rb._call = lambda client, req, t, **k: (sent.append({p.name: p.value for p in req.parameters}) or None, "stub: no answer")
+    rb._poll_offsets = lambda arm: None
+    vals = dict(B.OFFSET_ZERO, edge_lift=True)
+    rb.set_side_cut_offsets("left", vals, 1.0)
+    pv = sent[0]["left_cut_side_edge_lift_enabled"]
+    assert pv.type == ParameterType.PARAMETER_BOOL and pv.bool_value is True
+    assert sent[0]["left_cut_offset_up_m"].type == ParameterType.PARAMETER_DOUBLE
+    rb._offsets = {"left": (dict(B.OFFSET_ZERO, edge_lift=None), 0.0)}
+    ok, msg = rb.set_side_cut_offsets("left", vals, 1.0)
+    assert ok is False and "left_cut_side_edge_lift_enabled" in msg
+    sent.clear()
+    rb.set_side_cut_offsets("left", dict(B.OFFSET_ZERO), 1.0)           # off + unavailable: skipped, the others still written
+    assert "left_cut_side_edge_lift_enabled" not in sent[0] and "left_cut_offset_toward_m" in sent[0]

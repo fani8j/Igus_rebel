@@ -44,7 +44,20 @@ def _finite(v) -> Optional[float]:
     return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) else None
 
 
-def summarize(doc: dict, mtime: float, now_wall: float, max_age_s: float, limits: Optional[PlacementLimits] = None) -> dict:
+def safe_placement(doc: dict, limits: Optional[PlacementLimits]):
+    """assess_placement (info only: a failure here must never cost the summary (or block a step))."""
+    try:
+        return assess_placement(doc, limits)
+    except Exception:  # noqa: BLE001
+        LOG.exception("placement check failed (information only, ignored)")
+        return None
+
+
+_NO_PLACEMENT = object()
+
+
+def summarize(doc: dict, mtime: float, now_wall: float, max_age_s: float, limits: Optional[PlacementLimits] = None,
+              placement=_NO_PLACEMENT) -> dict:
     """Plain-JSON summary of a loaded snapshot (ages at ``now_wall``, freshness against ``max_age_s``)."""
     file_age = max(0.0, now_wall - mtime)
     stamp = doc.get("acquisition_stamp_ns")
@@ -62,11 +75,8 @@ def summarize(doc: dict, mtime: float, now_wall: float, max_age_s: float, limits
         age = max(file_age, max(0.0, acq_age))
     fresh = age is not None and age <= max_age_s
     points = {k: xyz(doc.get(k)) for k in POINT_KEYS}
-    try:
-        placement = assess_placement(doc, limits)      # info only: a failure here must never cost the summary (or block a step)
-    except Exception:  # noqa: BLE001
-        LOG.exception("placement check failed (information only, ignored)")
-        placement = None
+    if placement is _NO_PLACEMENT:
+        placement = safe_placement(doc, limits)
     cp = doc.get("cut_permission")
     cut_permission = None
     if isinstance(cp, dict):
@@ -81,8 +91,21 @@ def summarize(doc: dict, mtime: float, now_wall: float, max_age_s: float, limits
         "age_s": age, "file_age_s": file_age, "acquisition_age_s": acq_age,
         "max_age_s": max_age_s, "remaining_s": None if age is None else max_age_s - age, "fresh": fresh,
         "problems": problems, "points": {k: (list(v) if v else None) for k, v in points.items()},
-        "cut_permission": cut_permission, "placement": placement,
+        "cut_permission": cut_permission, "placement": placement, "side_edge_lift_mm": side_edge_lift_mm(doc),
     }
+
+
+def side_edge_lift_mm(doc: dict) -> Optional[dict]:
+    """{"left": mm | None, "right": mm | None} from the top-level ``side_edge_lift_m`` ({"left": m, "right": m}: the lid lift at the face
+    the LEFT / RIGHT arm cuts); None when the snapshot has no such object."""
+    raw = doc.get("side_edge_lift_m")
+    if not isinstance(raw, dict):
+        return None
+    out = {}
+    for arm in ("left", "right"):
+        v = _finite(raw.get(arm))
+        out[arm] = None if v is None else v * 1000.0
+    return out
 
 
 class SnapshotWatcher:
@@ -97,6 +120,7 @@ class SnapshotWatcher:
         self._doc = None
         self._mtime = 0.0
         self._error = None
+        self._placement = None
 
     def _refresh(self) -> None:
         try:
@@ -113,6 +137,9 @@ class SnapshotWatcher:
             self._sig, self._doc, self._error = sig, None, str(e)
             return
         self._sig, self._doc, self._mtime, self._error = sig, doc, mtime, None
+        # 2026-11-16: the placement check (incl. the advisor, ~0.5 s) depends only on the document: once per snapshot, not per
+        # summary() call (the page polls the state at 2 Hz and one state build calls summary() several times -> the UI lagged)
+        self._placement = safe_placement(doc, self._limits)
 
     def summary(self, max_age_s: float) -> dict:
         """Summary dict; ``available`` False (and ``error`` set) when the file is missing or unreadable."""
@@ -121,8 +148,8 @@ class SnapshotWatcher:
             if self._doc is None:
                 return {"available": False, "error": self._error, "path": self.path, "fresh": False, "age_s": None,
                         "max_age_s": max_age_s, "remaining_s": None, "points": {}, "placement": None,
-                        "cut_permission": None, "problems": []}
-            out = summarize(self._doc, self._mtime, self._wall(), max_age_s, self._limits)
+                        "cut_permission": None, "problems": [], "side_edge_lift_mm": None}
+            out = summarize(self._doc, self._mtime, self._wall(), max_age_s, self._limits, placement=self._placement)
             out.update({"available": True, "error": None, "path": self.path, "signature": list(self._sig)})
             return out
 

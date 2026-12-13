@@ -60,6 +60,8 @@ class FakeBridge(B.Bridge):
         self.fail_false = False             # writes of gates=false fail (coordinator rejects / times out)
         self.fail_true = False
         self.cancel_delays = {}             # "left"/"right" -> list of seconds the next calls sleep (consumed in order)
+        self.dout_calls = []                # (arm, output, on) per set_digital_output that was attempted
+        self.dout_fail = set()              # (arm, on) combinations whose write fails; (arm, None) = every write of that arm
         self.cancel_results = {}            # arm -> (ok, message)
         self.gate_param_writes = []         # (enabled, params written) per set_gates call that reached the coordinator
         self.schedule_modes = []            # modes written by set_schedule_mode
@@ -75,6 +77,11 @@ class FakeBridge(B.Bridge):
         self._allow_blocked = (False, clock())      # polled read-back of allow_blocked_detection: (value | None, rx_time)
         self.allow_blocked_writes = []              # enabled values written by set_allow_blocked (reached the coordinator)
         self.allow_blocked_ok = True                # False: writes fail like a coordinator without the parameter
+        self.offsets = {arm: (dict(B.OFFSET_ZERO), clock()) for arm in B.ARMS}      # executor read-back (metres)
+        self.offset_writes = []                     # (arm, values_m) per set_side_cut_offsets that reached an executor
+        self.edge_lift = {}                         # arm -> (text, rx_time): newest "side edge lift:" executor log line
+        self.angled = {}                            # arm -> (text, rx_time): newest "angled blade:" executor log line
+        self.offset_ok = True                       # False: the executor rejects the write
 
     # ---- helpers for tests
     def record(self, *call):
@@ -143,6 +150,28 @@ class FakeBridge(B.Bridge):
         self._allow_blocked = (enabled, self.clock())
         return True, f"allow_blocked_detection set {enabled}"
 
+    def side_cut_offsets(self, arm):
+        return self.offsets.get(arm)
+
+    def angled_blade(self, arm):
+        return self.angled.get(arm)
+
+    def edge_lift_line(self, arm):
+        return self.edge_lift.get(arm)
+
+    def set_side_cut_offsets(self, arm, values_m, timeout_s):
+        self.record("set_side_cut_offsets", arm, dict(values_m), timeout_s)
+        self._wait("offsets")
+        if "offsets" in self.raises:
+            raise RuntimeError("boom offsets")
+        if "offsets" in self.unavailable:
+            return False, f"{arm} side-cut offsets: service not available"
+        if not self.offset_ok:
+            return False, f"{arm} side-cut offsets not set: rejected"
+        self.offset_writes.append((arm, dict(values_m)))
+        self.offsets[arm] = (dict(values_m), self.clock())
+        return True, f"{arm} side-cut offsets set"
+
     def _wait(self, key):
         ev = self.block.get(key)
         if ev is not None:
@@ -206,6 +235,14 @@ class FakeBridge(B.Bridge):
                 return False, {"cancelled": True}
         return bool(self.detect_result["success"]), dict(self.detect_result)
 
+    def set_digital_output(self, arm, output, on, timeout_s):
+        self.record("dout", arm, output, on)
+        with self.lock:
+            self.dout_calls.append((arm, output, on))
+        if (arm, on) in self.dout_fail or (arm, None) in self.dout_fail:
+            return False, f"{arm} dout: service not available"
+        return True, f"{arm} dout {output} {on} sent"
+
     def cancel_all(self, arm, timeout_s):
         self.record("cancel", arm, timeout_s)
         delays = self.cancel_delays.get(arm)
@@ -255,6 +292,12 @@ class Env:
         kw = dict(snapshot_file=self.snap, detect_output_dir=self.out, detect_cwd=str(tmp_path), detect_command=cmd,
                   detect_mode="command",        # the subprocess tests; action-mode tests pass detect_mode="action"
                   stop_repeat_delays=(0.05, 0.15), startup_retry_s=0.01, kill_grace_s=1.0, execute_debounce_s=0.0)
+        kw.setdefault("offsets_file", str(tmp_path / "side_cut_offsets.json"))      # never the user's real file
+        kw.setdefault("sticky_switches", False)     # the auto-off tests; sticky behaviour: test_sticky_switches.py
+        kw.setdefault("insp_motion_always", False)
+        kw.setdefault("knife_auto_enabled", False)  # knife triggering: test_knife.py
+        kw.setdefault("knife_pulse_s", 0.02)
+        kw.setdefault("auto_inspect_after", False)  # auto start: test_sticky_switches.py  # the switch tests; always-on: test_sticky_switches.py
         kw.update(cfg_over)
         self.cfg = Config(**kw)
         self.core = UiCore(self.bridge, self.cfg, clock=self.clock, wall=lambda: time.time() + self.wall_offset)

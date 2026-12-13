@@ -34,6 +34,8 @@ CompressedImage topics), `plan_timeout_s` (300). If you pass your own `detect_co
 `camera_jpeg_quality` (70), `camera_domain_id` / `detect_domain_id` (-1), `camera_idle_s` (10), `coordinator` (`/dual_cut_coordinator`), `log_file` (`~/.ros/dual_cut_ui/dual_cut_ui.log`, rotating; empty = stderr only),
 `placement_limits` (JSON object overriding the thresholds of the information-only placement pre-check, see below; empty = defaults; a bad value stops the UI at start).
 
+Link to the VLA UI (display only): the UI writes its token URL to `url_file` (default `~/.cache/dual_cut_ui/url`, 0600, removed on exit; empty = do not write) and, when `vla_ui_url_file` (default `~/.cache/vla_hub/url`, written by `tools/vla_hub`; empty = no link) holds a valid `http://127.0.0.1:<port>/?token=...` URL, shows a "Cut | VLA" switch in the header (also in the presenter view) that opens the VLA UI in a new tab. A failure to write the file is only a log warning.
+
 ## What the buttons run (the operator's hand commands)
 
 * **Detect** (`detect_mode:=action`, default) sends the goal of
@@ -71,6 +73,105 @@ in the dual stack's environment (domain 12) and give it `camera_domain_id:=11`:
   process has ONE `ROS_LOCALHOST_ONLY` for both contexts; it must be the dual stack's value (0). A process with 0 is expected to still
   see the localhost-only (1) participants on the same host, so the camera context should reach domain 11. Not yet verified.
 * Values must be -1 or 0..232 (Fast DDS limit); anything else stops the UI at start.
+
+## Inspection: photographing the cut (BEFORE / AFTER)
+
+The **Inspection** tab runs `tools/cut_inspection/capture.py` (see its README: it photographs the three tape lines with the knife-holder Gemini 305 of
+each arm, plus one scene frame) and the truth form. **capture.py does all motion and all gating** (its own safety design, reviewed separately); the UI only
+starts it with `--execute --confirm-each --no-truth-prompt --events <file>`, relays the operator's answers on its stdin (exactly what an operator would type) and
+sends its latched stop. `inspection.py` (no ROS, no HTTP) is the supervisor, `core.py` holds the rules, `server.py` the endpoints.
+
+* **Buttons.** *Inspect BEFORE* (needs a fresh snapshot: detect first; the box must not move afterwards) and *Inspect AFTER* (enabled after a finished cut in this UI
+  session, or a completed BEFORE; the checkbox "cut was done earlier" lifts that after a UI restart). When a cut finishes (the coordinator leaves EXECUTING without a stop)
+  the control card offers *Inspect AFTER...* automatically (it only opens the tab; nothing starts). Fields: box id (default `box_YYYYMMDD_HHMMSS`; after BEFORE it stays
+  the same for AFTER, after AFTER a new one is proposed), scale (<= 0.20), views (`all` or `left_face,right_face,...`), arms, run id / recording dir (AFTER, recorded in
+  session.json), *plan only* (plan + previews, no motion, no motion switch needed). A box that already has images for that stage is refused (change the box id).
+* **Prompts, on the page.** The event stream tells the page which prompt capture.py is waiting at (`move_confirm_once` = the typed `MOVE` of real hardware; `per_move` = the
+  empty-line-moves prompt, shown with the planned view PNG (yellow = tape line, green = must be in the picture, red = knife), the move's max joint change and duration;
+  `ack_unconfirmed`). **MOVE and every per-move go need the hold-to-confirm** (1.5 s, the page sends `hold_ms`; the server refuses `hold_ms` < 1000: a guard against clicks, not a
+  security boundary) **and the UI-local *Enable inspection motion* switch ON** **and every coordinator execution gate OFF** (fresh read-back) **and a live IDLE/PLANNED coordinator** at that moment. Skip, Quit and Cancel need no hold. Only the *currently pending*
+  prompt (by its id) can be answered, once; anything else is refused and nothing is written. capture.py then re-runs ALL its own gates after the Enter, as always.
+* **Two separate switches (the cut must never be armed during an inspection).** *Enable inspection motion* is UI-local server state (`POST /api/inspection/motion`): it writes nothing to the coordinator, uses the same
+  confirm dialog as the cut's switch, and goes OFF by itself when the inspection ends, on STOP (also when nothing runs), on Software stop, on UI shutdown, and at UI start (it starts off). It cannot be enabled while a coordinator gate is ON.
+  The cut's *Enable execution* (writes `execution_enabled` + `execute_phase_a_enabled`) is **refused while an inspection runs** (switching it off is always allowed). **Starting an inspection (also plan only), enabling the inspection switch and every MOVE/go
+  are refused while `execution_enabled`, `execute_phase_a_enabled` or `execute_phase_b_enabled` reads back true** (the live parameter poll the UI already tracks). If that read-back is unknown or stale: refused when the job is real
+  (`inspection_real:=true`), a logged warning on mock. The inspection never writes the coordinator's gates. Switching the inspection switch off in the middle is a soft pause (further go/MOVE refused).
+* **Mutual exclusion (inside the UI).** An inspection starts only if no detect/plan job runs, no execute request is in flight (the same lock as Cut and Plan), the coordinator status
+  is live, not latched and IDLE or PLANNED, no cut runs, and no other inspection runs (one job at a time). While it runs, Cut, Detect, Plan and Rearm are refused ("an inspection is running").
+  There is no hard lock against other programs (capture.py itself only watches `/dual_cut_coordinator/status`): do not start a coordinator cut or teleop from elsewhere meanwhile.
+* **STOP.** *STOP inspection* (tab and control card; works from every page, no operator role, no confirm) sends SIGINT to the job's process group = capture.py's latched stop
+  (its signal handler only sets an Event; its watcher cancels the goal by UUID and verifies the standstill). The top-bar **Software stop** also stops a running inspection (its "stop_job" step), on top of its coordinator stop.
+  **STOP UNCONFIRMED**: if capture.py reports it cannot confirm the stop, the page shows a huge red *STOP UNCONFIRMED - USE THE E-STOP* banner (also in the top banners, until the next inspection starts)
+  and offers *ACK* (remove the collision objects; explicit confirm) or *Keep them*. The job is never SIGKILLed by the UI.
+* **Process model.** capture.py runs in its own session; its stdout/stderr go to `<out>/<box>/ui_jobs/<stage>_<time>_<n>/capture.log` (not a pipe: a dead UI could otherwise raise BrokenPipe in the tool's stop path),
+  the events to `events.jsonl` in the same directory; stdin is a pipe (UI gone = EOF = capture.py stops cleanly at its prompt). **UI shutdown while a job runs:** the UI sends SIGINT first (in parallel with closing the gates) and waits
+  for the tool within the shutdown budget; if it is still stopping it is NOT killed (a goal on the arm is not stopped by killing the supervisor), the log says `inspection STILL STOPPING`, and the tool finishes its own stop
+  sequence alone. A launcher SIGKILL of the UI leaves the tool running to its own end (own session) with stdin closed.
+* **Review fixes (2026-11-13).** (1) After a STOP request only exit code 130 / SIGINT is "stopped"; any other exit (crash, SIGKILL, error) is `stop_unconfirmed` and shows the E-STOP banner. (2) A STOP with no `move_cancelled` / end event after 5 s (`STOP_UNCONFIRMED_AFTER_S` in app.js) shows
+  "STOP not confirmed after N s - USE THE E-STOP". (3) *Enable execution* and an inspection start are decided under one small lock (`_insp_start_lock`, held only for the check + flag, never across the coordinator write) plus a `_ui_gates_on` flag that stays set until the UI's off write is confirmed, so the lagging
+  read-back cannot let both win; a post-write check closes the gates again if an inspection appeared. (4) **Orphans:** a marker `<out>/.ui_inspection_active.json` (pid, process group, /proc start time, script, events path, box, stage) is written when capture.py starts and removed when it is reaped. At UI start a marker whose
+  pid, start time, command line (contains the recorded capture.py) and process group all match is a running ORPHAN: it blocks Enable execution, Cut, Detect, Plan, Rearm and new inspections, the page shows a banner with *Stop orphan inspection* (`POST /api/inspection/stop_orphan`; SIGINT to exactly the recorded process group after re-verification; Software stop does the same). When it ends the
+  marker goes and the page reports its exit code from its last `final` event. A stale marker (dead pid, reused pid, wrong command line / group, unreadable) is removed with a log line. An orphan has no stdin (EOF at its next prompt = it stops itself cleanly) and the UI never answers for it. (5) An execute-mode inspection marks the retained plan stale: Cut is refused ("arms were moved by an inspection after this plan: plan again")
+  until the coordinator holds a new plan (plan_seq changes or the plan is dropped). `answer` requires the `job` id; `recording_dir` must be a normalized absolute path below the home directory, the dataset root or /media.
+* **Mock or real.** The UI cannot tell which hardware the stack drives; it is told: launch argument `inspection_real:=true` adds `--real` to capture.py (real cell), default false (mock). capture.py cross-checks with the controller manager
+  and refuses real hardware without `--real` and `--real` on mock. `camera_domain_id` / `camera_localhost_only` are passed as `--camera-domain` / `--camera-localhost-only`; `ROS_DOMAIN_ID` of the tool = the UI node's own domain.
+  Other launch arguments: `inspection_enabled`, `inspection_dir` (default `tools/cut_inspection` of the checkout), `inspection_out` (default `/media/farhan/My Passport/igus_nvidia/cut_inspection`; must exist = drive mounted),
+  `inspection_allow_unmounted` (mock tests only). The snapshot passed to capture.py is the UI's `snapshot_file` (the one Detect writes).
+* **Truth form.** After an AFTER stage (or *Record truth for this box*): per line (top_seam, left_face, right_face) "fully cut?" yes / no (uncut stretches `START-END` mm, comma separated, `all`) / skip, length (prefilled from session.json) and note.
+  The server validates with `truth.py`'s own functions (inside the line, sorted, non-overlapping, ...) and writes `truth.json` atomically; an existing file needs an explicit overwrite and is kept as `.bak-<time>`.
+* **Images.** Thumbnails and planned views come from `GET /api/inspection/image` (read-only, token, only `.png`/`.jpg`, confined to the box directory: no `..`, no absolute paths, no symlink out of the box, box dir must lie in the dataset root).
+
+HTTP (all need the token; POSTs a local Origin; `/api/inspection/*` is a second whitelist, separate from `/api/action`): `POST /api/inspection/start` (operator) body `{stage, box_id, views?, arms?, scale?, execute?, distance?, run_id?, recording_dir?, overwrite?, assume_cut_done?}`;
+`POST /api/inspection/answer` (operator) `{job?, prompt_id, answer: move|go|skip|quit|ack|decline, hold_ms?, confirm?}`; `POST /api/inspection/motion` (operator) `{enabled}`; `POST /api/inspection/stop` (any page, also switches the motion switch off); `GET /api/inspection/events?since=<event seq>&log_since=<log index>`
+(the event stream, see `tools/cut_inspection/cin_events.py`, and the log); `GET|POST /api/inspection/truth`; `GET /api/inspection/image?box_id=&path=`. `/api/state` carries `inspection` (job, pending prompt, blockers, after offer).
+
+### Mock UI session (for a browser test)
+
+Fake capture process, no ROS at all (looks at the page, answers prompts, plans previews are 1x1 PNGs):
+
+```bash
+cd ~/igus_rebel_ros2/src/dual_cut_ui/test
+ROS_DOMAIN_ID=208 ROS_LOCALHOST_ONLY=1 setsid nice -n 19 python3 stub_backend.py --port 8297 --workdir /tmp/dual_cut_ui_stub \
+    --inspection-out /tmp/cut_inspection_ui_ds --inspection-fake --inspection-allow-unmounted > /tmp/dual_cut_ui_stub.log 2>&1 &
+grep -o 'http://[^ ]*' /tmp/dual_cut_ui_stub.log          # the token URL; a new token at every start
+```
+
+Open exactly that URL in the browser (`http://127.0.0.1:8297/?token=...`): the page moves the token into sessionStorage and removes it from the address bar; the first page that polls becomes the operator.
+Stop it with `kill -INT -<pgid>` (record `$$` inside the session, never a name pattern). With `--inspection-fake` an execute run is quick (0.3 s per "move"), `FAKE_MODE=slow` in the environment makes a move last 30 s (to try STOP),
+`FAKE_MODE=unconf` ends a STOP unconfirmed (banner + ACK).
+
+Real `capture.py` against the dual mock stack (arms on 207, mock cameras on 208, no real hardware; check `ros2 node list` is empty on both first):
+
+```bash
+S='source /opt/ros/humble/setup.bash; source ~/igus_rebel_ros2/install/setup.bash'
+setsid bash -c "$S; export ROS_DOMAIN_ID=207 ROS_LOCALHOST_ONLY=1; exec ros2 launch rebel_dual_table_description dual_table.launch.py hardware_protocol:=mock_hardware" > /tmp/dt.log 2>&1 &
+sleep 12
+setsid bash -c "$S; export ROS_DOMAIN_ID=207 ROS_LOCALHOST_ONLY=1; exec ros2 launch rebel_dual_table_moveit_config move_group.launch.py hardware_protocol:=mock_hardware use_gui:=false allow_trajectory_execution:=false" > /tmp/mg.log 2>&1 &
+setsid bash -c "$S; export ROS_DOMAIN_ID=208 ROS_LOCALHOST_ONLY=1; exec python3 ~/igus_rebel_ros2/tools/cut_inspection/mock/mock_cameras.py --cameras left,right,scene --coordinator none" > /tmp/cam.log 2>&1 &
+setsid bash -c "$S; export ROS_DOMAIN_ID=207 ROS_LOCALHOST_ONLY=1; exec python3 ~/igus_rebel_ros2/tools/cut_inspection/mock/mock_cameras.py --cameras '' --coordinator idle" > /tmp/coord.log 2>&1 &
+setsid bash -c "$S; export ROS_DOMAIN_ID=207 ROS_LOCALHOST_ONLY=1; cd ~/igus_rebel_ros2/src/dual_cut_ui/test; exec python3 stub_backend.py --port 8297 \
+    --inspection-out /tmp/cut_inspection_ui_ds --inspection-allow-unmounted --inspection-camera-domain 208 \
+    --snapshot-source ~/igus_rebel_ros2/scan_results/bt_hcut_20261111/run/seam_3d_base_link.json --run-s 4" > /tmp/ui.log 2>&1 &
+```
+
+(Wrap each `setsid bash -c` with `echo $$ > /tmp/<name>.pgid;` before `exec` to be able to stop exactly that group later.) The stub replaces only the coordinator (status, plan, execute, gates);
+capture.py is the real tool, its interlock reads the mock coordinator status on 207. Planning of the first view takes about 30 s; a move lasts 20-60 s on the mock. Test order: *Detect & plan*, *Enable execution*, *Cut* (the stub run lasts 4 s, then the
+"Inspect AFTER" offer appears), or simply *Detect only* -> *Enable inspection motion* -> *Inspect BEFORE* (the cut's Enable execution must be off).
+
+### Real-cell session
+
+Only with the operator's approval for real motion (see `tools/cut_inspection/README.md` for the cell prerequisites: dual stack on domain 12, cameras on 11 with `wrist:=true right_wrist:=true`, drive mounted; verify the domains first).
+
+```bash
+cd ~/igus_rebel_ros2 && source /opt/ros/humble/setup.bash && source install/setup.bash && source install_ui/setup.bash   # install_ui built as in "Build and test"; the new inspection.py needs a rebuild unless it was built with --symlink-install
+source /home/farhan/orca/workspaces/igus_rebel_ros2/box-seam-detection/install/setup.bash                 # DetectBox, sourced last
+export ROS_DOMAIN_ID=12 ROS_LOCALHOST_ONLY=0                                                              # the dual stack's environment
+ros2 launch dual_cut_ui dual_cut_ui.launch.py camera_domain_id:=11 camera_localhost_only:=0 inspection_real:=true
+```
+
+Sequence on the page: place the box -> *Detect & plan* -> (cut as usual) ... or *Inspect BEFORE* straight after Detect: *Enable inspection motion* (confirm; the cut's *Enable execution* stays OFF), *Inspect BEFORE*, planning (about 30 s), then per move look at the planned view, hold *HOLD TO MOVE* once
+(the typed `MOVE`), hold *HOLD TO GO* for each move (the arm moves, photographs, returns home); the inspection switch goes off at the end. After the cut: *Inspect AFTER* (same box id), then the truth form.
+First real run: `views` = `left_face`, arms `left`, scale 0.10 (as in the cut_inspection README). **Unverified on the real cell:** everything on this page with real hardware (mock only so far), `--real` through the UI, the real HardwareState path.
 
 ## Build and test (do not build into the main build/ install/ while the robot runs)
 
@@ -122,6 +223,18 @@ body scrolls inside itself.
 * **Presenter view (`&view=present`):** no buttons at all except Software stop; large state pill, larger cameras, KPI tiles, carton
   drawing and detection overlay (each fills half of the column height), and the current phase with elapsed / planned time while executing.
 
+## Side-cut offsets (per arm)
+
+The "Side-cut offsets" card writes the executor planning parameters `left_cut_offset_toward_m / _up_m / _end_out_m` of `/arm_left/box_h_cut_executor` and `/arm_right/box_h_cut_executor`
+(mm in the UI: toward -10..15, up -8..10, end out -10..10; see the executor CONTEXT.md). Actions `set_side_cut_offsets` / `reset_side_cut_offsets` (operator only), refused while a detect / plan job,
+an inspection, an execute request or a coordinator PLANNING / WAITING_BARRIER / EXECUTING run is active, or when the coordinator status is stale. Nothing moves. A change clears the executor's plan; the
+UI also refuses Cut for the coordinator's retained plan until a NEW plan exists ("Plan again"). The page shows the executors' read-back (polled), not the typed values. The last applied values are
+saved (with their time) to `~/.cache/dual_cut_ui/side_cut_offsets.json` (launch/Config `offsets_file`, "" = off). They are shown on the card; with `offsets_auto_restore` (default true) they ARE re-applied to an arm whenever its executor appears (UI start, dual stack restart; once per appearance, same refusals as Apply), and the operator can press "Restore saved" (action `restore_side_cut_offsets`, same refusals as Apply). The executor rejects an offset that breaks its combined-depth cap (`side_cut_max_total_inward_m`); the card shows that refusal in full. Ranges: toward -10..15, up -8..10, end out -10..10 mm. A corrupt or out-of-range file is reported and ignored.
+
+**Blade down-angle (deg).** The card's last field writes `left_parallel_target_down_deg` (executor planning parameter, degrees, not mm; UI range 0..25, 0 = off; the executor refuses it at plan time above `left_parallel_max_tilt_deg` / the `left_varying_*max_theta_p_deg` caps, 25 by default). It tilts the side-cut blade down so it enters the gap of "wall outer" cartons. It is offered for both arms; only the LEFT arm is tested (the right reuses the left code), the right field is labelled "UNTESTED". Like top across / back up it is optional: an executor without the parameter shows "n/a", does not fail the other keys, and a non-zero value for it is refused (0 is skipped). Reset to 0 writes 0; the value is saved and restored like the others (old saved files load as 0). After a Plan the card shows the achieved angle per arm ("requested X deg, achieved min / median / max over N stations"). The coordinator does not forward the executor's plan message, so the UI subscribes to `/rosout` (reliable, volatile) and keeps the newest `angled blade: ...` line (INFO log of `box_h_cut_executor`) per arm (`ros_bridge._on_rosout`, `bridge.rosout_arm`: logger `arm_<left|right>.box_h_cut_executor`); a line older than the newest plan start is marked "EARLIER plan". When the arm holds an angle > 0, a plan is retained and no line of that plan came back, the card shows a red WARNING (angle may not have been applied: executor without the feature, no side cut of that arm in the plan, or its log not visible to the UI).
+
+**Measured lid lift (switch "add measured lid lift to up", per arm).** A bool executor PLANNING parameter `left_cut_side_edge_lift_enabled` (default false; key `edge_lift`, written as a ROS bool parameter in the same set_parameters call as the offsets by Apply). When on, the executor adds the lid height the detector measured near that arm's side edge (snapshot field `side_edge_lift_m`) to the operator's `up` offset for the side cut, per plan: lower your manual up by about that much. It is saved/restored with the other offsets (an older saved file or request without the key = off; Reset = off), is optional like top across / back up (an executor without it shows "n/a"; turning it on there is refused, off is skipped) and the "Executor holds" read-back shows it. Read-back after a Plan: the executor logs one `side edge lift: on, snapshot lift +3.2 mm (file face left), operator up +1.0 mm, effective up +4.2 mm` line (also "snapshot has no side_edge_lift_m", "CLAMPED from ...") on `/rosout` (logger `arm_<left|right>.box_h_cut_executor`); the UI keeps the newest per arm (`bridge.EDGE_LIFT_PREFIX`, `ros_bridge._on_rosout`) and shows it under the arm, marked "EARLIER plan" when it is older than the newest plan start. When the switch is on, a plan is retained and no line of that plan came back, the card shows a red WARNING (no warning when the plan failed or was refused: the refusal text shows where plan errors show). Before planning the card shows "Lid lift in the snapshot: left +3.2 mm, right +2.1 mm" (or "not in this snapshot"), read from the planner snapshot file the UI already watches (`snapshot.side_edge_lift_mm`; contract: top-level `side_edge_lift_m: {"left": m, "right": m}`, left = the face the LEFT arm cuts, right = the face the RIGHT arm cuts). Note: saved offsets (including this switch) are re-applied whenever an executor appears when `offsets_auto_restore` is true (default), not only by "Restore saved".
+
 ## Placement pre-check (information only) and the blocked-detection switch
 
 **Placement** (`placement.py`, shared with `tools/dual_run/check_placement.py`) never blocks detection, planning or Cut (operator decision). New 2026-11-07,
@@ -167,7 +280,7 @@ confirm. If a step failed or the arms keep moving, use the hardware e-stop.
 Hardware recovery (driver faults, controller restarts, re-activating hardware) is deliberately not here:
 `ros2 run dual_cut_bringup dual_arm_recover.py recover ...`. There is also no generic service, topic or parameter access: the page can only
 send the eleven whitelisted actions `take_control`, `release_control`, `software_stop`, `detect`, `plan`, `detect_and_plan`,
-`set_execution_enabled`, `set_allow_blocked_detection`, `execute`, `rearm`, `cancel_job`.
+`set_execution_enabled`, `set_allow_blocked_detection`, `execute`, `rearm`, `cancel_job`, plus the five inspection requests `start`, `answer`, `stop`, `motion`, `truth` of `/api/inspection/*`.
 
 ## Mock helpers (MOCK ONLY, installed to lib/dual_cut_ui)
 
@@ -186,7 +299,7 @@ send the eleven whitelisted actions `take_control`, `release_control`, `software
 
 ## Layout
 
-`core.py` (operator lock, whitelist, job state machine, execute checks, software stop, gate closing; no ROS), `bridge.py` (the
+`inspection.py` (supervisor of capture.py, truth form, confined image reads; no ROS), `core.py` (operator lock, whitelist, job state machine, execute checks, software stop, gate closing; no ROS), `bridge.py` (the
 interface), `detect_action.py` (the action-mode runner with the same terminate surface as `jobs.ProcessRunner`), `ros_bridge.py` (rclpy implementation), `server.py` (Tornado, auth, endpoints), `snapshot.py`, `placement.py`,
 `report.py`, `topdown.py`, `camera.py`, `jobs.py`, `auth.py`, `static/` (the page). Tests use a fake bridge; no ROS graph is needed.
 
@@ -220,6 +333,13 @@ The only per-message work in our callback is one copy of the compressed frame (m
 * **Detector (command mode):** the whole process group gets SIGTERM, then SIGKILL after the grace, even if the direct child exited; the stdout
   reader cannot hang the job (bounded join, then the leftover group is killed).
 * Actions already admitted for a page that then loses control are allowed to finish (except an enable, see above).
+
+## Look
+
+`static/style.css` uses the neutral grey look of the VLA hub (`tools/vla_hub`): tokens on `:root` with the hub's names, Inter and
+JetBrains Mono from `static/fonts/` (served as `/static/fonts/...`, installed by `setup.py`, licences alongside), blue only for
+interaction, colour only for state. The size scale stays larger than the hub's because the page is read from a distance. A change
+of the look touches `style.css` only; `test_frontend_smoke.py` checks the contrast of the colour pairs and that the fonts are referenced.
 
 ## Open
 

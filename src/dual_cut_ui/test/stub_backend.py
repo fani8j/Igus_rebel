@@ -13,6 +13,14 @@ Each Detect writes the next snapshot of ``--snapshots`` (names from the fixture,
 of the real one that matters for the blocked-detection switch: its plan report carries ``detection_blocked`` and ``execute`` is
 refused while the detection is blocked and ``allow_blocked_detection`` is false.  Execute never moves anything: the fake run lasts
 ``--run-s`` seconds, then the state returns to IDLE (the UI then closes its gates and the allow flag, as on the real cell).
+
+Inspection tab (tools/cut_inspection/capture.py is started FOR REAL as a subprocess; the stub only replaces the coordinator):
+    --inspection-out DIR           dataset root (created); --inspection-allow-unmounted when it is on the root filesystem
+    --inspection-dir DIR           directory of capture.py / truth.py (default: tools/cut_inspection of this checkout)
+    --inspection-domain N          ROS domain of the capture process and of the mock arms (default: ROS_DOMAIN_ID); never 11 / 12
+    --inspection-camera-domain N   ROS domain of the mock cameras (default: same domain)
+    --snapshot-source FILE         every Detect writes this recorded snapshot (acquisition_stamp_ns = now) instead of a placement fixture
+    --inspection-fake              use test/fake_capture.py instead of capture.py (no ROS at all; for looking at the page)
 """
 import argparse
 import asyncio
@@ -58,6 +66,9 @@ class StubBridge(FakeBridge):
         self.stopped = False
         self.gate_vals = {p: False for p in B.GATE_PARAMS}
         self.allow = False
+        self.offset_vals = {arm: dict(B.OFFSET_ZERO) for arm in B.ARMS}
+        self.edge_lift = {}               # arm -> ("side edge lift:" log line, rx_time)
+        self.angled = {}                  # arm -> (angled-blade log line, rx_time)
         self.current_blocked = False
         self.detection_hook_set()
         self.detect_feedback = [("capture", 1, "grabbing frames"), ("detect", 1, "seam found")]
@@ -100,6 +111,14 @@ class StubBridge(FakeBridge):
         if name == "plan":
             time.sleep(1.0)
             self.plan_seq += 1
+            for arm in ("left",):       # like the real executor: an angled-blade line per planned side cut; the stub right arm "has no feature" (no line -> the page's warning)
+                d = self.offset_vals[arm].get("down_deg") or 0.0
+                if d > 0:
+                    self.angled[arm] = (f"angled blade: requested down-angle {d:.1f} deg, achieved min {d - 1.5:.1f} / median {d - 0.5:.1f} / max {d:.1f} deg over 42 stations", time.monotonic())
+            for arm in ("left",):       # same for the lid-lift switch: the left stub executor logs its line (a +3.2 mm snapshot lift), the right one does not
+                if self.offset_vals[arm].get("edge_lift"):
+                    up = self.offset_vals[arm].get("up", 0.0) * 1000.0
+                    self.edge_lift[arm] = (f"side edge lift: on, snapshot lift +3.2 mm (file face left), operator up {up:+.1f} mm, effective up {up + 3.2:+.1f} mm", time.monotonic())
             self.retained, self.state, self.stopped = True, B.STATE_PLANNED, False
             return True, "stub plan: sequence, makespan 78 s"
         if name == "execute":
@@ -108,21 +127,30 @@ class StubBridge(FakeBridge):
             if not all(self.gate_vals[p] for p in B.ENABLE_PARAMS):
                 return False, "execute refused: execution is not enabled"
             self.state = B.STATE_EXECUTING
+            self._notify()
             threading.Timer(self.run_s, self._run_done).start()
             return True, "dispatch accepted (stub: nothing moves)"
         if name == "stop":
             self.state, self.stopped = B.STATE_STOPPED, True
             self.retained = False
+            self._notify()
             return True, "stopped"
         if name == "rearm":
             self.state, self.stopped, self.retained = B.STATE_IDLE, False, False
             return True, "rearmed"
         return False, "unknown"
 
+    def _notify(self):
+        """The real coordinator publishes every state change; the UI's run-end handling (gates off, 'Inspect AFTER' offer) listens to it."""
+        f, t = self.status()
+        for fn in list(self._listeners):
+            fn(f, t)
+
     def _run_done(self):
         if self.state == B.STATE_EXECUTING:
             self.state = B.STATE_IDLE
             self.retained = False
+            self._notify()
 
     def set_gates(self, enabled, timeout_s):
         self.record("set_gates", enabled, timeout_s)
@@ -138,6 +166,25 @@ class StubBridge(FakeBridge):
 
     def set_schedule_mode(self, mode, timeout_s):
         return True, f"schedule_mode set {mode}"
+
+    def angled_blade(self, arm):
+        return self.angled.get(arm)
+
+    def edge_lift_line(self, arm):
+        return self.edge_lift.get(arm)
+
+    def side_cut_offsets(self, arm):
+        return dict(self.offset_vals[arm]), time.monotonic()
+
+    def set_side_cut_offsets(self, arm, values_m, timeout_s):
+        """Like the executor: the write clears its retained plan, which here also drops the stub coordinator's plan."""
+        self.record("set_side_cut_offsets", arm, dict(values_m), timeout_s)
+        for k, (lo, hi) in B.OFFSET_RANGES_MM.items():
+            if not lo <= values_m[k] * B.OFFSET_TO_EXECUTOR[k] <= hi:
+                return False, f"{arm} side-cut offsets not set: {B.OFFSET_PARAMS[k]} out of range"
+        self.offset_vals[arm] = dict(values_m)
+        print(f"[stub executor {arm}] side-cut offsets -> {values_m}", flush=True)
+        return True, f"{arm} side-cut offsets set"
 
     def cancel_all(self, arm, timeout_s):
         return True, "no active goal"
@@ -168,6 +215,13 @@ def main(argv=None) -> None:
     ap.add_argument("--snapshots", default="t090925", help="comma separated names from the fixture; each Detect writes the next one")
     ap.add_argument("--run-s", type=float, default=6.0)
     ap.add_argument("--workdir", default="/tmp/dual_cut_ui_stub")
+    ap.add_argument("--inspection-out", default="")
+    ap.add_argument("--inspection-dir", default="")
+    ap.add_argument("--inspection-domain", type=int, default=None)
+    ap.add_argument("--inspection-camera-domain", type=int, default=None)
+    ap.add_argument("--inspection-allow-unmounted", action="store_true")
+    ap.add_argument("--inspection-fake", action="store_true")
+    ap.add_argument("--snapshot-source", default="")
     args = ap.parse_args(argv)
     check_environment()
     fixture = json.load(open(args.fixture))["detections"]
@@ -183,6 +237,16 @@ def main(argv=None) -> None:
         if advance:
             cursor["name"] = names[cursor["i"] % len(names)]
             cursor["i"] += 1
+        if args.snapshot_source:
+            with open(args.snapshot_source) as f:
+                doc = json.load(f)
+            doc["acquisition_stamp_ns"] = int(time.time() * 1e9)
+            tmp = snap_path + ".tmp"
+            with open(tmp, "w") as f:
+                json.dump(doc, f)
+            os.replace(tmp, snap_path)
+            cursor["blocked"] = (doc.get("cut_permission") or {}).get("status") == "blocked"
+            return cursor["blocked"]
         doc = dict(fixture[cursor["name"]]["snapshot"])
         doc.update({"schema": "box_h_cut_snapshot/v1", "snapshot_id": "stub_" + cursor["name"], "capture_id": "stub_" + cursor["name"],
                     "frame_id": "base_link", "detector_method": "STUB (placement fixture)", "plane_rms_m": 0.0023,
@@ -198,8 +262,29 @@ def main(argv=None) -> None:
     plan_text = open(os.path.join(HERE, "data", "sequence_plan_report.json")).read()
     bridge = StubBridge(args.run_s, plan_text, write_snapshot)
     bridge.current_blocked = cursor["blocked"]
+    domain = args.inspection_domain if args.inspection_domain is not None else int(os.environ["ROS_DOMAIN_ID"])
+    if domain in (11, 12) or (args.inspection_camera_domain in (11, 12)):
+        raise SystemExit("stub_backend.py (MOCK ONLY): never domain 11 / 12 (the real cell)")
+    insp = {}
+    if args.inspection_out:
+        os.makedirs(args.inspection_out, exist_ok=True)
+        insp = dict(inspection_out=args.inspection_out, inspection_domain_id=domain, inspection_camera_domain=args.inspection_camera_domain,
+                    inspection_camera_localhost=1, inspection_allow_unmounted=args.inspection_allow_unmounted, inspection_real=False)
+        if args.inspection_fake:
+            fake_dir = os.path.join(args.workdir, "fake_cutinsp")
+            os.makedirs(fake_dir, exist_ok=True)
+            import shutil
+            shutil.copy(os.path.join(HERE, "fake_capture.py"), os.path.join(fake_dir, "capture.py"))
+            from dual_cut_ui.inspection import find_inspection_dir
+            shutil.copy(os.path.join(find_inspection_dir(""), "truth.py"), os.path.join(fake_dir, "truth.py"))
+            insp["inspection_dir"] = fake_dir
+        elif args.inspection_dir:
+            insp["inspection_dir"] = args.inspection_dir
+    else:
+        insp = dict(inspection_enabled=False)
     cfg = Config(snapshot_file=snap_path, detect_mode="action", detect_output_dir=os.path.join(args.workdir, "det"),
-                 schedule_mode="sequence", plan_timeout_s=30.0)
+                 schedule_mode="sequence", plan_timeout_s=30.0,
+                 offsets_file=os.path.join(args.workdir, "side_cut_offsets.json"), **insp)
     core = UiCore(bridge, cfg)
     auth = Auth(args.port)
     hub = CameraHub(bridge, DEFAULT_CAMERAS)
