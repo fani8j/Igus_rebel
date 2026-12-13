@@ -272,3 +272,107 @@ def test_waits_while_device_is_another_usb_device(tmp_path):
             if alive(int(pid)):
                 os.kill(int(pid), signal.SIGKILL)
     assert not thread.is_alive()
+
+
+def _params_file(tmp_path, extra=''):
+    p = tmp_path / 'params.yaml'
+    p.write_text("/**:\n  ros__parameters:\n    video_device: \"/dev/video99\"\n" + extra)
+    return str(p)
+
+
+@pytest.mark.parametrize('extra, expected', [
+    ('', None),
+    ('    power_line_frequency: 60\n', 60),
+    ('    power_line_frequency: 50\n', 50),
+    ('    power_line_frequency: 0\n', 0),
+])
+def test_read_power_line_frequency(tmp_path, extra, expected):
+    module = _load_module()
+    assert module.read_power_line_frequency(_params_file(tmp_path, extra)) == expected
+
+
+def test_read_power_line_frequency_rejects_other_values(tmp_path):
+    module = _load_module()
+    with pytest.raises(ValueError):
+        module.read_power_line_frequency(_params_file(tmp_path, '    power_line_frequency: 2\n'))
+
+
+def test_set_power_line_frequency_command_and_failure_is_not_fatal():
+    module = _load_module()
+    calls = []
+
+    def ok(cmd, **_kw):
+        calls.append(cmd)
+        return subprocess.CompletedProcess(cmd, 0, '', '')
+
+    assert module.set_power_line_frequency('/dev/video7', 60, run=ok)
+    assert calls == [['v4l2-ctl', '-d', '/dev/video7', '--set-ctrl=power_line_frequency=2']]
+
+    def fails(cmd, **_kw):
+        return subprocess.CompletedProcess(cmd, 1, '', 'VIDIOC_S_EXT_CTRLS: failed')
+
+    def missing(cmd, **_kw):
+        raise FileNotFoundError('v4l2-ctl')
+
+    assert not module.set_power_line_frequency('/dev/video7', 50, run=fails)
+    assert not module.set_power_line_frequency('/dev/video7', 50, run=missing)
+
+
+def test_configure_device_runs_before_every_start(tmp_path):
+    module = _load_module()
+    device = tmp_path / 'video_dev'
+    device.touch()
+    starts_file = tmp_path / 'starts.txt'
+    fake = tmp_path / 'fake_child.py'
+    fake.write_text(FAKE_CHILD)
+    cmd = [sys.executable, str(fake), str(starts_file)]
+    configured = []
+    sup = module.Supervisor(str(device), lambda _real: cmd, None, restart_delay=0.2,
+                            term_timeout=1, stop_timeout=1,
+                            configure_device=configured.append)
+
+    def starts():
+        return starts_file.read_text().split() if starts_file.exists() else []
+
+    thread = threading.Thread(target=sup.run)
+    thread.start()
+    try:
+        wait_for(lambda: len(starts()) == 1, what='first start')
+        assert configured == [os.path.realpath(device)]
+        os.kill(int(starts()[0]), signal.SIGKILL)  # crash -> restart -> configure again
+        wait_for(lambda: len(starts()) == 2, what='restart')
+        assert configured == [os.path.realpath(device)] * 2
+    finally:
+        sup.request_stop()
+        thread.join(timeout=10)
+        for pid in starts():
+            if alive(int(pid)):
+                os.kill(int(pid), signal.SIGKILL)
+    assert not thread.is_alive()
+
+
+@pytest.mark.parametrize('text, expected', [
+    ('', None), (None, None), ('1920x1080', (1920, 1080)), (' 1280X720 ', (1280, 720))])
+def test_parse_resolution(text, expected):
+    assert _load_module().parse_resolution(text) == expected
+
+
+@pytest.mark.parametrize('text', ['1920', '1920x', 'x1080', '0x1080', 'wide', '1920*1080'])
+def test_parse_resolution_rejects_bad_values(text):
+    with pytest.raises(ValueError):
+        _load_module().parse_resolution(text)
+
+
+def test_usb_cam_command_resolution_override(monkeypatch):
+    import types
+    fake = types.ModuleType('ament_index_python.packages')
+    fake.get_package_prefix = lambda _pkg: '/opt/fake'
+    monkeypatch.setitem(sys.modules, 'ament_index_python.packages', fake)
+    module = _load_module()
+    plain = module.usb_cam_command('p.yaml', '/arm_left/gripper_camera', 'gripper_camera')('/dev/video9')
+    assert plain[-2:] == ['-p', 'video_device:=/dev/video9']
+    assert not any('image_width' in a for a in plain)
+    wide = module.usb_cam_command('p.yaml', '/arm_left/gripper_camera', 'gripper_camera',
+                                  (1920, 1080))('/dev/video9')
+    assert wide[:len(plain)] == plain
+    assert wide[len(plain):] == ['-p', 'image_width:=1920', '-p', 'image_height:=1080']

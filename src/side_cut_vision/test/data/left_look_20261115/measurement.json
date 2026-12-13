@@ -1,0 +1,16 @@
+{
+ "arm": "left",
+ "meta": {
+  "calib_status": "left_handeye_20261013",
+  "calib_sha256": "011813e59cf845e83775a319fafd0c6d6deee64bdbe375ed057b0c362f61d0c4",
+  "snapshot_id": "capture_frame_000002_20261115_020738_209372",
+  "tool_mask": "record_mask",
+  "image_stamp": 1794708502.855804,
+  "tf_mode": "at_stamp",
+  "across_convention": "outward",
+  "calib_path": "/home/farhan/igus_rebel_ros2/scan_results/left_approach_20261111/real_handeye/run_trim/result.yaml",
+  "snapshot_path": "/home/farhan/Igus_rebel/outputs/seam_3d_base_link.json",
+  "world_frame": "base_link"
+ },
+ "note": "crop u>=480 of the 2026-11-15 real LOOK record left_01_100822; K cx shifted, tool_mask.png = hull_tf mask rebuilt from calib.yaml"
+}

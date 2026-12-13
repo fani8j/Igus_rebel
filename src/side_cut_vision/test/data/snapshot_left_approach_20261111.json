@@ -1,0 +1,119 @@
+{
+  "schema": "box_h_cut_snapshot/v1",
+  "snapshot_id": "capture_frame_000001_20261109_210239_056415",
+  "capture_id": "frame_000001_20261109_210239_056415",
+  "acquisition_stamp_ns": 1794350591791090087,
+  "frame_id": "base_link",
+  "source_frame": "camera_color_optical_frame",
+  "source_file": "/home/farhan/igus_rebel_ros2/scan_results/cleanup_mock_20261110/replay_newbox/pipeline2/pipeline/frame_000001_20261109_210239_056415/20261109T213048_815165Z_3558928/camera_geometry.json",
+  "seam_start": {
+    "x": 0.37048836127551765,
+    "y": 0.020103487825483213,
+    "z": 0.06350944850074636
+  },
+  "seam_end": {
+    "x": 0.37684300527547754,
+    "y": -0.42340193358818234,
+    "z": 0.07436695330590859
+  },
+  "seam_center": {
+    "x": 0.3736656832754976,
+    "y": -0.20164922288134957,
+    "z": 0.06893820090332747
+  },
+  "back_left": {
+    "x": 0.5280888701426438,
+    "y": 0.023817299114834517,
+    "z": 0.06604091375121679
+  },
+  "back_right": {
+    "x": 0.5316869503645554,
+    "y": -0.4228494959691398,
+    "z": 0.07692920684859472
+  },
+  "front_left": {
+    "x": 0.22147059848623643,
+    "y": 0.016800588862698168,
+    "z": 0.061110785439839166
+  },
+  "front_right": {
+    "x": 0.22468027901981866,
+    "y": -0.4241590340369761,
+    "z": 0.07185426026738406
+  },
+  "surface_normal": {
+    "x": -0.016626634608009443,
+    "y": 0.024232305603819154,
+    "z": 0.9995680819167521
+  },
+  "plane_rms_m": 0.002452212985212895,
+  "back_middle_left": {
+    "x": 0.44928861570908074,
+    "y": 0.021960393470158865,
+    "z": 0.06477518112598157
+  },
+  "front_middle_left": {
+    "x": 0.295979479880877,
+    "y": 0.01845203834409069,
+    "z": 0.06231011697029276
+  },
+  "back_middle_right": {
+    "x": 0.45426497782001646,
+    "y": -0.42312571477866107,
+    "z": 0.07564808007725166
+  },
+  "front_middle_right": {
+    "x": 0.3007616421476481,
+    "y": -0.4237804838125792,
+    "z": 0.07311060678664633
+  },
+  "side_cutting_points": {
+    "schema": "side_cutting_midpoints/v1",
+    "source_mapping": {
+      "back_middle_left": [
+        "back_left",
+        "seam_start"
+      ],
+      "front_middle_left": [
+        "front_left",
+        "seam_start"
+      ],
+      "back_middle_right": [
+        "back_right",
+        "seam_end"
+      ],
+      "front_middle_right": [
+        "front_right",
+        "seam_end"
+      ]
+    }
+  },
+  "detector_method": "autolabel_v2_sam3_fold_midline",
+  "autolabel_v2_attempts": {
+    "max_attempts": 1,
+    "used": 1,
+    "retry_policy": "smart",
+    "average_frames": 1,
+    "attempts": [
+      {
+        "attempt": 1,
+        "capture_id": "frame_000001_20261109_210239_056415",
+        "exit_code": 0,
+        "pipeline_dir": "/home/farhan/igus_rebel_ros2/scan_results/cleanup_mock_20261110/replay_newbox/pipeline2/pipeline/frame_000001_20261109_210239_056415/20261109T213048_815165Z_3558928",
+        "outcome": "accepted",
+        "reasons": [],
+        "retryable": false
+      }
+    ]
+  },
+  "cut_permission": {
+    "status": "allowed",
+    "reasons": [],
+    "flags": [
+      "height_waived(support_hidden)"
+    ]
+  },
+  "support_depth_below_top_m": 0.9002,
+  "support_depth_below_top_source": "support_clearance_mm",
+  "mock_restamped": true
+}

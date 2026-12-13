@@ -8,6 +8,7 @@
 
     ros2 launch rebel_cameras cameras.launch.py                       # scene + grippers
     ros2 launch rebel_cameras cameras.launch.py wrist:=true right_wrist:=true
+    ros2 launch rebel_cameras cameras.launch.py wrist:=true right_wrist:=true orbbec_fps:=30
 
 The wrist 305s are off by default (2026-10-26: not needed now, and with the
 336, a 305 and both gripper cameras on one hub the 336 dropped off USB every
@@ -30,13 +31,16 @@ There is no hardware trigger between them.
 """
 
 import os
+import re
+import tempfile
 
 import yaml
 from ament_index_python.packages import get_package_prefix, get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import (DeclareLaunchArgument, ExecuteProcess, GroupAction,
                             IncludeLaunchDescription, LogInfo, OpaqueFunction,
-                            RegisterEventHandler, TimerAction)
+                            RegisterEventHandler, SetEnvironmentVariable,
+                            TimerAction)
 from launch.event_handlers import OnProcessExit
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
@@ -54,8 +58,12 @@ GRIPPER_SCAN_DELAY_S = 2.0
 GRIPPER_CAMERA_USB_ID = '05a3:9230'
 
 
-def _orbbec(launch_file, config_file, namespace='', topic_name=None):
+def _orbbec(launch_file, config_file, namespace='', topic_name=None, dds_profile=None):
     """Orbbec driver publishing under /<namespace>/<topic_name>/...
+
+    dds_profile: a Fast DDS XML profile for this driver only
+    (FASTRTPS_DEFAULT_PROFILES_FILE, scoped to the group; see
+    config/fastdds_large_images.xml).
 
     orbbec_camera takes its topic namespace and node name from the
     camera_name launch argument, but the TF frame prefix from the camera_name
@@ -67,6 +75,8 @@ def _orbbec(launch_file, config_file, namespace='', topic_name=None):
     orbbec_launch = os.path.join(
         get_package_share_directory('orbbec_camera'), 'launch', launch_file)
     actions = [PushRosNamespace(namespace)] if namespace else []
+    if dds_profile:
+        actions.append(SetEnvironmentVariable('FASTRTPS_DEFAULT_PROFILES_FILE', dds_profile))
     return GroupAction(actions + [IncludeLaunchDescription(
         PythonLaunchDescriptionSource(orbbec_launch),
         launch_arguments={
@@ -74,6 +84,24 @@ def _orbbec(launch_file, config_file, namespace='', topic_name=None):
             'config_file_path': config_file,
         }.items(),
     )])
+
+
+def _config_with_fps(config_file, fps):
+    """config_file, or a copy of it with color_fps/depth_fps set to fps.
+
+    The orbbec launch files let the config file override their color_fps /
+    depth_fps launch arguments, so the fps is changed in a copy instead.
+    """
+    if not fps:
+        return config_file
+    with open(config_file) as f:
+        params = yaml.safe_load(f)
+    params['color_fps'] = params['depth_fps'] = int(fps)
+    path = os.path.join(tempfile.gettempdir(),
+                        f'rebel_cameras_{os.getpid()}_{fps}fps_{os.path.basename(config_file)}')
+    with open(path, 'w') as f:
+        yaml.safe_dump(params, f, sort_keys=False)
+    return path
 
 
 def _gripper_camera_paths():
@@ -93,7 +121,7 @@ def _gripper_camera_paths():
     return paths
 
 
-def _gripper_camera(name, config_file, namespace):
+def _gripper_camera(name, config_file, namespace, resolution=''):
     """Supervisor that runs usb_cam for a gripper camera and restarts it on failure.
 
     Always started: when the camera is unplugged (now or later) the supervisor
@@ -115,7 +143,8 @@ def _gripper_camera(name, config_file, namespace):
              '--params-file', config_file,
              '--namespace', f'/{namespace}/gripper_camera',
              '--node-name', 'gripper_camera',
-             '--usb-id', GRIPPER_CAMERA_USB_ID],
+             '--usb-id', GRIPPER_CAMERA_USB_ID]
+            + (['--resolution', resolution] if resolution else []),
         name=f'{name}_supervisor', output='screen',
         # After SIGINT the supervisor stops its usb_cam (up to 5 s) before exiting.
         sigterm_timeout='10', sigkill_timeout='5',
@@ -153,6 +182,10 @@ def _launch_setup(context):
         return LaunchConfiguration(name).perform(context).lower() in ('true', '1')
 
     actions = []
+    gripper_resolution = LaunchConfiguration('gripper_resolution').perform(context).strip()
+    if gripper_resolution and not re.fullmatch(r'[1-9]\d*[xX][1-9]\d*', gripper_resolution):
+        raise ValueError(f'gripper_resolution must be WIDTHxHEIGHT (e.g. 1920x1080), '
+                         f'got {gripper_resolution!r}')
     gripper_cameras = False
     for side in ('left', 'right'):
         if enabled(f'{side}_gripper'):
@@ -160,15 +193,34 @@ def _launch_setup(context):
             actions += _gripper_camera(
                 f'{side}_gripper',
                 os.path.join(share, 'config', f'{side}_gripper_camera.yaml'),
-                f'arm_{side}')
+                f'arm_{side}', gripper_resolution)
     orbbec_delay = GRIPPER_SCAN_DELAY_S if gripper_cameras else 0.0
+
+    # wrist 305s: 64 MB shared-memory transport, else most 1280x800 RGB-D frames
+    # are lost on this PC (bench 2026-11-16); the scene camera is unchanged
+    # the profile replaces the builtin transports, so ROS_LOCALHOST_ONLY=1 would be lost (the driver would
+    # bind every interface and stay invisible to local-only subscribers): use the loopback-only copy then
+    shm_profile = os.path.join(share, 'config', 'fastdds_large_images_localhost.xml'
+                               if os.environ.get('ROS_LOCALHOST_ONLY') == '1'
+                               else 'fastdds_large_images.xml')
+    wrist_dds = shm_profile if enabled('wrist_shm') else None
+
+    # scene 336 (1920x1080, 15 fps): with DDS defaults only 7.4 Hz colour and 5.3 Hz synced
+    # colour+depth reached a local subscriber, with the same profile 15/15 Hz (test 2026-12-01,
+    # box_seam_detector counters); re-test 2026-12-08: 7.8-11.4 vs 15.0 Hz, 3-frame capture wait median
+    # 0.38 s (max 1.08 s) vs 0.22 s (max 0.26 s). Default since 2026-12-08 (operator)
+    scene_dds = shm_profile if enabled('scene_shm') else None
+
+    orbbec_fps = LaunchConfiguration('orbbec_fps').perform(context).strip()
+    if orbbec_fps and not re.fullmatch(r'[1-9]\d*', orbbec_fps):
+        raise ValueError(f'orbbec_fps must be a frame rate such as 30, got {orbbec_fps!r}')
 
     orbbecs = []
     if enabled('scene'):
         scene_config = os.path.join(share, 'config', 'scene_camera.yaml')
         orbbecs += _after_usb_reset(
             'scene', scene_config,
-            _orbbec('gemini_330_series.launch.py', scene_config),
+            _orbbec('gemini_330_series.launch.py', _config_with_fps(scene_config, orbbec_fps), dds_profile=scene_dds),
             enabled('reset_scene_usb'))
 
     if enabled('wrist'):
@@ -176,8 +228,8 @@ def _launch_setup(context):
         orbbecs += _after_usb_reset(
             'wrist', wrist_config,
             TimerAction(period=WRIST_START_DELAY_S, actions=[
-                _orbbec('gemini_301_series.launch.py', wrist_config,
-                        'arm_left', 'wrist_camera')]),
+                _orbbec('gemini_301_series.launch.py', _config_with_fps(wrist_config, orbbec_fps),
+                        'arm_left', 'wrist_camera', wrist_dds)]),
             enabled('reset_wrist_usb'))
 
     if enabled('right_wrist'):
@@ -185,8 +237,8 @@ def _launch_setup(context):
         orbbecs += _after_usb_reset(
             'right_wrist', right_wrist_config,
             TimerAction(period=RIGHT_WRIST_START_DELAY_S, actions=[
-                _orbbec('gemini_301_series.launch.py', right_wrist_config,
-                        'arm_right', 'wrist_camera')]),
+                _orbbec('gemini_301_series.launch.py', _config_with_fps(right_wrist_config, orbbec_fps),
+                        'arm_right', 'wrist_camera', wrist_dds)]),
             enabled('reset_wrist_usb'))
 
     if orbbecs and orbbec_delay:
@@ -218,5 +270,26 @@ def generate_launch_description():
             'reset_wrist_usb', default_value='true',
             description='USB-reset the Gemini 305s before starting them; without it a '
                         '305 only streams on the first start after being plugged in'),
+        DeclareLaunchArgument(
+            'gripper_resolution', default_value='',
+            description='WIDTHxHEIGHT for both gripper cameras, overriding the YAMLs '
+                        '(1280x720). 1920x1080 = full sensor: about 1.5x wider view, '
+                        'still 30 fps, dark lens edge on the right (2026-11-26 test)'),
+        DeclareLaunchArgument(
+            'orbbec_fps', default_value='',
+            description='colour and depth frame rate for all Gemini cameras, overriding '
+                        'the YAMLs (15). 30 = all four cameras at ~29.7-29.9 Hz on the '
+                        'USB 3 hub, no drops, ~30% of one core per Orbbec driver '
+                        '(test 2026-12-09, with the gripper at 1920x1080)'),
+        DeclareLaunchArgument(
+            'wrist_shm', default_value='true',
+            description='Fast DDS 64 MB shared-memory transport (+UDPv4) for the Gemini '
+                        '305 drivers (config/fastdds_large_images.xml); without it most '
+                        'wrist frames are lost on this PC. false = DDS defaults'),
+        DeclareLaunchArgument(
+            'scene_shm', default_value='true',
+            description='the same shared-memory profile for the Gemini 336 scene camera; '
+                        'with DDS defaults only ~8-11 of 15 colour and ~6-10 of 15 synced '
+                        'RGB-D frames per second arrive (2026-12-01/08). false = DDS defaults'),
         OpaqueFunction(function=_launch_setup),
     ])

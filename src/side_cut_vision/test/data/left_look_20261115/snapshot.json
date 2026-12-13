@@ -1,0 +1,118 @@
+{
+  "schema": "box_h_cut_snapshot/v1",
+  "snapshot_id": "capture_frame_000002_20261115_020738_209372",
+  "capture_id": "frame_000002_20261115_020738_209372",
+  "acquisition_stamp_ns": 1794708458056133000,
+  "frame_id": "base_link",
+  "source_frame": "camera_color_optical_frame",
+  "source_file": "/media/farhan/My Passport/Igus_rebel/outputs/rgbd_captures/pipeline/frame_000002_20261115_020738_209372/20261115T020738_267994Z_166679/camera_geometry.json",
+  "seam_start": {
+    "x": 0.42486499809904565,
+    "y": -0.03611837203112711,
+    "z": 0.06944466315283326
+  },
+  "seam_end": {
+    "x": 0.4093780536518856,
+    "y": -0.478329756532616,
+    "z": 0.0753001530815488
+  },
+  "seam_center": {
+    "x": 0.41712152587546564,
+    "y": -0.25722406428187156,
+    "z": 0.07237240811719103
+  },
+  "back_left": {
+    "x": 0.5818879311956915,
+    "y": -0.04260276866382895,
+    "z": 0.07189930606914541
+  },
+  "back_right": {
+    "x": 0.5609607265977992,
+    "y": -0.4867354427372783,
+    "z": 0.077699299210924
+  },
+  "front_left": {
+    "x": 0.27281471188765516,
+    "y": -0.029750260315585003,
+    "z": 0.06706652823837167
+  },
+  "front_right": {
+    "x": 0.2545345004106868,
+    "y": -0.46987160247713783,
+    "z": 0.07285116332695196
+  },
+  "surface_normal": {
+    "x": -0.015060648588256283,
+    "y": 0.013766073288161772,
+    "z": 0.9997918143745357
+  },
+  "plane_rms_m": 0.0021818355470655066,
+  "back_middle_left": {
+    "x": 0.5033764646473686,
+    "y": -0.03936057034747803,
+    "z": 0.07067198461098934
+  },
+  "front_middle_left": {
+    "x": 0.3488398549933504,
+    "y": -0.03293431617335606,
+    "z": 0.06825559569560247
+  },
+  "back_middle_right": {
+    "x": 0.4851693901248424,
+    "y": -0.48253259963494716,
+    "z": 0.0764997261462364
+  },
+  "front_middle_right": {
+    "x": 0.3319562770312862,
+    "y": -0.4741006795048769,
+    "z": 0.07407565820425038
+  },
+  "side_cutting_points": {
+    "schema": "side_cutting_midpoints/v1",
+    "source_mapping": {
+      "back_middle_left": [
+        "back_left",
+        "seam_start"
+      ],
+      "front_middle_left": [
+        "front_left",
+        "seam_start"
+      ],
+      "back_middle_right": [
+        "back_right",
+        "seam_end"
+      ],
+      "front_middle_right": [
+        "front_right",
+        "seam_end"
+      ]
+    }
+  },
+  "detector_method": "autolabel_v2_sam3_fold_midline",
+  "autolabel_v2_attempts": {
+    "max_attempts": 4,
+    "used": 1,
+    "retry_policy": "smart",
+    "average_frames": 1,
+    "attempts": [
+      {
+        "attempt": 1,
+        "capture_id": "frame_000002_20261115_020738_209372",
+        "exit_code": 0,
+        "pipeline_dir": "/media/farhan/My Passport/Igus_rebel/outputs/rgbd_captures/pipeline/frame_000002_20261115_020738_209372/20261115T020738_267994Z_166679",
+        "outcome": "accepted",
+        "reasons": [],
+        "retryable": false
+      }
+    ]
+  },
+  "cut_permission": {
+    "status": "allowed",
+    "reasons": [],
+    "flags": [
+      "height_waived(support_hidden)"
+    ]
+  },
+  "support_depth_below_top_m": 0.9035,
+  "support_depth_below_top_source": "support_clearance_mm"
+}

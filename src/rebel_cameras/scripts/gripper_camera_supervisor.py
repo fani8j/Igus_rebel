@@ -27,6 +27,7 @@ gets PR_SET_PDEATHSIG=SIGTERM so it never outlives a killed supervisor.
 import argparse
 import ctypes
 import os
+import re
 import shlex
 import signal
 import subprocess
@@ -63,15 +64,70 @@ def read_video_device(params_file):
         return yaml.safe_load(f)['/**']['ros__parameters']['video_device']
 
 
-def usb_cam_command(params_file, namespace, node_name):
-    """Returns make_cmd(device_realpath) for the real usb_cam node."""
+# V4L2 power_line_frequency menu values (anti-flicker filter for mains lighting).
+POWER_LINE_MENU = {0: 0, 50: 1, 60: 2}
+
+
+def read_power_line_frequency(params_file):
+    """The YAML's power_line_frequency (0, 50 or 60), or None when it is not set.
+
+    usb_cam has no parameter for it (an undeclared key in the file is ignored by
+    the node), so the supervisor applies it with v4l2-ctl.
+    """
+    with open(params_file) as f:
+        value = yaml.safe_load(f)['/**']['ros__parameters'].get('power_line_frequency')
+    if value is None:
+        return None
+    if value not in POWER_LINE_MENU:
+        raise ValueError(f'power_line_frequency must be 0, 50 or 60, got {value!r}')
+    return value
+
+
+def set_power_line_frequency(realpath, hz, run=subprocess.run):
+    """Sets the camera's anti-flicker filter; logs and carries on if it fails.
+
+    The camera falls back to its default (50 Hz) on every replug, so this runs
+    before each usb_cam start.
+    """
+    cmd = ['v4l2-ctl', '-d', realpath, f'--set-ctrl=power_line_frequency={POWER_LINE_MENU[hz]}']
+    try:
+        result = run(cmd, capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        log('WARN', f'could not set power_line_frequency={hz} on {realpath}: {exc}')
+        return False
+    if result.returncode != 0:
+        log('WARN', f'could not set power_line_frequency={hz} on {realpath}: '
+                    f'{(result.stderr or result.stdout).strip()}')
+        return False
+    log('INFO', f'power_line_frequency set to {hz} Hz on {realpath}')
+    return True
+
+
+def parse_resolution(text):
+    """'1920x1080' -> (1920, 1080); '' or None -> None (use the YAML's size)."""
+    if not text:
+        return None
+    m = re.fullmatch(r'\s*(\d+)\s*[xX]\s*(\d+)\s*', text)
+    if not m or int(m.group(1)) <= 0 or int(m.group(2)) <= 0:
+        raise ValueError(f'resolution must be WIDTHxHEIGHT, e.g. 1920x1080, got {text!r}')
+    return int(m.group(1)), int(m.group(2))
+
+
+def usb_cam_command(params_file, namespace, node_name, resolution=None):
+    """Returns make_cmd(device_realpath) for the real usb_cam node.
+
+    resolution (width, height) overrides image_width/image_height from the YAML.
+    """
     from ament_index_python.packages import get_package_prefix
     exe = os.path.join(get_package_prefix('usb_cam'), 'lib', 'usb_cam', 'usb_cam_node_exe')
 
     def make_cmd(realpath):
         # usb_cam rejects a symlinked device path; pass the resolved node.
-        return [exe, '--ros-args', '-r', f'__node:={node_name}', '-r', f'__ns:={namespace}',
-                '--params-file', params_file, '-p', f'video_device:={realpath}']
+        cmd = [exe, '--ros-args', '-r', f'__node:={node_name}', '-r', f'__ns:={namespace}',
+               '--params-file', params_file, '-p', f'video_device:={realpath}']
+        if resolution:
+            cmd += ['-p', f'image_width:={resolution[0]}', '-p', f'image_height:={resolution[1]}']
+        return cmd
     return make_cmd
 
 
@@ -116,8 +172,11 @@ class Supervisor:
 
     def __init__(self, device, make_cmd, monitor=None, restart_delay=2.0,
                  stall_timeout=5.0, startup_timeout=15.0, term_timeout=3.0,
-                 stop_timeout=5.0, usb_id=None, usb_id_reader=usb_id_of):
+                 stop_timeout=5.0, usb_id=None, usb_id_reader=usb_id_of,
+                 configure_device=None):
         self.device = device
+        # Called with the device realpath before each child start (e.g. v4l2 controls).
+        self.configure_device = configure_device
         self.usb_id = usb_id
         self.usb_id_reader = usb_id_reader
         self.make_cmd = make_cmd
@@ -180,6 +239,8 @@ class Supervisor:
         self._child = None
 
     def _start_child(self, identity):
+        if self.configure_device is not None:
+            self.configure_device(identity[0])
         cmd = self.make_cmd(identity[0])
         self._child = subprocess.Popen(
             cmd, start_new_session=True, preexec_fn=_child_preexec)
@@ -258,6 +319,9 @@ def main():
     parser.add_argument('--namespace', required=True, help='e.g. /arm_left/gripper_camera')
     parser.add_argument('--node-name', default='gripper_camera')
     parser.add_argument('--usb-id', help="expected USB vendor:product, e.g. 05a3:9230")
+    parser.add_argument('--resolution', default='',
+                        help='WIDTHxHEIGHT overriding image_width/image_height of the YAML, '
+                             'e.g. 1920x1080 (full sensor, widest view); empty = YAML')
     parser.add_argument('--restart-delay', type=float, default=2.0)
     parser.add_argument('--stall-timeout', type=float, default=5.0,
                         help='restart when no camera_info for this long after frames flowed')
@@ -271,19 +335,24 @@ def main():
     args, _ = parser.parse_known_args()  # ignore --ros-args from launch
 
     namespace = '/' + args.namespace.strip('/')
+    resolution = parse_resolution(args.resolution)
     device = read_video_device(args.params_file)
+    power_line_hz = read_power_line_frequency(args.params_file)
+    configure_device = None
+    if power_line_hz is not None:
+        configure_device = lambda realpath: set_power_line_frequency(realpath, power_line_hz)  # noqa: E731
     if args.child_cmd:
         cmd = shlex.split(args.child_cmd)
         make_cmd = lambda _realpath: cmd  # noqa: E731
     else:
-        make_cmd = usb_cam_command(args.params_file, namespace, args.node_name)
+        make_cmd = usb_cam_command(args.params_file, namespace, args.node_name, resolution)
     monitor = None if args.no_watchdog else FrameMonitor(namespace, args.node_name)
 
     supervisor = Supervisor(
         device, make_cmd, monitor, restart_delay=args.restart_delay,
         stall_timeout=args.stall_timeout, startup_timeout=args.startup_timeout,
         term_timeout=args.term_timeout, stop_timeout=args.stop_timeout,
-        usb_id=args.usb_id)
+        usb_id=args.usb_id, configure_device=configure_device)
     signal.signal(signal.SIGINT, supervisor.request_stop)
     signal.signal(signal.SIGTERM, supervisor.request_stop)
     try:

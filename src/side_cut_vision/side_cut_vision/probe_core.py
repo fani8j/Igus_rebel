@@ -17,6 +17,7 @@ from typing import Callable, Deque, Dict, List, Optional, Tuple
 
 import numpy as np
 
+from .blade_tip import BladeTip
 from .calib import HandEye
 from .camera import CameraError, CameraModel
 from .detect import DetectParams
@@ -208,8 +209,10 @@ class ArmConfig:
         return f"{self.prefix}xeg32_tool_tip"
 
     @staticmethod
-    def default(arm: str, world_frame: str = "world") -> "ArmConfig":
-        prefix = f"arm_{arm}_"
+    def default(arm: str, world_frame: str = "world", prefix: Optional[str] = None) -> "ArmConfig":
+        """prefix None = the dual cell's `arm_<arm>_`; "" = the single-arm stack (link6, igus_tool0,
+        xeg32_tool_tip, joint1..6; use world_frame base_link there)."""
+        prefix = f"arm_{arm}_" if prefix is None else prefix
         return ArmConfig(arm, prefix, world_frame, [f"{prefix}joint{i}" for i in range(1, 7)])
 
 
@@ -248,19 +251,32 @@ class ArmProbe:
                  snapshot_path: str, params: Optional[DetectParams] = None, live_rate_hz: float = 3.0,
                  look_min_still_s: float = 0.3, look_frames: int = 3, look_period_s: float = 0.12,
                  look_timeout_s: float = 2.0, gate: Optional[LiveGate] = None,
-                 record_dir_fn: Callable[[str, float], str] = select_record_dir):
+                 record_dir_fn: Callable[[str, float], str] = select_record_dir,
+                 save_live_frames_s: float = 0.0, save_live_frames_max: int = 200,
+                 blade_tip: Optional[BladeTip] = None, overlay_rate_hz: float = 5.0):
         self.cfg = cfg
+        self.blade_tip = blade_tip           # calibrated knife blade apex (None = the URDF TCP, as before)
         self.he = hand_eye
         self.snapshots = snapshots
         self.out_dir = out_dir
         self.snapshot_path = snapshot_path
         self.params = params or DetectParams()
         self.live_period = 1.0 / max(live_rate_hz, 0.1)
+        # the overlay JPEG (draw ~7 ms + encode ~2 ms) is made at most at this rate; the measurement JSON and the
+        # jsonl line are made for every processed frame. LOOK frames always get one.
+        self.overlay_period = 1.0 / max(overlay_rate_hz, 0.1)
+        self._overlay_next = -1e9
         self.look_frames = look_frames
         self.look_period = look_period_s
         self.look_timeout = look_timeout_s
         self.gate = gate or LiveGate()
         self.record_dir_fn = record_dir_fn
+        # opt-in data collection: while live, save an RGB-D frame record at most every save_live_frames_s s
+        # (0 = off, the default), at most save_live_frames_max records per run (tuning data for offline replay)
+        self.save_live_frames_s = float(save_live_frames_s)
+        self.save_live_frames_max = int(save_live_frames_max)
+        self._live_saved = 0
+        self._live_saved_t = -1e9
         self.pairs = PairBuffer()
         self.joints = JointHistory()
         self.tracker = StillTracker(cfg.joint_names)
@@ -277,7 +293,9 @@ class ArmProbe:
         self._T_l6_t0: Optional[np.ndarray] = None
         self._T_l6_t0_kind = "urdf_const"
         self.counters = {"frames": 0, "skipped_tf": 0, "skipped_pair": 0, "looks_saved": 0,
-                         "looks_discarded": 0, "errors": 0}
+                         "looks_discarded": 0, "errors": 0, "plane_warm": 0}
+        self._plane_hint = None               # (n, d, image_stamp, snapshot_id) of the last good face plane
+        self._warm_run = 0                    # consecutive warm-started frames
         self.last_record: Optional[str] = None
         self.last_error: Optional[str] = None
         self._rec_dir_cache: Tuple[float, str] = (-1e9, "")
@@ -395,23 +413,72 @@ class ArmProbe:
         meta = {"calib_status": self.he.calib_status, "calib_sha256": self.he.sha256,
                 "snapshot_id": model.snapshot_id, "tool_mask": self.tool_mask_kind,
                 "image_stamp": c.stamp, "tf_mode": tf_mode}
+        hint = None
+        ph, pr = self._plane_hint, self.params
+        if (pr.sv_plane_warm_start and ph is not None and ph[3] == model.snapshot_id
+                and 0.0 <= c.stamp - ph[2] <= pr.sv_plane_warm_max_age_s
+                and self._warm_run < pr.sv_plane_warm_full_every - 1):
+            hint = (ph[0], ph[1])
         meas = measure(c.data, d.data, self.cam, T_wo, model, self.params, tip_world=T_wt[:3, 3],
                        color_stamp_s=c.stamp, depth_stamp_s=d.stamp, meta=meta, tool_mask=self.tool_mask,
-                       tool_mask_kind=self.tool_mask_kind)
+                       tool_mask_kind=self.tool_mask_kind, blade_tip=self.blade_tip, face_plane_hint=hint)
+        f = meas.sideview.face if meas.sideview is not None else None
+        if f is not None and f.ok and f.n is not None:
+            self._plane_hint = (f.n.copy(), f.d, c.stamp, model.snapshot_id)
+        else:
+            self._plane_hint = None
+        warm = f is not None and f.plane_start == "previous"
+        self._warm_run = self._warm_run + 1 if warm else 0
+        if warm:
+            self.counters["plane_warm"] += 1
         self.counters["frames"] += 1
         state = "LOOK" if self.look is not None else "LIVE"
-        ov = draw_overlay(c.data, self.cam, T_wo, model, meas, T_wt[:3, 3], state=state, ros_time_s=c.stamp,
-                          calib_status=self.he.calib_status, snapshot_id=model.snapshot_id)
-        jpeg = encode_jpeg(ov, 80)
+        ov, jpeg = None, None
+        if state == "LOOK" or now >= self._overlay_next:
+            # next slot one period on the grid (keeps the average rate under frame jitter), but at least half a
+            # period from now (first frame, or after a gap)
+            self._overlay_next = max(self._overlay_next + self.overlay_period, now + 0.5 * self.overlay_period)
+            ov = self._draw(c, T_wo, T_wt, model, meas, state)
+            jpeg = encode_jpeg(ov, 80)
         md = meas.to_dict()
         md["state"] = state
         md["stamp"] = c.stamp
         o = Outputs(cfg.arm, jpeg, c.stamp, json.dumps(md, allow_nan=False))
         self._append_jsonl(now, md)
+        if self.save_live_frames_s > 0:
+            self._maybe_save_live_frame(now, c, d, T_wo, T_wt, meas, ov, model, state)
         if self.look is not None and c.stamp >= self.look.still_since and self.still.still:
             self.look.frames.append(_LookFrame(meas, c.stamp, c.data, d.data, T_wo, T_wt,
                                                self.joints.snapshot(cfg.joint_names), now))
         return o
+
+    def _draw(self, c: Stamped, T_wo, T_wt, model: ArmModel, meas: Measurement, state: str) -> np.ndarray:
+        return draw_overlay(c.data, self.cam, T_wo, model, meas, T_wt[:3, 3], state=state, ros_time_s=c.stamp,
+                            calib_status=self.he.calib_status, snapshot_id=model.snapshot_id)
+
+    # ------------------------------------------------------------------------- live frame collection
+    def _maybe_save_live_frame(self, now: float, c: Stamped, d: Stamped, T_wo, T_wt, meas: Measurement,
+                               ov: Optional[np.ndarray], model: ArmModel, state: str = "LIVE") -> None:
+        if self._live_saved >= self.save_live_frames_max or now - self._live_saved_t < self.save_live_frames_s:
+            return
+        if ov is None:                              # a frame between overlay slots: draw it for the record
+            ov = self._draw(c, T_wo, T_wt, model, meas, state)
+        self._live_saved_t = now                    # also after a failure: no retry storm on a full disk
+        try:
+            side = os.path.join(self._record_dir(now), SUBDIR, "live_frames")
+            os.makedirs(side, exist_ok=True)
+            path = os.path.join(side, look_dir_name(side, self.cfg.arm, now))
+            meas.meta.update({"calib_status": self.he.calib_status, "calib_path": self.he.path,
+                              "snapshot_path": self.snapshot_path, "world_frame": self.cfg.world_frame,
+                              "image_stamp": c.stamp, "snapshot_id": model.snapshot_id,
+                              "tool_mask": self.tool_mask_kind, "live_frame": True})
+            save_record(path, self.cfg.arm, c.data, d.data, self.cam, T_wo, T_wt, self.joints.snapshot(self.cfg.joint_names),
+                        self.snapshot_path, self.he.path, meas, ov, tool_mask=self.tool_mask,
+                        blade_tip=self.blade_tip)
+            self._live_saved += 1
+            self.counters["live_frames_saved"] = self._live_saved
+        except Exception as exc:                  # noqa: BLE001 - collection must never disturb the probe
+            self.last_error = f"live frame save: {type(exc).__name__}: {exc}"
 
     # ------------------------------------------------------------------------- LOOK
     def _maybe_finish_look(self, env: Env, now: float, model: Optional[ArmModel]) -> List[Outputs]:
@@ -476,7 +543,7 @@ class ArmProbe:
                           snapshot_id=model.snapshot_id,
                           extra_banners=["UNSTABLE"] if not pair_ok else None)
         save_record(path, self.cfg.arm, last.color, last.depth, self.cam, T_wo, T_wt, last.joints,
-                    self.snapshot_path, self.he.path, c, ov)
+                    self.snapshot_path, self.he.path, c, ov, tool_mask=self.tool_mask, blade_tip=self.blade_tip)
         # measurement.json written by save_record has no look block: rewrite with it
         with open(os.path.join(path, "measurement.json"), "w") as f:
             json.dump(d, f, indent=2, allow_nan=False)
@@ -491,6 +558,9 @@ class ArmProbe:
                     "ok": md["ok"], "seam_ok": md["seam_ok"], "reasons": md["reasons"],
                     "delta_mm": md["delta_mm"], "delta_yaw_deg": md["delta_yaw_deg"],
                     "tip_vs_seam": md["tip_vs_seam"], "across_convention": "outward",
+                    "tip_source": md.get("tip_source"), "blade_check": md.get("blade_check"),
+                    "view_mode": (md.get("quality") or {}).get("view_mode"),
+                    "height_reference": md.get("height_reference"),
                     "calib_status": self.he.calib_status, "snapshot_id": md["meta"].get("snapshot_id")}
             with open(os.path.join(side, f"{self.cfg.arm}_live.jsonl"), "a") as f:
                 f.write(json.dumps(line, allow_nan=False) + "\n")

@@ -19,23 +19,77 @@ from typing import List, Optional
 import cv2
 import numpy as np
 
+from .blade_tip import BladeTipError, load_blade_tip
 from .coloronly import detect_color_only, draw_color_only
 from .detect import DetectParams
 from .measure import measure
 from .model import build_arm_model
 from .overlay import draw_overlay, to_bgr
 from .record import RecordError, load_record
+from .toolmask import tool_mask_from_geometry
+
+
+def _record_tool_mask(path: str, rec):
+    """The geometry tool mask the live probe used: tool_mask.png of the record if it has one, else rebuilt
+    from the record's calib.yaml (hand-eye) and the URDF link6 -> igus_tool0 constant. None = static polygon."""
+    mp = os.path.join(path, "tool_mask.png")
+    if os.path.isfile(mp):
+        m = cv2.imread(mp, cv2.IMREAD_GRAYSCALE)
+        if m is not None and m.shape == (rec.cam.height, rec.cam.width):
+            return m > 0, "record_mask"
+    cp = os.path.join(path, "calib.yaml")
+    kind = (((rec.measurement or {}).get("meta") or {}).get("tool_mask") or "")
+    if os.path.isfile(cp) and kind.startswith("hull"):
+        try:
+            from .calib import load_hand_eye
+            he = load_hand_eye(cp)
+            return tool_mask_from_geometry(rec.cam, he.T_link6_optical), "hull_rebuilt+near_field"
+        except Exception:                                  # noqa: BLE001 - replay falls back to the polygon
+            return None, "static_polygon"
+    return None, "static_polygon"
+
+
+def _record_calib_label(path: str, rec) -> str:
+    """The calibration label of a record: derived from its calib.yaml (created date + status), so an old record
+    taken under a hard-coded label is shown correctly; the recorded SEED flag of the right arm is kept."""
+    recorded = ((rec.measurement or {}).get("meta") or {}).get("calib_status", "")
+    if "SEED" in str(recorded).upper():
+        return recorded
+    cp = os.path.join(path, "calib.yaml")
+    if os.path.isfile(cp):
+        try:
+            import yaml
+            from .calib import calib_label
+            with open(cp) as f:
+                return calib_label(yaml.safe_load(f) or {}, rec.arm)
+        except Exception:                                  # noqa: BLE001 - keep the recorded label
+            pass
+    return recorded
 
 
 def replay_record(path: str, arm: Optional[str] = None, snapshot: Optional[str] = None,
-                  out_dir: Optional[str] = None, calib_status: str = "") -> dict:
+                  out_dir: Optional[str] = None, calib_status: str = "",
+                  params: Optional[DetectParams] = None, blade_tip_path: Optional[str] = None,
+                  use_blade_tip: bool = True) -> dict:
+    """blade_tip_path: a side_cut_blade_tip/v1 file; None = the record's own blade_tip.yaml when it has one;
+    use_blade_tip=False forces the URDF TCP (tip_source "tcp")."""
     rec = load_record(path, arm=arm, snapshot_path=snapshot)
+    blade = None
+    if use_blade_tip:
+        blade = rec.blade_tip
+        if blade_tip_path:
+            try:
+                blade = load_blade_tip(blade_tip_path)
+            except BladeTipError as exc:
+                raise RecordError(f"{blade_tip_path}: {exc}") from exc
     if rec.snapshot is None:
         raise RecordError(f"{path}: no snapshot.json (pass --snapshot)")
     model = build_arm_model(rec.snapshot, rec.arm)
-    m = measure(rec.color_rgb, rec.depth, rec.cam, rec.T_wo, model, DetectParams(),
-                tip_world=rec.tip_world, meta={"replay_of": os.path.abspath(path)})
-    status = calib_status or ((rec.measurement or {}).get("meta") or {}).get("calib_status", "")
+    mask, mask_kind = _record_tool_mask(path, rec)
+    m = measure(rec.color_rgb, rec.depth, rec.cam, rec.T_wo, model, params or DetectParams(),
+                tip_world=rec.tip_world, meta={"replay_of": os.path.abspath(path)}, tool_mask=mask,
+                tool_mask_kind=mask_kind, blade_tip=blade)
+    status = calib_status or _record_calib_label(path, rec)
     ov = draw_overlay(rec.color_rgb, rec.cam, rec.T_wo, model, m, rec.tip_world, state="REPLAY",
                       calib_status=status, snapshot_id=rec.snapshot.snapshot_id)
     out = out_dir or path
@@ -93,6 +147,14 @@ def main(argv: Optional[List[str]] = None) -> int:
     r.add_argument("--arm", choices=["left", "right"])
     r.add_argument("--snapshot")
     r.add_argument("--out-dir", help="write replay outputs here instead of into each record")
+    r.add_argument("--blade-tip", help="side_cut_blade_tip/v1 YAML (default: the record's own blade_tip.yaml)")
+    r.add_argument("--no-blade-tip", action="store_true", help="ignore any blade calibration: URDF TCP only")
+    r.add_argument("--sv-ramp", action="store_true",
+                   help="side view: switch the grazing-ramp edge refinement on (off by default since 2026-11-16)")
+    r.add_argument("--sv-corner", action="store_true",
+                   help="side view: switch the vertical-corner search on (off by default since 2026-11-16)")
+    r.add_argument("--sv-seam", action="store_true",
+                   help="side view: switch the tape-seam search on (off by default since 2026-11-17)")
     c = sub.add_parser("color-only", help="colour-only qualitative detection on images / video frames")
     c.add_argument("inputs", nargs="+")
     c.add_argument("--at-s", type=float, nargs="*", default=[], help="video times (s)")
@@ -105,12 +167,19 @@ def main(argv: Optional[List[str]] = None) -> int:
             try:
                 d = replay_record(p, args.arm, args.snapshot,
                                   os.path.join(args.out_dir, os.path.basename(os.path.normpath(p)))
-                                  if args.out_dir else None)
+                                  if args.out_dir else None, blade_tip_path=args.blade_tip,
+                                  use_blade_tip=not args.no_blade_tip,
+                                  params=DetectParams(sv_ramp_enabled=args.sv_ramp, sv_corner_enabled=args.sv_corner,
+                                                     sv_seam_enabled=args.sv_seam))
             except RecordError as exc:
                 print(f"{p}: ERROR {exc}", file=sys.stderr)
                 rc = 1
                 continue
             dm = d["delta_mm"]
+            tc = (d.get("tip_vs_carton") or {}).get("measured") or {}
+            print(f"  tip_source={d.get('tip_source')} standoff={tc.get('standoff_mm')} "
+                  f"below_edge={tc.get('below_top_edge_mm')} from_corner={tc.get('from_corner_mm')} "
+                  f"blade_check={d.get('blade_check')}")
             print(f"{p}: ok={d['ok']} seam_ok={d['seam_ok']} delta(a,c,n)=({dm['along']}, {dm['across']}, "
                   f"{dm['normal']}) mm yaw={d['delta_yaw_deg']} reasons={d['reasons']}")
     else:

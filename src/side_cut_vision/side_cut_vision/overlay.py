@@ -2,7 +2,8 @@
 
 red    = snapshot model (cut-side edge, crossing, top-face outline)
 green  = measured (edge, crossing, plane inlier hull)
-yellow = knife tip
+yellow = knife tip (the calibrated blade apex when a blade calibration is used, else the URDF TCP)
+grey   = URDF TCP (small marker, only when a blade calibration is used)
 All arrays are RGB uint8; use `to_bgr` before cv2.imwrite.
 """
 from __future__ import annotations
@@ -23,6 +24,8 @@ GREEN = (40, 220, 60)
 YELLOW = (250, 220, 20)
 WHITE = (245, 245, 245)
 ORANGE = (255, 150, 20)
+MAGENTA = (240, 60, 240)
+GREY = (150, 150, 150)
 
 
 def to_bgr(img_rgb: np.ndarray) -> np.ndarray:
@@ -65,6 +68,8 @@ def _marker(img, p, color, kind="circle", r=7):
     c = tuple(np.rint(p).astype(int))
     if kind == "circle":
         cv2.circle(img, c, r, color, 2, cv2.LINE_AA)
+    elif kind == "dot":
+        cv2.circle(img, c, r, color, -1, cv2.LINE_AA)
     else:
         cv2.line(img, (c[0] - r, c[1]), (c[0] + r, c[1]), color, 2, cv2.LINE_AA)
         cv2.line(img, (c[0], c[1] - r), (c[0], c[1] + r), color, 2, cv2.LINE_AA)
@@ -127,9 +132,29 @@ def draw_overlay(color_rgb: np.ndarray, cam: CameraModel, T_wo, arm: ArmModel,
                 seg = np.array([M - 0.04 * meas.edge_u_out, M + 0.0 * meas.edge_u_out])
                 _polyline(img, _project(cam, T_ow, _densify(seg), scale), GREEN, 1)
                 _marker(img, _project(cam, T_ow, M, scale)[0], GREEN, "circle" if meas.seam_ok else "cross")
+        # --- side view: face-boundary points of the top edge (green = used, red = rejected) and the corner
+        sv = None if meas is None else meas.sideview
+        if sv is not None and sv.face is not None and sv.face.ok:
+            if sv.edge is not None and sv.edge.pts_uv is not None and sv.edge.inlier_mask is not None:
+                for p_uv, used in zip(sv.edge.pts_uv * scale, sv.edge.inlier_mask):
+                    _marker(img, p_uv, GREEN if used else RED, "dot", 2)
+            if sv.corner is not None:
+                a_lo2, a_hi2 = arm.edge_extent_a()
+                a_c = sv.corner.a_model_m if sv.corner.end else None
+                if sv.corner.end:
+                    Pc = arm.from_local(np.array([[a_c, 0.0, 0.0]]))
+                    _marker(img, _project(cam, T_ow, Pc, scale)[0], RED, "circle", 5)
+                if sv.corner.ok and sv.corner.pts_uv is not None:
+                    for p_uv in sv.corner.pts_uv * scale:
+                        _marker(img, p_uv, MAGENTA, "dot", 3)
+                    _marker(img, np.mean(sv.corner.pts_uv * scale, axis=0), MAGENTA, "circle", 8)
         # --- tip (yellow)
+        if meas is not None and meas.tip_world is not None:
+            tip_world = meas.tip_world                      # the blade apex when a blade calibration is used
         if tip_world is not None and np.all(np.isfinite(tip_world)):
             _marker(img, _project(cam, T_ow, np.asarray(tip_world), scale)[0], YELLOW, "cross", 9)
+        if meas is not None and meas.tcp_world is not None and np.all(np.isfinite(meas.tcp_world)):
+            _marker(img, _project(cam, T_ow, np.asarray(meas.tcp_world), scale)[0], GREY, "cross", 4)
     except (ValueError, np.linalg.LinAlgError, cv2.error):
         banners.append("OVERLAY ERROR")
 
@@ -141,9 +166,27 @@ def draw_overlay(color_rgb: np.ndarray, cam: CameraModel, T_wo, arm: ArmModel,
             t = meas.tip_vs_seam
             lines.append(f"tip vs seam: along {_f(t.along_mm)} inward {_f(t.inward_from_edge_mm)} "
                          f"below top {_f(t.below_top_mm)} mm")
+        if meas.tip_vs_carton is not None and meas.tip_vs_carton.get("measured"):
+            tm, tc = meas.tip_vs_carton["model"], meas.tip_vs_carton["measured"]
+            lines.append(("blade " if meas.tip_source == "blade_calib" else "")
+                         + "tip vs carton, mm (model): standoff %s (%s)  below edge %s (%s)  corner %s (%s)" % (
+                _f(tc["standoff_mm"], 1, False).strip(), _f(tm["standoff_mm"], 1, False).strip(),
+                _f(tc["below_top_edge_mm"], 1, False).strip(), _f(tm["below_top_edge_mm"], 1, False).strip(),
+                _f(tc.get("from_corner_mm"), 1, False).strip(), _f(tm.get("from_corner_mm"), 1, False).strip()))
+        if meas.tip_source == "blade_calib" and meas.tip_vs_carton_tcp and meas.tip_vs_carton_tcp.get("measured"):
+            tcm = meas.tip_vs_carton_tcp["measured"]
+            lines.append("  (URDF TCP, grey: standoff %s  below edge %s)" % (
+                _f(tcm["standoff_mm"], 1, False).strip(), _f(tcm["below_top_edge_mm"], 1, False).strip()))
+        if meas.blade_check is not None:
+            bc = meas.blade_check
+            lines.append("blade check: %s  ncc %s  shift %s px" % (bc["status"], _f(bc["score"], 2, False).strip(),
+                                                                   _f(bc["shift_px"], 1, False).strip()))
+        if meas.view_mode == "side":
+            lines.append("SIDE VIEW (face plane + top edge)" + ("" if meas.sideview is None or meas.sideview.corner is None
+                         else "; corner " + ("found" if meas.sideview.corner.ok else meas.sideview.corner.reasons[0])))
         q = []
         if meas.plane:
-            q.append(f"plane {meas.plane.inliers}/{meas.plane.candidates} rms {meas.plane.rms_m * 1000:.2f}mm")
+            q.append(f"{'face' if meas.view_mode == 'side' else 'plane'} {meas.plane.inliers}/{meas.plane.candidates} rms {meas.plane.rms_m * 1000:.2f}mm")
         if meas.edge:
             q.append(f"edge {meas.edge.n_inliers}pts rms {meas.edge.rms_m * 1000:.2f}mm")
         if meas.seam:
@@ -151,6 +194,8 @@ def draw_overlay(color_rgb: np.ndarray, cam: CameraModel, T_wo, arm: ArmModel,
         lines.append(" | ".join(q))
     elif meas is not None:
         lines.append("no measurement: " + ", ".join(meas.reasons[:3]))
+    if meas is not None and meas.blade_check is not None and meas.blade_check["status"] == "moved":
+        banners.append("BLADE MOVED: tip values withheld")
     if meas is not None and meas.reasons and meas.ok:
         lines.append("flags: " + ", ".join(meas.reasons))
     if calib_status:

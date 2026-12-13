@@ -1,0 +1,131 @@
+schema: side_cut_blade_tip/v1
+arm: left
+camera_frame: wrist_camera_color_optical_frame
+pixel_uv: [904.4496105876077, 411.0697688764615]
+depth_m: 0.1272470097621752
+p_cam_m: [0.05620250422831277, 0.003036195939179257, 0.1272470097621752]
+template:
+  png: left_blade_tip_template.png
+  mask_png: left_blade_tip_template_mask.png
+  patch_box_xywh: [874, 387, 64, 50]
+  ref_ncc: 0.996
+provenance:
+  created: '2026-11-15T11:35:07'
+  tool: side_cut_vision.blade_tip_calib
+  source_frames_dir: /home/farhan/left_arm_single_probe/side_cut_vision_20261115/side_cut_vision/live_frames
+  reference_look: /home/farhan/left_arm_single_probe/side_cut_vision_20261115/side_cut_vision/left_04_105057
+  frame_selection: {time_from: '105058', time_to: '105700', joint_tol_deg: 0.3, n_selected: 148}
+  apex_frames: {n_found: 141, first: left_100_105254, last: left_99_105252}
+  depth_frames: [left_100_105254, left_102_105258, left_104_105303, left_106_105307,
+    left_108_105312, left_110_105317, left_112_105321, left_114_105325, left_116_105329,
+    left_118_105334, left_120_105338, left_122_105342, left_124_105347, left_126_105351,
+    left_128_105356, left_130_105400, left_132_105404, left_134_105410, left_136_105417,
+    left_138_105422, left_140_105426, left_142_105431, left_144_105436, left_146_105440,
+    left_148_105444, left_150_105449, left_152_105453, left_154_105458, left_156_105503,
+    left_158_105507, left_160_105512, left_162_105516, left_164_105521, left_166_105525,
+    left_168_105530, left_170_105535, left_172_105539, left_174_105544, left_176_105548,
+    left_178_105553, left_180_105558, left_182_105603, left_184_105608, left_186_105613,
+    left_188_105617, left_190_105622, left_192_105627, left_194_105633, left_196_105638,
+    left_198_105644, left_200_105650, left_54_105100, left_56_105105, left_58_105109,
+    left_60_105113, left_62_105118, left_64_105124, left_66_105128, left_68_105133,
+    left_70_105139, left_72_105143, left_74_105150, left_76_105155, left_78_105200,
+    left_80_105204, left_82_105209, left_84_105214, left_86_105218, left_88_105224,
+    left_90_105229, left_92_105234, left_94_105240, left_96_105245, left_98_105249]
+  apex_px:
+    median: [904.4496105876077, 411.0697688764615]
+    median_image_apex: [904.7598432330465, 410.9507261664727]
+    stats:
+      u: {n: 141, median: 904.4496105876077, sd: 1.5195677809140509, mad: 0.9194938210368946,
+        min: 899.794182714281, p5: 901.6045919247798, p95: 906.3537058519845, max: 907.6982570138993}
+      v: {n: 141, median: 411.0697688764615, sd: 0.9184773641217657, mad: 0.606914430742961,
+        min: 409.3443286777833, p5: 410.2451737422436, p95: 413.0006824885803, max: 413.5486185466556}
+      n_found: 141
+      n_frames: 148
+      radial_sd_px: 1.8142719037977246
+  ruler:
+    standoff_mm: 20.0
+    standoff_range_mm: [18.5, 21.5]
+    below_top_surface_mm: 16.5
+    flap_board_mm: 4.0
+    expected_below_face_boundary_mm: 12.5
+    note: operator ruler at the 10:50 hold of 2026-11-15 (left arm at left_04_105057)
+  depth_solve:
+    depth_m: 0.1272470097621752
+    per_frame_stats_m: {n: 74, median: 0.1272470097621752, sd: 0.00017003398008183756,
+      mad: 9.292084329010075e-05, min: 0.12644403350375286, p5: 0.12693771433608375,
+      p95: 0.1274811062433752, max: 0.12755424708319704}
+    depth_for_standoff_range_m: [0.1288792191680705, 0.12561434622275536]
+    standoff_mm_check: {n: 74, median: 19.999998028560995, sd: 0.15608567610398374,
+      mad: 0.08508486778482549, min: 19.261823925632342, p5: 19.716731985532117, p95: 20.214981055004028,
+      max: 20.281767347109128}
+  validation_below_face_boundary_mm:
+    measured: {n: 74, median: -0.16752370388985938, sd: 0.36064832119709106, mad: 0.2213340612265018,
+      min: -0.8537446080699311, p5: -0.734634925196319, p95: 0.5083146007258834, max: 0.6479115534317721}
+    at_standoff_range_depths:
+    - {n: 74, median: 0.42537636280160385, sd: 0.3637365999194277, mad: 0.22342655546093138,
+      min: -0.2699033035811862, p5: -0.15092484892295258, p95: 1.102822393682152,
+      max: 1.242035777177657}
+    - {n: 74, median: -0.7605887345841191, sd: 0.3575697333336599, mad: 0.21945649815616886,
+      min: -1.4377483561204105, p5: -1.3174468288630223, p95: -0.08635860355470475,
+      max: 0.053622025082948}
+    expected_from_ruler: 12.5
+    verdict: {expected_below_face_boundary_mm: 12.5, measured_below_face_boundary_mm: -0.16752370388985938,
+      difference_mm: -12.66752370388986, tolerance_mm: 3.0, passed: false}
+  hand_eye: {record_copy: /home/farhan/left_arm_single_probe/side_cut_vision_20261115/side_cut_vision/live_frames/left_100_105254/calib.yaml,
+    sha256: 011813e59cf845e83775a319fafd0c6d6deee64bdbe375ed057b0c362f61d0c4, original_path: /home/farhan/igus_rebel_ros2/scan_results/left_approach_20261111/real_handeye/run_trim/result.yaml,
+    recorded_sha256: 011813e59cf845e83775a319fafd0c6d6deee64bdbe375ed057b0c362f61d0c4,
+    recorded_status: left_handeye_20261013}
+  skipped_depth_frames: []
+  notes: apex = intersection of the fitted lower and upper-left blade edges (sub-pixel);
+    depth solved from the ruler standoff, NOT from the depth image at the blade (the
+    blade/handpiece region is masked and the stereo depth is invalid there)
+  evaluation:
+    hold_10:50:
+      n: 148
+      measurement_ok: 148
+      blade_check: {ok: 148}
+      standoff_mm: {n: 148, median: 19.98, sd: 0.16140170792817815, mad: 0.08999999999999986,
+        min: 19.06, p5: 19.7605, p95: 20.2165, max: 20.28}
+      below_face_boundary_mm: {n: 148, median: -0.18, sd: 0.38842276260896846, mad: 0.22000000000000003,
+        min: -2.27, p5: -0.723, p95: 0.5165000000000001, max: 0.65}
+      from_corner_mm: {n: 132, median: 24.490000000000002, sd: 3.1774494141707947,
+        mad: 0.7100000000000009, min: 7.31, p5: 22.4035, p95: 26.349, max: 28.16}
+      tcp_standoff_mm: {n: 148, median: 12.01, sd: 0.15961723470326447, mad: 0.08499999999999996,
+        min: 10.99, p5: 11.813500000000001, p95: 12.21, max: 12.33}
+      tcp_below_face_boundary_mm: {n: 148, median: 12.23, sd: 0.4289942020394817,
+        mad: 0.2400000000000002, min: 9.81, p5: 11.607, p95: 12.953000000000001, max: 13.1}
+      blade_score: {n: 148, median: 0.996, sd: 0.041328404580879684, mad: 0.0010000000000000009,
+        min: 0.669, p5: 0.9483499999999999, p95: 0.997, max: 0.998}
+      blade_shift_px: {n: 148, median: 0.0, sd: 0.25100237325684743, mad: 0.0, min: 0.0,
+        p5: 0.0, p95: 1.0, max: 1.0}
+    hold_11:15:
+      n: 200
+      measurement_ok: 200
+      blade_check: {ok: 200}
+      standoff_mm: {n: 200, median: 19.76, sd: 0.11588080082567606, mad: 0.06999999999999673,
+        min: 19.44, p5: 19.56, p95: 19.9405, max: 20.13}
+      below_face_boundary_mm: {n: 200, median: 0.26, sd: 0.24017180829564488, mad: 0.15999999999999998,
+        min: -0.35, p5: -0.1505, p95: 0.63, max: 0.86}
+      from_corner_mm: {n: 194, median: 25.16, sd: 1.0606018082502624, mad: 0.620000000000001,
+        min: 22.73, p5: 23.7795, p95: 27.1495, max: 29.0}
+      tcp_standoff_mm: {n: 200, median: 11.77, sd: 0.10915116811101933, mad: 0.07000000000000028,
+        min: 11.44, p5: 11.6, p95: 11.95, max: 12.16}
+      tcp_below_face_boundary_mm: {n: 200, median: 12.65, sd: 0.27992632959405594,
+        mad: 0.1849999999999996, min: 11.92, p5: 12.17, p95: 13.07, max: 13.31}
+      blade_score: {n: 200, median: 0.973, sd: 0.0014809118812407456, mad: 0.0010000000000000009,
+        min: 0.97, p5: 0.971, p95: 0.976, max: 0.977}
+      blade_shift_px: {n: 200, median: 0.0, sd: 0.0, mad: 0.0, min: 0.0, p5: 0.0,
+        p95: 0.0, max: 0.0}
+    other:
+      n: 23
+      measurement_ok: 0
+      blade_check: {none: 22, ok: 1}
+      standoff_mm: {n: 0}
+      below_face_boundary_mm: {n: 0}
+      from_corner_mm: {n: 0}
+      tcp_standoff_mm: {n: 0}
+      tcp_below_face_boundary_mm: {n: 0}
+      blade_score: {n: 1, median: 0.767, sd: 0.0, mad: 0.0, min: 0.767, p5: 0.767,
+        p95: 0.767, max: 0.767}
+      blade_shift_px: {n: 1, median: 1.4, sd: 0.0, mad: 0.0, min: 1.4, p5: 1.4, p95: 1.4,
+        max: 1.4}

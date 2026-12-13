@@ -73,6 +73,95 @@ class DetectParams:
     side_band_m: float = 0.060
     side_min_points: int = 1500
     side_inlier_thr_m: float = 0.002
+    # crease edge (camera looking along the face normal; see crease.py). edge_method: "auto" = the
+    # floor-drop edge above, and only when it finds nothing the crease edge; "floor" = floor-drop only
+    # (the pre-2026-11-11 behaviour); "crease" = crease edge only.
+    edge_method: str = "auto"
+    crease_side_half_c_m: float = 0.025       # side-face selection band around the model edge (c)
+    crease_side_refit_half_c_m: float = 0.012  # second pass, around the first crease estimate
+    crease_side_min_points: int = 1500
+    crease_side_max_rms_m: float = 0.002
+    crease_planes_angle_tol_deg: float = 12.0  # |angle(top n, side n) - 90| limit
+    crease_min_span_m: float = 0.060
+    crease_top_side_frac: float = 0.90        # share of top-plane inliers on the inward side of the line
+    crease_top_side_tol_m: float = 0.002
+    crease_agree_c_mm: float = 1.5            # depth vs colour: c difference at the span centre
+    crease_agree_yaw_deg: float = 1.5         # depth vs colour: edge direction difference
+    crease_band_m: float = 0.025              # colour search band half width around the model edge (on the plane)
+    crease_canny_lo: float = 25.0
+    crease_canny_hi: float = 70.0
+    crease_hough_min_len_px: int = 70
+    crease_hough_gap_px: int = 12
+    crease_hough_thr: int = 35
+    crease_max_angle_deg: float = 12.0        # colour line vs projected model edge direction (image)
+    crease_min_contrast: float = 8.0          # grey-level step across the line
+    crease_min_sign_frac: float = 0.6         # share of the line over which the step has the same sign
+    crease_min_support_px: float = 120.0
+    crease_tool_dilate_px: int = 15
+    # side view (sideview.py): the printed side face seen head-on, top face grazing. view_mode: "auto" =
+    # the top-face chain first, the side-view chain when it fails (or is forced); "top" = top chain only;
+    # "side" = side-view chain first (then the top chain as the fallback). edge_method="floor" (the old
+    # chain) never uses the side view in "auto".
+    view_mode: str = "auto"
+    sv_min_view_angle_deg: float = 60.0       # optical axis vs -normal above this = grazing top face
+    # auto mode: at or above this view angle the side chain runs FIRST (top chain as fallback). Real left approach
+    # stop 2026-11-15 (88-92 deg): top chain ok in only ~30 % of the frames (edge_methods_disagree), side chain 100 %
+    sv_side_first_view_angle_deg: float = 80.0
+    # tape-seam search in the side view (model-plane patch). OFF since 2026-11-17: it never passed at the real
+    # approach (grazing top face; seam_not_found / low confidence every frame) and cost ~9 ms per frame.
+    # Off: quality.seam null, seam_ok false, delta along null (corner is off too), no seam_* reasons.
+    sv_seam_enabled: bool = False
+    sv_seam_min_conf: float = 6.0             # stricter than seam_conf_min: the top face is only grazing
+    sv_roi_c_half_m: float = 0.040            # face ROI: within this of the model face (across)
+    sv_roi_h_min_m: float = 0.010             # ... from this far below the model top edge
+    sv_roi_h_max_m: float = 0.080             # ... down to this far
+    sv_roi_a_inset_m: float = 0.010           # ... inset from the model corners along the edge
+    sv_plane_thr_m: float = 0.002
+    sv_plane_iters: int = 200
+    sv_plane_min_inliers: int = 1500
+    sv_plane_min_inlier_frac: float = 0.60
+    sv_plane_max_rms_m: float = 0.002
+    sv_plane_max_normal_dev_deg: float = 12.0
+    sv_plane_warm_start: bool = True          # previous frame's face plane as the only RANSAC hypothesis (when given)
+    sv_plane_warm_min_frac: float = 0.60      # fall back to the full RANSAC below this inlier fraction of the candidates
+    sv_plane_warm_full_every: int = 10        # the live probe runs a full RANSAC at least every Nth frame per arm
+    sv_plane_warm_max_age_s: float = 1.0      # the probe drops a previous plane older than this (image stamp)
+    sv_plane_min_a_span_m: float = 0.040
+    sv_line_step_m: float = 0.004             # spacing of the edge scanlines along the model edge
+    sv_up_below_m: float = 0.080              # scanline from this far below the model top edge ...
+    sv_up_above_m: float = 0.040              # ... to this far above it
+    sv_on_plane_m: float = 0.0025             # |distance to the face plane| for a face inlier
+    sv_gap_px: int = 4                        # invalid pixels bridged inside a run of inliers
+    sv_min_run_px: int = 10
+    sv_min_run_count: int = 6
+    sv_occl_px: int = 8                       # a tool pixel this close behind the run end = occluded
+    # grazing top-face ramp refinement of the boundary (_boundary). OFF since 2026-11-16: on the real left
+    # approach hold it made the edge height drift with the number of ramp scanlines (d_normal 2.4 -> 3.5 mm for
+    # 0 -> 4 ramp lines) and doubled the frame-to-frame scatter (h0 sd 0.25 vs 0.15 mm); yaw/across unchanged
+    sv_ramp_enabled: bool = False
+    sv_ramp_reach_px: int = 50
+    sv_ramp_min_pts: int = 4
+    sv_ramp_max_dev_m: float = 0.014
+    sv_ramp_back_px: float = 8.0
+    sv_ramp_fwd_px: float = 12.0
+    sv_edge_min_points: int = 12
+    sv_edge_min_span_m: float = 0.060
+    sv_edge_min_inlier_frac: float = 0.60
+    sv_edge_max_rms_m: float = 0.0015
+    sv_edge_max_angle_deg: float = 10.0
+    sv_edge_line_thr_m: float = 0.0015
+    # vertical corner (delta along / from_corner). OFF since 2026-11-16 (opt-in): at the real approach hold the
+    # handpiece hides it (all rows 'occluded') or its shadow gives +13..+20 mm; along is not needed for a
+    # corner-to-corner cut. Off: delta along null (unless the seam is found), from_corner_reason corner_disabled
+    sv_corner_enabled: bool = False
+    sv_corner_rows_m: tuple = (0.002, 0.004, 0.006, 0.010, 0.016, 0.024, 0.036, 0.050)   # depths below the edge
+    sv_corner_occl_px: int = 40               # a tool pixel this close behind the corner boundary = occluded
+    sv_corner_inside_m: float = 0.060
+    sv_corner_beyond_m: float = 0.030
+    sv_corner_min_rows: int = 3
+    sv_corner_row_tol_m: float = 0.003
+    sv_corner_max_shift_m: float = 0.040
+    sv_corner_view_margin_px: float = 6.0
 
 
 # ------------------------------------------------------------------------------ results
@@ -109,6 +198,9 @@ class EdgeResult:
     angle_deg: float = float("nan")
     pts_local: Optional[np.ndarray] = None   # (n,2) (a, c)
     inlier_mask: Optional[np.ndarray] = None
+    method: str = "floor_drop"          # floor_drop | crease_depth (top x side plane intersection)
+    notes: List[str] = field(default_factory=list)   # non-fatal remarks (e.g. colour line not confirming)
+    detail: Optional[dict] = None       # crease path: per-method candidates (depth, colour, agreement)
 
     @property
     def yaw_deg(self) -> float:
@@ -119,7 +211,9 @@ class EdgeResult:
                 "points": self.n_points, "inliers": self.n_inliers,
                 "span_mm": _r(self.span_m * 1000, 1), "rms_mm": _r(self.rms_m * 1000, 3),
                 "angle_deg": _r(self.angle_deg, 3), "c0_mm": _r(self.c0 * 1000, 3),
-                "yaw_deg": _r(self.yaw_deg, 3) if np.isfinite(self.slope) else None}
+                "yaw_deg": _r(self.yaw_deg, 3) if np.isfinite(self.slope) else None,
+                "method": self.method, **({"detail": self.detail} if self.detail is not None else {}),
+                **({"notes": list(self.notes)} if self.notes else {})}
 
 
 @dataclass
@@ -145,6 +239,8 @@ class SidePlaneResult:
     d: float = float("nan")
     inliers: int = 0
     rms_m: float = float("nan")
+    a_span_m: float = 0.0               # along-extent (model a) of the inliers
+    inlier_a: Optional[np.ndarray] = None
 
     def to_dict(self) -> dict:
         return {"ok": self.ok, "reasons": list(self.reasons), "inliers": self.inliers,
@@ -543,23 +639,31 @@ def detect_seam(frame: Frame, arm: ArmModel, plane: PlaneResult, edge: Optional[
 
 # ------------------------------------------------------------------------------ side-face plane (log only)
 def fit_side_plane(frame: Frame, arm: ArmModel, plane: PlaneResult, edge: Optional[EdgeResult],
-                   params: DetectParams) -> SidePlaneResult:
+                   params: DetectParams, half_c: float = 0.015, min_points: Optional[int] = None,
+                   c_line: Optional[tuple] = None) -> SidePlaneResult:
+    """Side-face plane from the depth pixels 4..60 mm below the measured top plane within `half_c` of
+    the cut-side edge. The edge is taken from `c_line` = (c0, slope) if given, else from a valid
+    `edge`, else it is the model edge (c = 0): no edge is needed to fit the plane."""
     res = SidePlaneResult(ok=False)
     if plane.n is None:
         res.reasons.append("side_plane_needs_top_plane")
         return res
     L = arm.to_local(frame.P_w)
     a, c, h = L[..., 0], L[..., 1], L[..., 2]
-    c0 = edge.c0 if (edge is not None and edge.ok) else 0.0
-    m = edge.slope if (edge is not None and edge.ok) else 0.0
+    if c_line is not None:
+        c0, m = c_line
+    else:
+        c0 = edge.c0 if (edge is not None and edge.ok) else 0.0
+        m = edge.slope if (edge is not None and edge.ok) else 0.0
+    min_points = params.side_min_points if min_points is None else min_points
     c_edge = c0 + m * a
     hh = (frame.P_w @ plane.n - plane.d)             # signed distance below/above the measured top
     with np.errstate(invalid="ignore"):
         sel = (frame.valid & ~frame.tool & (hh <= -0.004) & (hh >= -params.side_band_m)
-               & (np.abs(c - c_edge) <= 0.015))
+               & (np.abs(c - c_edge) <= half_c))
     idx = np.nonzero(sel)
     n = len(idx[0])
-    if n < params.side_min_points:
+    if n < min_points:
         res.reasons.append("side_plane_insufficient_points")
         return res
     P = frame.P_w[idx]
@@ -573,7 +677,10 @@ def fit_side_plane(frame: Frame, arm: ArmModel, plane: PlaneResult, edge: Option
     nn, dd, mask = out
     res.n, res.d, res.inliers = nn, dd, int(mask.sum())
     res.rms_m = float(np.sqrt(np.mean((P[mask] @ nn - dd) ** 2)))
-    if res.inliers < params.side_min_points:
+    ia = a[idx][mask]
+    res.inlier_a = ia
+    res.a_span_m = float(np.percentile(ia, 98) - np.percentile(ia, 2)) if len(ia) > 10 else 0.0
+    if res.inliers < min_points:
         res.reasons.append("side_plane_insufficient_points")
     if not (res.rms_m <= 2 * params.plane_max_rms_m):
         res.reasons.append("side_plane_rms_high")

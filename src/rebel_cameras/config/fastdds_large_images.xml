@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Fast DDS profile for the Gemini 305 wrist cameras (1280x800 RGB-D at 15 fps, ~5 MB per frame pair).
+     With the default 0.5 MB shared-memory segment and this PC's 208 KB socket buffers (net.core.rmem_max)
+     most frames were lost: bench 2026-11-16, colour 4 of 15 and depth 2.5 of 15 frames per second arrived.
+     A 64 MB shared-memory segment on the PUBLISHER side delivers all 15/15 to unchanged local subscribers;
+     UDPv4 is kept so remote or non-SHM participants still connect. Subscriber-side only does not help.
+     Evidence: scan_results/side_cut_camera_align_20261021/perf_20261116/. Set by cameras.launch.py for
+     the wrist cameras (launch arg wrist_shm, default true) and the scene camera (scene_shm, default true since 2026-12-08). -->
+<profiles xmlns="http://www.eprosima.com/XMLSchemas/fastRTPS_Profiles">
+  <transport_descriptors>
+    <transport_descriptor>
+      <transport_id>shm_big</transport_id>
+      <type>SHM</type>
+      <segment_size>67108864</segment_size>
+    </transport_descriptor>
+    <transport_descriptor>
+      <transport_id>udp</transport_id>
+      <type>UDPv4</type>
+    </transport_descriptor>
+  </transport_descriptors>
+  <participant profile_name="large_image_participant" is_default_profile="true">
+    <rtps>
+      <userTransports><transport_id>shm_big</transport_id><transport_id>udp</transport_id></userTransports>
+      <useBuiltinTransports>false</useBuiltinTransports>
+    </rtps>
+  </participant>
+</profiles>

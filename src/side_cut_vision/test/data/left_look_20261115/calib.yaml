@@ -1,0 +1,133 @@
+schema: wrist_handeye/v1
+created: '2026-11-11T08:07:49'
+parent: link6
+child: wrist_camera_color_optical_frame
+camera_frame_id: wrist_camera_color_optical_frame
+xyz:
+- 0.023631
+- 0.088189
+- 0.004658
+rpy:
+- 0.035019
+- -0.595292
+- -3.107638
+quat_xyzw:
+- -0.292899
+- -0.021715
+- -0.955658
+- 0.021362
+status: WARN
+reasons:
+- reprojection RMS 5.88 px > 1.0 (arm accuracy; informational)
+- board consistency 3.05 mm / 1.05 deg > 6 mm / 1 deg
+- init methods disagree by 7.2 mm / 1.3 deg
+stats:
+  n_samples: 11
+  init_method: PARK
+  rms_px: 5.876303
+  max_px: 14.534759
+  board_consistency:
+    pos_rms_mm: 3.051712
+    pos_max_mm: 4.396366
+    rot_rms_deg: 1.04911
+    rot_max_deg: 1.82832
+  loo:
+    pos_rms_mm: 4.674857
+    pos_max_mm: 6.833502
+    rot_rms_deg: 1.552969
+    rot_max_deg: 2.386062
+    reproj_rms_px: 8.699204
+    per_sample_mm:
+    - 2.83931
+    - 5.340839
+    - 3.837294
+    - 4.81941
+    - 4.558362
+    - 6.46907
+    - 5.331691
+    - 1.818772
+    - 4.479927
+    - 6.833502
+    - 2.174956
+  rotation:
+    span_deg: 85.360919
+    axis_eig:
+    - 0.600954
+    - 0.285674
+    - 0.113372
+  scene_cross_check:
+    mm: 4.894331
+    deg: 0.856839
+  T_base_board:
+  - - -0.051815
+    - -0.998017
+    - 0.035743
+    - 0.366557
+  - - -0.998559
+    - 0.051276
+    - -0.015837
+    - -0.153983
+  - - 0.013972
+    - -0.036512
+    - -0.999236
+    - 0.110371
+  - - 0.0
+    - 0.0
+    - 0.0
+    - 1.0
+samples:
+- pose_index: 0
+  stamp_ns: 1794355130950931000
+  image: images/pose_00_f0.png
+  n_points: 48
+  rms_px: 5.100842
+- pose_index: 2
+  stamp_ns: 1794355149074358000
+  image: images/pose_02_f0.png
+  n_points: 48
+  rms_px: 8.68875
+- pose_index: 3
+  stamp_ns: 1794355158202702000
+  image: images/pose_03_f1.png
+  n_points: 44
+  rms_px: 2.638702
+- pose_index: 4
+  stamp_ns: 1794355166798005000
+  image: images/pose_04_f0.png
+  n_points: 44
+  rms_px: 5.078156
+- pose_index: 9
+  stamp_ns: 1794355210440828000
+  image: images/pose_09_f0.png
+  n_points: 48
+  rms_px: 6.245843
+- pose_index: 10
+  stamp_ns: 1794355219169391000
+  image: images/pose_10_f0.png
+  n_points: 44
+  rms_px: 8.409279
+- pose_index: 11
+  stamp_ns: 1794355228897413000
+  image: images/pose_11_f0.png
+  n_points: 48
+  rms_px: 8.594846
+- pose_index: 12
+  stamp_ns: 1794355236093483000
+  image: images/pose_12_f0.png
+  n_points: 48
+  rms_px: 2.390429
+- pose_index: 13
+  stamp_ns: 1794355244222374000
+  image: images/pose_13_f0.png
+  n_points: 48
+  rms_px: 4.766805
+- pose_index: 14
+  stamp_ns: 1794355254483438000
+  image: images/pose_14_f0.png
+  n_points: 40
+  rms_px: 5.243832
+- pose_index: 15
+  stamp_ns: 1794355270874486000
+  image: images/pose_15_f0.png
+  n_points: 48
+  rms_px: 2.204993

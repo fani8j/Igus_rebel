@@ -20,6 +20,24 @@ class CameraError(ValueError):
     """Bad camera_info / image input."""
 
 
+def fold_radius(D, r_max: float = 5.0, margin: float = 0.98) -> float:
+    """Largest normalised radius x/z (times margin) up to which the radial distortion r_d(r) still increases.
+    Beyond it, cv2.projectPoints folds far off-axis points back toward the image centre. The real 305
+    (k1 -1.20, k4 -1.18 ...) folds at r ~ 1.41 (~55 deg off-axis); its image corners are at r ~ 1.23."""
+    D = np.asarray(D, dtype=np.float64).reshape(-1)
+    k = np.zeros(8)
+    k[:len(D)] = D
+    k1, k2, _, _, k3, k4, k5, k6 = k
+    r = np.linspace(0.0, r_max, 50001)
+    r2 = r * r
+    with np.errstate(invalid="ignore", divide="ignore"):
+        rd = r * (1 + k1 * r2 + k2 * r2 ** 2 + k3 * r2 ** 3) / (1 + k4 * r2 + k5 * r2 ** 2 + k6 * r2 ** 3)
+    bad = ~np.isfinite(rd[1:]) | (np.diff(rd) <= 0)
+    if not bad.any():
+        return float(r_max)
+    return float(r[int(np.argmax(bad))] * margin)
+
+
 class CameraModel:
     def __init__(self, K, D, width: int, height: int, depth_scale_m: float = 0.001,
                  frame_id: str = ""):
@@ -35,6 +53,7 @@ class CameraModel:
             raise CameraError("bad image size")
         self.K = K
         self.D = D
+        self.r_fold = fold_radius(D)
         self.width = int(width)
         self.height = int(height)
         self.depth_scale_m = float(depth_scale_m)
@@ -142,6 +161,10 @@ class CameraModel:
         P = np.asarray(P_cam, dtype=np.float64).reshape(-1, 3)
         out = np.full((len(P), 2), np.nan)
         front = np.isfinite(P).all(axis=1) & (P[:, 2] >= min_z)
+        # far off-axis points beyond the distortion fold would wrap back into the image: NaN (not visible)
+        with np.errstate(invalid="ignore", divide="ignore"):
+            r = np.hypot(P[:, 0], P[:, 1]) / P[:, 2]
+        front &= r <= self.r_fold
         if front.any():
             pts, _ = cv2.projectPoints(P[front].reshape(-1, 1, 3), np.zeros(3), np.zeros(3), self.K,
                                        self.D if len(self.D) else None)

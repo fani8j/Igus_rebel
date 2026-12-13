@@ -28,6 +28,7 @@ from typing import Dict, List, Optional
 
 import numpy as np
 
+from .blade_tip import BladeTipError, load_blade_tip
 from .calib import CalibError, load_hand_eye
 from .camera import CameraError, CameraModel
 from .domains import MAX_DOMAIN_ID, plan_domains, startup_message
@@ -37,30 +38,67 @@ from .trigger import default_out_dir
 DEFAULT_SNAPSHOT = "/home/farhan/Igus_rebel/outputs/seam_3d_base_link.json"
 DEFAULT_LEFT_CALIB = "/home/farhan/igus_rebel_ros2/scan_results/wrist_handeye_20261013_112818/result.yaml"
 COORDINATOR_STATUS = "/dual_cut_coordinator/status"
+NODE_NAME = "side_cut_probe"
+
+
+class DuplicateProbe(Exception):
+    """Another side_cut_probe node is already running in this ROS domain."""
+
+
+def duplicate_probe(names_and_namespaces, name: str = NODE_NAME, namespace: str = "/") -> bool:
+    """True when `name` in `namespace` is listed MORE than once: our own node is in the graph list too, so one
+    entry is us and a second one is another running probe."""
+    def norm(ns):
+        return "/" + str(ns).strip("/")
+    n = sum(1 for nm, ns in names_and_namespaces if nm == name and norm(ns) == norm(namespace))
+    return n > 1
 
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description="Passive side-cut camera probe (measure only; subscribers + overlay publisher).")
     p.add_argument("--camera-domain-id", type=int, required=True,
                    help=f"ROS domain of the cameras (0..{MAX_DOMAIN_ID}); -1 = the robot domain (mock only)")
+    p.add_argument("--duplicate-check-s", type=float, default=2.0,
+                   help="seconds to wait for graph discovery at start; exit (status 0) if another side_cut_probe node is "
+                        "already running in this ROS domain (default 2.0; 0 = no check)")
     p.add_argument("--arms", default="left,right", help="comma list of left,right (default both)")
     p.add_argument("--left-calib", default=DEFAULT_LEFT_CALIB, help="wrist_handeye/v1 YAML of the left arm")
     p.add_argument("--right-calib", default="", help="wrist_handeye/v1 YAML of the right arm; empty = SEED from the "
                    "left calibration (flagged seed_from_left_UNCALIBRATED everywhere)")
+    p.add_argument("--left-blade-tip", default="", help="side_cut_blade_tip/v1 YAML of the left arm (the real knife "
+                   "blade apex seen by the wrist camera, made by `python3 -m side_cut_vision.blade_tip_calib`); "
+                   "empty = measure from the URDF TCP as before")
+    p.add_argument("--right-blade-tip", default="", help="same for the right arm (empty = URDF TCP)")
     p.add_argument("--snapshot-file", default=DEFAULT_SNAPSHOT)
     p.add_argument("--out-dir", default=None, help="cut_recorder output dir (default: its default)")
-    p.add_argument("--live-rate-hz", type=float, default=3.0)
+    p.add_argument("--live-rate-hz", type=float, default=10.0,
+                   help="max processed frames per s per arm (default 10; 2026-11-17, was 3; ~0.5 s of one core per arm "
+                        "at 10 Hz on this PC; the wrist cameras run at 15 fps)")
+    p.add_argument("--overlay-rate-hz", type=float, default=5.0,
+                   help="max overlay JPEGs per s per arm (default 5); the measurement JSON is published every frame")
     p.add_argument("--overlay-context", choices=["robot", "camera"], default="robot",
                    help="ROS context that publishes the overlay/measurement (default robot: the recorder's domain)")
     p.add_argument("--always-live", action="store_true", help="process also while the coordinator is idle")
     p.add_argument("--world-frame", default="world")
+    p.add_argument("--arm-prefix", default=None,
+                   help="link/joint name prefix of the robot model; default `arm_<arm>_` (dual cell). Use '' (empty) "
+                        "for the single-arm stack (tools/left_arm_single: link6, xeg32_tool_tip, joint1..6) together "
+                        "with --world-frame base_link and --always-live")
     p.add_argument("--fit-stride", type=int, default=2)
+    p.add_argument("--save-live-frames-s", type=float, default=0.0,
+                   help="OFF (0) by default. While live, also save an RGB-D frame record (the LOOK record files) "
+                        "at most every this many seconds under <out>/side_cut_vision/live_frames/<arm>_<seq>_<time>/, "
+                        "to collect real frames for offline tuning (replay)")
+    p.add_argument("--save-live-frames-max", type=int, default=200,
+                   help="cap on the number of live frame records per arm and run (default 200; ~2 MB each)")
     p.add_argument("--status-topic", default=COORDINATOR_STATUS)
     p.add_argument("--camera-topic-prefix", default="/arm_{arm}/wrist_camera",
                    help="per-arm camera topic prefix ({arm} = left|right)")
     p.add_argument("--color-topic", default="color/image_raw",
                    help="colour topic below the prefix; a name ending in /compressed is read as JPEG")
-    p.add_argument("--depth-topic", default="depth/image_raw")
+    p.add_argument("--depth-topic", default="depth/image_raw",
+                   help="depth topic below the prefix; a name ending in /compressedDepth is read as the lossless "
+                        "16-bit PNG of compressed_depth_image_transport")
     p.add_argument("--info-topic", default="color/camera_info")
     return p
 
@@ -84,7 +122,23 @@ def decode_color(msg) -> Optional[np.ndarray]:
     return a.copy() if msg.encoding == "rgb8" else np.ascontiguousarray(a[:, :, ::-1])
 
 
+COMPRESSED_DEPTH_HEADER = 12        # compressed_depth_image_transport ConfigHeader: int32 format + float depthParam[2]
+
+
 def decode_depth(msg) -> Optional[np.ndarray]:
+    """sensor_msgs/Image (16UC1/mono16) or a compressedDepth CompressedImage -> uint16 mm (H, W); None if unusable.
+    compressedDepth of a 16UC1 image is a lossless PNG behind a 12-byte header (format "16UC1; compressedDepth png");
+    the 32FC1 inverse-depth quantised variant is lossy and refused."""
+    if hasattr(msg, "format"):                                   # CompressedImage (compressedDepth)
+        fmt = str(msg.format).replace(" ", "")
+        if not fmt.startswith("16UC1;compressedDepth") and not fmt.startswith("mono16;compressedDepth"):
+            return None
+        import cv2
+        buf = np.frombuffer(msg.data, np.uint8)
+        if buf.size <= COMPRESSED_DEPTH_HEADER:
+            return None
+        d = cv2.imdecode(buf[COMPRESSED_DEPTH_HEADER:], cv2.IMREAD_UNCHANGED)
+        return d if d is not None and d.dtype == np.uint16 and d.ndim == 2 else None
     if msg.encoding not in ("16UC1", "mono16") or msg.step < msg.width * 2:
         return None
     a = np.frombuffer(msg.data, np.uint16)
@@ -152,6 +206,15 @@ class ProbeNode:
         self.node = Node("side_cut_probe", cli_args=[], use_global_arguments=False,
                          start_parameter_services=False, enable_rosout=False)
         self._drop_parameter_event_publisher(self.node)
+        if args.duplicate_check_s > 0 and self._another_probe_running(args.duplicate_check_s):
+            self.log(f"another {NODE_NAME} is already running in ROS domain {node_domain}; this one exits (no second "
+                     "probe: duplicate frames would double-count in the coordinator's window)")
+            try:
+                self.node.destroy_node()
+            finally:
+                if rclpy.ok():
+                    rclpy.shutdown()
+            raise DuplicateProbe(node_domain)
         self.contexts = [rclpy.get_default_context()]
         self.executors = []
         self.cam_ctx = None
@@ -180,21 +243,30 @@ class ProbeNode:
         self.qos_sensor = qos_profile_sensor_data
         self.pubs: Dict[str, tuple] = {}
         self.color_compressed = args.color_topic.endswith("/compressed")
+        self.depth_compressed = args.depth_topic.endswith("/compressedDepth")
         left_he = None
         for arm in [a.strip() for a in args.arms.split(",") if a.strip()]:
             if arm not in ("left", "right"):
                 raise ValueError(f"unknown arm {arm!r}")
             if arm == "left" or args.right_calib:
                 path = args.left_calib if arm == "left" else args.right_calib
-                he = load_hand_eye(path, seed_from_left=False)
+                he = load_hand_eye(path, seed_from_left=False, arm=arm)
             else:
                 he = load_hand_eye(args.left_calib, seed_from_left=True)
-            cfg = ArmConfig.default(arm, args.world_frame)
+            cfg = ArmConfig.default(arm, args.world_frame, args.arm_prefix)
             cfg.calib_status = he.calib_status
+            bt_path = args.left_blade_tip if arm == "left" else args.right_blade_tip
+            blade = load_blade_tip(bt_path) if bt_path else None
             self.probes[arm] = ArmProbe(cfg, he, self.snapshots, out_dir, args.snapshot_file,
-                                        live_rate_hz=args.live_rate_hz, gate=self.gate)
+                                        live_rate_hz=args.live_rate_hz, overlay_rate_hz=args.overlay_rate_hz,
+                                        gate=self.gate,
+                                        save_live_frames_s=args.save_live_frames_s,
+                                        save_live_frames_max=args.save_live_frames_max, blade_tip=blade)
             self.probes[arm].params.fit_stride = args.fit_stride
             self.log(f"arm {arm}: calib {he.calib_status} ({he.path}, sha256 {he.sha256[:12]})")
+            self.log(f"arm {arm}: tip = " + (f"BLADE calibration {blade.path} (sha256 {blade.sha256[:12]}, apex px "
+                                             f"{blade.pixel_uv[0]:.1f},{blade.pixel_uv[1]:.1f}, depth {blade.depth_m * 1000:.1f} mm)"
+                                             if blade else "URDF TCP (no blade calibration)"))
             pre = args.camera_topic_prefix.format(arm=arm)
             # colour/depth subscriptions are created only while the probe is live (see _sync_subscriptions):
             # 5 MB frames at 15 Hz cost 20-25 % of a core in DDS reassembly alone, even if every frame is dropped.
@@ -223,6 +295,17 @@ class ProbeNode:
         self.log(f"record out dir: {out_dir}; snapshot: {args.snapshot_file}; live rate {args.live_rate_hz} Hz; "
                  f"gate: {'always' if args.always_live else 'coordinator WAITING_BARRIER/EXECUTING'}")
 
+    def _another_probe_running(self, wait_s: float) -> bool:
+        """Poll the graph (discovery takes a moment) for up to wait_s; early exit as soon as a duplicate shows."""
+        ns = self.node.get_namespace()
+        deadline = time.monotonic() + wait_s
+        while True:
+            if duplicate_probe(self.node.get_node_names_and_namespaces(), NODE_NAME, ns):
+                return True
+            if time.monotonic() >= deadline:
+                return False
+            time.sleep(0.1)
+
     @staticmethod
     def _drop_parameter_event_publisher(node) -> None:
         try:
@@ -248,8 +331,9 @@ class ProbeNode:
                         self.cam_node.create_subscription(
                             self.CompressedImage if self.color_compressed else self.Image, ctopic,
                             self._color_cb(arm), self.qos_sensor, raw=True),
-                        self.cam_node.create_subscription(self.Image, dtopic, self._depth_cb(arm),
-                                                          self.qos_sensor, raw=True)]
+                        self.cam_node.create_subscription(
+                            self.CompressedImage if self.depth_compressed else self.Image, dtopic,
+                            self._depth_cb(arm), self.qos_sensor, raw=True)]
                     self.log(f"arm {arm}: live, subscribed to {ctopic} + {dtopic}")
             elif have:
                 since = self.stream_idle_since.get(arm)
@@ -286,11 +370,12 @@ class ProbeNode:
     def _depth_cb(self, arm):
         probe = self.probes[arm]
         from rclpy.serialization import deserialize_message
+        msg_type = self.CompressedImage if self.depth_compressed else self.Image
 
         def cb(data):
             if not self._accept(probe, data, (arm, "depth")):
                 return
-            msg = deserialize_message(data, self.Image)
+            msg = deserialize_message(data, msg_type)
             d = decode_depth(msg)
             if d is not None:
                 probe.pairs.add_depth(Stamped(stamp_s(msg.header.stamp), d, msg.header.frame_id))
@@ -329,7 +414,7 @@ class ProbeNode:
                 for o in probe.step(self.env):
                     for line in o.log:
                         self.log(line)
-                    if o.overlay_jpeg is not None:
+                    if o.overlay_jpeg is not None or o.measurement_json is not None:
                         self._publish(arm, o)
             if time.time() - last_report > 30:
                 last_report = time.time()
@@ -340,16 +425,18 @@ class ProbeNode:
 
     def _publish(self, arm: str, o) -> None:
         pub_img, pub_meas = self.pubs[arm]
-        m = self.CompressedImage()
-        sec = int(o.overlay_stamp)
-        m.header.stamp.sec, m.header.stamp.nanosec = sec, int((o.overlay_stamp - sec) * 1e9)
-        m.header.frame_id = f"side_cut_vision_{arm}"
-        m.format = "jpeg"
-        m.data = o.overlay_jpeg
-        pub_img.publish(m)
-        s = self.String()
-        s.data = o.measurement_json
-        pub_meas.publish(s)
+        if o.overlay_jpeg is not None:          # the overlay comes at --overlay-rate-hz, the JSON every frame
+            m = self.CompressedImage()
+            sec = int(o.overlay_stamp)
+            m.header.stamp.sec, m.header.stamp.nanosec = sec, int((o.overlay_stamp - sec) * 1e9)
+            m.header.frame_id = f"side_cut_vision_{arm}"
+            m.format = "jpeg"
+            m.data = o.overlay_jpeg
+            pub_img.publish(m)
+        if o.measurement_json is not None:
+            s = self.String()
+            s.data = o.measurement_json
+            pub_meas.publish(s)
 
     def run(self) -> int:
         for t in self.threads:
@@ -387,12 +474,23 @@ def main(argv=None) -> int:
     if not (-1 <= args.camera_domain_id <= MAX_DOMAIN_ID):
         print(f"side_cut_probe: --camera-domain-id must be -1..{MAX_DOMAIN_ID}", file=sys.stderr)
         return 2
+    if args.save_live_frames_s < 0 or args.save_live_frames_max < 0:
+        print("side_cut_probe: --save-live-frames-s/-max must be >= 0", file=sys.stderr)
+        return 2
     if args.live_rate_hz <= 0 or args.live_rate_hz > 15:
         print("side_cut_probe: --live-rate-hz must be in (0, 15]", file=sys.stderr)
         return 2
+    if args.overlay_rate_hz <= 0 or args.overlay_rate_hz > 15:
+        print("side_cut_probe: --overlay-rate-hz must be in (0, 15]", file=sys.stderr)
+        return 2
+    if args.duplicate_check_s < 0:
+        print("side_cut_probe: --duplicate-check-s must be >= 0", file=sys.stderr)
+        return 2
     try:
         node = ProbeNode(args)
-    except (CalibError, ValueError) as exc:
+    except DuplicateProbe:
+        return 0
+    except (CalibError, BladeTipError, ValueError) as exc:
         print(f"side_cut_probe: {exc}", file=sys.stderr)
         return 2
     signal.signal(signal.SIGINT, lambda *_: node.stop.set())

@@ -10,7 +10,8 @@ from side_cut_vision.domains import MAX_DOMAIN_ID, check_domain_param, plan_doma
 
 ROOT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "side_cut_vision")
 LAUNCH = os.path.join(os.path.dirname(ROOT), "launch", "side_cut_probe.launch.py")
-PROBE_SOURCES = ("probe_node.py", "probe_core.py", "trigger.py", "record.py", "measure.py", "detect.py")
+PROBE_SOURCES = ("probe_node.py", "probe_core.py", "trigger.py", "record.py", "measure.py", "detect.py", "sideview.py",
+                 "blade_tip.py")
 
 BANNED = ("create_client", "ActionClient", "create_service", "create_action", "set_parameters", "set_parameter(",
           "call_async", "declare_parameter", "SetParameters", "FollowJointTrajectory", "JointTrajectory",

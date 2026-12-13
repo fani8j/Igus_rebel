@@ -152,8 +152,17 @@ def ransac_plane(P: np.ndarray, prior_normal: np.ndarray, thr: float, rng: np.ra
         return None
     nrm = nrm[keep]
     d = np.einsum("ij,ij->i", nrm, a[keep])
-    dist = np.abs(sub @ nrm.T - d[None, :])
-    score = (dist <= thr).sum(axis=0)
+    # same values as (np.abs(sub @ nrm.T - d) <= thr).sum(0): in place and in blocks of hypotheses that stay in
+    # the CPU cache (no N x iters temporaries). Hypotheses x points (row-major, counted along contiguous rows)
+    # is ~1/3 faster than points x hypotheses and gives the same products (2026-11-18, identical on the saved
+    # real frames).
+    score = np.empty(len(nrm), dtype=np.int64)
+    subT = np.ascontiguousarray(sub.T)
+    for j in range(0, len(nrm), 16):
+        dist = nrm[j:j + 16] @ subT
+        dist -= d[j:j + 16, None]
+        np.abs(dist, out=dist)
+        score[j:j + 16] = np.count_nonzero(dist <= thr, axis=1)
     best = int(np.argmax(score))
     n, dd = nrm[best], float(d[best])
     mask = np.abs(Q @ n - dd) <= thr
@@ -167,6 +176,42 @@ def ransac_plane(P: np.ndarray, prior_normal: np.ndarray, thr: float, rng: np.ra
     if mask.sum() < 3:
         return None
     return n, float(dd + n @ centre), mask
+
+
+def refine_plane_from(P: np.ndarray, prior_normal: np.ndarray, thr: float, init_n, init_d, min_frac: float,
+                      max_angle_deg: float = 30.0):
+    """Plane from a given hypothesis (e.g. the previous frame's): inliers of (init_n, init_d) within thr, then the
+    same two LSQ refits as ransac_plane. Returns (n, d, mask) with n along prior_normal, or None when the
+    hypothesis fits fewer than max(3, min_frac * len(P)) points or its normal is more than max_angle_deg off the prior."""
+    N = len(P)
+    if N < 3:
+        return None
+    n = np.asarray(init_n, dtype=float).reshape(-1)
+    if n.shape != (3,) or not np.all(np.isfinite(n)) or not np.isfinite(init_d):
+        return None
+    ln = np.linalg.norm(n)
+    if ln < 1e-9:
+        return None
+    n = n / ln
+    d = float(init_d)
+    if n @ prior_normal < 0:
+        n, d = -n, -d
+    if angle_deg(n, prior_normal) > max_angle_deg:
+        return None
+    centre = P.mean(axis=0)
+    Q = P - centre
+    dq = d - n @ centre
+    mask = np.abs(Q @ n - dq) <= thr
+    if mask.sum() < max(3, min_frac * N):
+        return None
+    for _ in range(2):
+        n, dq = fit_plane_lsq(Q[mask])
+        if n @ prior_normal < 0:
+            n, dq = -n, -dq
+        mask = np.abs(Q @ n - dq) <= thr
+    if mask.sum() < 3:
+        return None
+    return n, float(dq + n @ centre), mask
 
 
 def plane_rms(P: np.ndarray, n: np.ndarray, d: float) -> float:

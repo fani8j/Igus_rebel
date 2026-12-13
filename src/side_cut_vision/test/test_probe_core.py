@@ -1,4 +1,5 @@
 """Node-level behaviour of the passive probe, driven through ProbeCore with fakes (no ROS, no clocks)."""
+import copy
 import json
 import os
 import shutil
@@ -11,6 +12,7 @@ import pytest
 
 import synth
 from side_cut_vision.calib import CALIB_SEED, load_hand_eye
+from side_cut_vision.detect import DetectParams
 from side_cut_vision.geom import inv_T, make_T
 from side_cut_vision.probe_core import (ArmConfig, ArmProbe, Env, LiveGate, PairBuffer, SnapshotCache, Stamped)
 from side_cut_vision.probe_node import decode_color, decode_depth
@@ -179,6 +181,19 @@ def test_decode_helpers():
     assert decode_color(cm).shape == (8, 8, 3)
 
 
+def test_decode_compressed_depth_is_lossless_and_refuses_other_formats():
+    d = (np.random.default_rng(1).integers(0, 4000, (40, 64))).astype(np.uint16)
+    ok, png = cv2.imencode(".png", d, [cv2.IMWRITE_PNG_COMPRESSION, 3])
+    data = bytes(12) + png.tobytes()                  # compressed_depth_image_transport: 12-byte header + PNG
+    for fmt in ("16UC1; compressedDepth", "16UC1; compressedDepth png", "mono16; compressedDepth png"):
+        assert np.array_equal(decode_depth(SimpleNamespace(format=fmt, data=data)), d)
+    # lossy inverse-depth variant, wrong payload, too short: refused
+    assert decode_depth(SimpleNamespace(format="32FC1; compressedDepth png", data=data)) is None
+    ok, png8 = cv2.imencode(".png", (d % 255).astype(np.uint8))
+    assert decode_depth(SimpleNamespace(format="16UC1; compressedDepth png", data=bytes(12) + png8.tobytes())) is None
+    assert decode_depth(SimpleNamespace(format="16UC1; compressedDepth png", data=bytes(12))) is None
+
+
 # ------------------------------------------------------------------------------------------- live behaviour
 def test_inactive_gate_processes_nothing(scene, tmp_path):
     probe, out = make_probe(scene, tmp_path, gate=LiveGate(False))
@@ -208,8 +223,22 @@ def test_live_outputs_rate_and_content(scene, tmp_path):
     jl = out / f"side_cut_vision_{day}" / "side_cut_vision" / "left_live.jsonl"
     lines = [json.loads(x) for x in jl.read_text().splitlines()]
     assert len(lines) == len(outs) and lines[0]["calib_status"] == CALIB_SEED
+    # which chain and which height reference each frame used (probe_shift requires the side view)
+    assert lines[0]["view_mode"] == d["quality"]["view_mode"] and lines[0]["height_reference"] == d["height_reference"]
     # no still period was reached (arm kept moving): no LOOK record
     assert probe.counters["looks_saved"] == 0
+
+
+def test_overlay_rate_is_capped_but_every_frame_has_a_measurement(scene, tmp_path):
+    probe, out = make_probe(scene, tmp_path, live_rate_hz=10.0, overlay_rate_hz=2.0)
+    env = FakeEnv(scene.T_wl6, scene.T_wt)
+    outs = [o for o in simulate(probe, env, scene, env.t + 2.0, still_from=float("inf")) if o.measurement_json]
+    with_img = [o for o in outs if o.overlay_jpeg]
+    assert len(outs) >= 10                                        # every processed frame has its JSON
+    assert 3 <= len(with_img) <= 5                                # ~2 Hz for 2 s
+    day = time.strftime("%Y%m%d")
+    jl = out / f"side_cut_vision_{day}" / "side_cut_vision" / "left_live.jsonl"
+    assert len(jl.read_text().splitlines()) == len(outs)          # and its jsonl line
 
 
 def test_tf_failures_skip_frames_without_output(scene, tmp_path):
@@ -427,3 +456,88 @@ def test_frame_prefilter_is_a_gate_only():
     assert not ProbeNode._accept(stub, probe, b"", ("l", "color"))
     probe.look = object()                                            # a LOOK in progress keeps frames flowing
     assert ProbeNode._accept(stub, probe, b"", ("l", "color"))
+
+
+# ------------------------------------------------------------------------------------------- single-arm frames
+def test_arm_config_prefix_default_and_single_arm():
+    dual = ArmConfig.default("left")
+    assert (dual.prefix, dual.world_frame) == ("arm_left_", "world")
+    assert dual.joint_names == [f"arm_left_joint{i}" for i in range(1, 7)]
+    assert (dual.link6, dual.tool0, dual.tool_tip) == ("arm_left_link6", "arm_left_igus_tool0", "arm_left_xeg32_tool_tip")
+    single = ArmConfig.default("left", "base_link", "")
+    assert (single.prefix, single.world_frame) == ("", "base_link")
+    assert single.joint_names == [f"joint{i}" for i in range(1, 7)]
+    assert (single.link6, single.tool0, single.tool_tip) == ("link6", "igus_tool0", "xeg32_tool_tip")
+
+
+def test_probe_node_arm_prefix_option_default_is_unchanged():
+    from side_cut_vision.probe_node import build_parser
+    p = build_parser()
+    assert p.parse_args(["--camera-domain-id", "1"]).arm_prefix is None          # dual cell: arm_<arm>_
+    a = p.parse_args(["--camera-domain-id", "1", "--arm-prefix", "", "--world-frame", "base_link", "--always-live"])
+    assert (a.arm_prefix, a.world_frame, a.always_live) == ("", "base_link", True)
+
+
+def test_single_arm_stack_look_is_saved(scene, tmp_path, monkeypatch):
+    """Frames link6/xeg32_tool_tip/joint1..6 in base_link (tools/left_arm_single): the same LOOK as the dual names."""
+    import sys
+    monkeypatch.setattr(sys.modules[__name__], "J", [f"joint{i}" for i in range(1, 7)])
+    he = load_hand_eye(synth.HANDEYE, seed_from_left=False)
+    cfg = ArmConfig.default("left", "base_link", "")
+    cfg.calib_status = he.calib_status
+    out = tmp_path / "cut_videos"
+    out.mkdir()
+    probe = ArmProbe(cfg, he, SnapshotCache(synth.SNAPSHOT), str(out), synth.SNAPSHOT, gate=LiveGate(True))
+    probe.set_camera(scene.cam)
+    asked = []
+
+    class Env2(FakeEnv):
+        def lookup(self, target, source, stamp):
+            asked.append((target, source))
+            return super().lookup(target, source, stamp)
+
+    env = Env2(scene.T_wl6, scene.T_wt)
+    simulate(probe, env, scene, env.t + 3.0, still_from=env.t + 1.0)
+    assert probe.counters["looks_saved"] == 1, probe.counters
+    assert {t for t, _ in asked} == {"base_link", "link6"}      # link6 <- igus_tool0 for the tool mask
+    assert {s for t, s in asked if t == "base_link"} == {"link6", "xeg32_tool_tip"}
+    assert {"link6", "xeg32_tool_tip", "igus_tool0"} <= {s for _, s in asked}
+    d = json.load(open(os.path.join(probe.last_record, "measurement.json")))
+    assert d["meta"]["world_frame"] == "base_link" and d["ok"]
+
+
+def _plane_starts(probe, scene, env, stamps, snapshot_ids=None):
+    """Run _process directly on a stamp sequence; returns the face plane_start of each frame."""
+    res = []
+    model = scene.model
+    for i, t in enumerate(stamps):
+        if snapshot_ids is not None:
+            model = copy.copy(scene.model)
+            model.snapshot_id = snapshot_ids[i]
+        env.t = t
+        probe.joints.nearest_dt = lambda s: 0.0
+        o = probe._process(env, t, Stamped(t, scene.color), Stamped(t, scene.depth), model)
+        d = json.loads(o.measurement_json)
+        res.append(d["quality"]["side_view"]["face"]["plane_start"])
+    return res
+
+
+def test_face_plane_warm_start_sequence(scene, tmp_path):
+    # the default synthetic scene is measured by the top chain; view_mode "side" makes the side-view chain
+    # (and so the warm-started face plane) run on it
+    probe, _ = make_probe(scene, tmp_path, calib_seed=True, params=DetectParams(view_mode="side"))
+    env = FakeEnv(scene.T_wl6, scene.T_wt)
+    n = probe.params.sv_plane_warm_full_every
+    t0 = env.t
+    st = _plane_starts(probe, scene, env, [t0 + 0.1 * i for i in range(n + 2)])
+    assert st[0] == "ransac" and st[1] == "previous"
+    assert st[n] == "ransac" and st[n + 1] == "previous"             # a full RANSAC every Nth frame
+    assert all(s == "previous" for s in st[1:n]) and probe.counters["plane_warm"] == n
+    # a stamp gap beyond the max age drops the previous plane
+    t1 = t0 + 100.0
+    st = _plane_starts(probe, scene, env, [t1, t1 + 0.1, t1 + 0.1 + probe.params.sv_plane_warm_max_age_s + 0.5])
+    assert st == ["ransac", "previous", "ransac"]
+    # a snapshot change drops it too
+    t2 = t1 + 200.0
+    st = _plane_starts(probe, scene, env, [t2, t2 + 0.1, t2 + 0.2, t2 + 0.3], ["a", "a", "b", "b"])
+    assert st == ["ransac", "previous", "ransac", "previous"]

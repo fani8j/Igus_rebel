@@ -46,6 +46,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--calib", required=True, help="wrist_handeye/v1 YAML used as the TRUE mount")
     p.add_argument("--camera-info", required=True, help="camera_info.json (K, D with 8 coefficients)")
     p.add_argument("--world-frame", default="world")
+    p.add_argument("--arm-prefix", default=None,
+                   help="link name prefix; default `arm_<arm>_`; '' for the single-arm stack (link6, base_link world)")
     p.add_argument("--hidden-offset-mm", type=float, nargs=3, default=[8.0, -6.0, 3.0],
                    metavar=("ALONG", "ACROSS", "NORMAL"))
     p.add_argument("--hidden-yaw-deg", type=float, default=2.0)
@@ -127,7 +129,8 @@ def main(argv=None) -> int:
     pub_i = node.create_publisher(CameraInfo, f"{prefix}/color/camera_info", qos_profile_sensor_data)
     buf = Buffer()
     TransformListener(buf, node, spin_thread=True)
-    link6 = f"arm_{args.arm}_link6"
+    prefix_l = f"arm_{args.arm}_" if args.arm_prefix is None else args.arm_prefix
+    link6 = f"{prefix_l}link6"
     frame_id = "wrist_camera_color_optical_frame" if args.arm == "left" else "right_wrist_camera_color_optical_frame"
     info = CameraInfo()
     info.height, info.width = cam.height, cam.width

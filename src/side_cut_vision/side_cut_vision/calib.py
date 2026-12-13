@@ -18,7 +18,8 @@ DEFAULT_TOOL_POLYGON_PX = [
     (1280, 730), (1135, 730), (1135, 530), (905, 490),
 ]
 
-CALIB_OK = "left_handeye_20261013"
+CALIB_OK = "left_handeye_20261013"       # the label of the 2026-10-13 PASS result (kept for tests/back-compat);
+# the label of a loaded file is derived from it by calib_label()
 CALIB_SEED = "seed_from_left_UNCALIBRATED"
 
 
@@ -49,8 +50,21 @@ def sha256_file(path: str) -> str:
     return h.hexdigest()
 
 
-def load_hand_eye(path: str, seed_from_left: bool = False) -> HandEye:
-    """Load a wrist_handeye/v1 result.yaml. seed_from_left flags the right arm's borrowed copy."""
+def calib_label(d: dict, arm: str = "left") -> str:
+    """<arm>_handeye_<YYYYMMDD of 'created'>, plus _<STATUS> when the result's status is not PASS
+    (e.g. left_handeye_20261111_WARN). The date comes from the YAML, never from a constant."""
+    created = str(d.get("created") or "")
+    digits = "".join(ch for ch in created[:10] if ch.isdigit())
+    label = f"{arm}_handeye_{digits if len(digits) == 8 else 'undated'}"
+    status = str(d.get("status") or "").strip()
+    if status and status.upper() != "PASS":
+        label += f"_{status.upper()}"
+    return label
+
+
+def load_hand_eye(path: str, seed_from_left: bool = False, arm: str = "left") -> HandEye:
+    """Load a wrist_handeye/v1 result.yaml. seed_from_left flags the right arm's borrowed copy (label unchanged:
+    CALIB_SEED); otherwise the label is derived from the file (calib_label)."""
     try:
         with open(path) as f:
             d = yaml.safe_load(f)
@@ -69,4 +83,4 @@ def load_hand_eye(path: str, seed_from_left: bool = False) -> HandEye:
     poly = d.get("tool_polygon_px") or DEFAULT_TOOL_POLYGON_PX
     return HandEye(make_T(R, xyz), str(d.get("parent", "link6")),
                    str(d.get("child", d.get("camera_frame_id", ""))), sha256_file(path), path,
-                   CALIB_SEED if seed_from_left else CALIB_OK, [tuple(p) for p in poly])
+                   CALIB_SEED if seed_from_left else calib_label(d, arm), [tuple(p) for p in poly])
