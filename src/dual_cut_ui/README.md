@@ -10,7 +10,6 @@ publishes a motion command itself.
 ```bash
 source /opt/ros/humble/setup.bash
 source ~/igus_rebel_ros2/install/setup.bash
-source ~/igus_rebel_ros2/install_ui/setup.bash        # this package, built separately (see Build)
 # Detect uses the DetectBox action; that interface only exists in the box-seam-detection install, so source it last:
 source /home/farhan/orca/workspaces/igus_rebel_ros2/box-seam-detection/install/setup.bash
 ros2 launch dual_cut_ui dual_cut_ui.launch.py camera_domain_id:=11     # real cell: run in the dual stack's environment (domain 12)
@@ -163,7 +162,7 @@ capture.py is the real tool, its interlock reads the mock coordinator status on 
 Only with the operator's approval for real motion (see `tools/cut_inspection/README.md` for the cell prerequisites: dual stack on domain 12, cameras on 11 with `wrist:=true right_wrist:=true`, drive mounted; verify the domains first).
 
 ```bash
-cd ~/igus_rebel_ros2 && source /opt/ros/humble/setup.bash && source install/setup.bash && source install_ui/setup.bash   # install_ui built as in "Build and test"; the new inspection.py needs a rebuild unless it was built with --symlink-install
+cd ~/igus_rebel_ros2 && source /opt/ros/humble/setup.bash && source install/setup.bash   # dual_cut_ui is in the main install
 source /home/farhan/orca/workspaces/igus_rebel_ros2/box-seam-detection/install/setup.bash                 # DetectBox, sourced last
 export ROS_DOMAIN_ID=12 ROS_LOCALHOST_ONLY=0                                                              # the dual stack's environment
 ros2 launch dual_cut_ui dual_cut_ui.launch.py camera_domain_id:=11 camera_localhost_only:=0 inspection_real:=true
@@ -173,12 +172,12 @@ Sequence on the page: place the box -> *Detect & plan* -> (cut as usual) ... or 
 (the typed `MOVE`), hold *HOLD TO GO* for each move (the arm moves, photographs, returns home); the inspection switch goes off at the end. After the cut: *Inspect AFTER* (same box id), then the truth form.
 First real run: `views` = `left_face`, arms `left`, scale 0.10 (as in the cut_inspection README). **Unverified on the real cell:** everything on this page with real hardware (mock only so far), `--real` through the UI, the real HardwareState path.
 
-## Build and test (do not build into the main build/ install/ while the robot runs)
+## Build and test (builds into the main install: not while the robot runs)
 
 ```bash
 cd ~/igus_rebel_ros2 && source /opt/ros/humble/setup.bash && source install/setup.bash
-nice -n 19 colcon build --packages-select dual_cut_ui --build-base build_ui --install-base install_ui --parallel-workers 4 --symlink-install
-nice -n 19 colcon test --packages-select dual_cut_ui --build-base build_ui --install-base install_ui && colcon test-result --test-result-base build_ui/dual_cut_ui --verbose
+nice -n 19 colcon build --packages-select dual_cut_ui --parallel-workers 4 --symlink-install
+nice -n 19 colcon test --packages-select dual_cut_ui && colcon test-result --test-result-base build/dual_cut_ui --verbose
 # or directly (no ROS runtime needed except for two import tests that skip without rclpy):
 cd src/dual_cut_ui && python3 -m pytest -p no:anyio -p no:cacheprovider test/
 ```

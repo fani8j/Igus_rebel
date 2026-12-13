@@ -15,8 +15,7 @@ For one goal it does: preflight -> detect the box -> plan -> (only if allowed) e
 Run (the coordinator and the detector must already run; nothing here starts them):
 
     source /opt/ros/humble/setup.bash
-    source /home/farhan/igus_rebel_ros2/install/setup.bash            # dual_cut_msgs, compal_box_msgs
-    source /home/farhan/igus_rebel_ros2/install_bt/local_setup.bash   # compal_cut_task_msgs
+    source /home/farhan/igus_rebel_ros2/install/setup.bash   # dual_cut_msgs, compal_box_msgs, compal_cut_task_msgs
     python3 dual_cut_h_cut_server.py [--ros-args -p skip_detect:=true -p detect_timeout_s:=300.0]
 
 Safety rules (execute-path code, fail closed):

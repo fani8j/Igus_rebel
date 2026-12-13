@@ -2,7 +2,7 @@
 
 Run (isolated domain, see the task rules):
     export ROS_DOMAIN_ID=227 ROS_LOCALHOST_ONLY=1
-    source /opt/ros/humble/setup.bash; source <ws>/install/setup.bash; source <ws>/install_bt/local_setup.bash
+    source /opt/ros/humble/setup.bash; source <ws>/install/setup.bash
     cd tools/task_tree/h_cut && nice -n 19 python3 -m pytest -p no:anyio test_dual_cut_h_cut_server.py -q
 """
 import json
