@@ -24,6 +24,11 @@ import numpy as np
 import yaml
 from pxr import Usd, UsdGeom, UsdShade
 
+import sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from shelf_rule import shelf_eligible  # noqa: E402
+import quality as qs  # noqa: E402
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 FACE_ORDER = ["front", "back", "top", "bottom", "left", "right"]
@@ -140,7 +145,16 @@ def read_box(name, spec, usd_dir, tex_max=1024, catalog=False):
         "photoFile": spec["photo"],
         "faces": faces,
     }
-    for k in ("device_type", "dims_confidence", "ref_example"):  # catalogue-only fields
+    box["shelf_eligible"] = shelf_eligible(spec)
+    qual = spec.get("quality") or qs.lookup(name, sets=("main",))      # boxes.yaml mains: public quality_scores.yaml
+    if qual:
+        box["quality"] = qs.compact(qual)
+    if spec.get("ocr_targets"):
+        box["ocr_targets"] = spec["ocr_targets"]
+    if spec.get("shelf_exclude_reason"):
+        box["shelf_exclude_reason"] = spec["shelf_exclude_reason"]
+    for k in ("device_type", "dims_confidence", "ref_example", "size_source", "ref_source", "spine_text",
+              "representative_size", "representative_ref"):  # catalogue-only fields
         if k in spec:
             box[k] = spec[k]
     return box, textures
@@ -205,8 +219,10 @@ CATALOG_META = {
     "evidenceLabel": "Evidence",
     "estimated": True,
     "source": [
-        "Dimensions are ESTIMATES: spine length and thickness are measured on the shelf photos and scaled against the "
-        "five caliper-measured cartons; carton length is 1.1 x spine length. No manufacturer or regulator database "
+        "Dimensions are ESTIMATES. Some families are measured on the shelf photos against the five caliper-measured "
+        "cartons standing in the same row (medium confidence, about 1.5 mm in height and 2.7 mm in thickness); the other "
+        "coronary cartons use a 234 mm height prior (every measured coronary carton is 219-250 mm) with the thickness from "
+        "the spine aspect; carton length is 1.1 x spine length. No manufacturer or regulator database "
         "publishes unit-carton dimensions or weights. The confidence of each estimate is shown on the sheet.",
         "Mass is board (outer area x 1.2 x 320 g/m2) plus typical contents for the device type. Replace it in "
         "catalog_boxes.yaml with a scale reading when a real carton is weighed.",
@@ -232,6 +248,9 @@ def main():
     ap.add_argument("--sizes-yaml", default=None, help="catalog/sizes.yaml: adds a size matrix and SKU count to each sheet")
     ap.add_argument("--catalog", action="store_true",
                     help="catalogue page: filterable grouped box strip, estimate wording, cropped exemplar photos, no cabinet")
+    ap.add_argument("--group-field", default=None,
+                    help="catalogue page: group the strip by this boxes.yaml field instead of device_type")
+    ap.add_argument("--meta-json", default=None, help="catalogue page: json that replaces CATALOG_META (title, intro, ...)")
     ap.add_argument("--tex-max", type=int, default=None,
                     help="longest side of embedded textures in px (default 1024; 768 with --catalog)")
     a = ap.parse_args()
@@ -241,6 +260,8 @@ def main():
     boxes, textures = [], {}
     for name, spec in cfg["boxes"].items():
         b, t = read_box(name, spec, os.path.abspath(a.usd_dir), a.tex_max, a.catalog)
+        if a.group_field and a.group_field in spec:
+            b["device_type"] = spec[a.group_field]
         boxes.append(b)
         textures.update(t)
     checks = json.load(open(a.verify_json))
@@ -252,7 +273,7 @@ def main():
     if a.sizes_yaml:
         data["sizes"] = read_sizes(a.sizes_yaml, [b["name"] for b in boxes])
     if a.catalog:
-        data["meta"] = CATALOG_META
+        data["meta"] = json.load(open(a.meta_json)) if a.meta_json else CATALOG_META
     html = open(a.template).read().replace("/*__DATA__*/null", json.dumps(data, separators=(",", ":")))
     with open(a.out, "w") as f:
         f.write(html)

@@ -55,6 +55,11 @@ header p { margin: 4px 0 0; color: var(--muted); max-width: 62ch; }
 .pill.fail { background: var(--fail-soft); color: var(--fail); }
 .pill.warn { background: var(--warn-soft); color: var(--warn); }
 .pill.info { background: var(--accent-soft); color: var(--accent); }
+.qb { display: inline-block; border-radius: 4px; padding: 0 6px; font-size: 0.74rem; font-weight: 700; font-family: var(--font-mono); line-height: 1.5; }
+.qb.A { background: var(--pass-soft); color: var(--pass); } .qb.B { background: var(--accent-soft); color: var(--accent); }
+.qb.C { background: var(--warn-soft); color: var(--warn); } .qb.D { background: var(--fail-soft); color: var(--fail); }
+.qgrid th, .qgrid td { padding: 3px 8px; } .qgrid td.num, .qgrid th.num { text-align: right; font-family: var(--font-mono); }
+.qiss { margin: 4px 0 0; padding-left: 18px; font-size: 0.82rem; }
 .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 
 /* box strip: each button carries the box's own rectified spine as its swatch */
@@ -154,6 +159,7 @@ code { font-family: var(--font-mono); font-size: 0.82em; background: var(--canva
   <div class="stripbar" id="stripbar" hidden>
     <input type="search" id="q" placeholder="Filter by name, brand or device type" aria-label="Filter cartons">
     <select id="ftype" aria-label="Device type"></select>
+    <select id="fsort" aria-label="Sort order" hidden><option value="">Group by device type</option><option value="score">Sort by score, best first</option><option value="score_asc">Sort by score, worst first</option></select>
     <span class="count" id="fcount" aria-live="polite"></span>
   </div>
   <nav class="strip" id="strip" aria-label="Choose a carton"></nav>
@@ -213,8 +219,10 @@ const TYPE_LABEL = { coronary_des: "Coronary drug-eluting stents", coronary_bms:
   coronary_dcb: "Coronary drug-coated balloons", coronary_balloon_sc: "Coronary balloons (semi-compliant)", coronary_balloon_nc: "Coronary balloons (non-compliant)",
   scoring_cutting_balloon: "Scoring and cutting balloons", pta_balloon: "Peripheral PTA balloons", guiding_catheter: "Guiding catheters",
   guide_extension_catheter: "Guide extension catheters", support_catheter: "Support catheters", guidewire: "Guidewires", other: "Other devices" };
-const typeLabel = (t) => TYPE_LABEL[t] || String(t || "Other").replace(/_/g, " ");
-let filterText = "", filterType = "";
+const NOT_SHELF = "__not_for_shelf";
+const typeLabel = (t) => t === NOT_SHELF ? "Not for shelf (taller than any shelf level)" : TYPE_LABEL[t] || String(t || "Other").replace(/_/g, " ");
+let filterText = "", filterType = "", sortMode = "";
+const qBadge = (b) => b.quality ? `<span class="qb ${esc(b.quality.grade)}" title="Reviewer score ${fmt(b.quality.mean_overall, 2)} (grade ${esc(b.quality.grade)}), scored ${esc(b.quality.date)}">${fmt(b.quality.mean_overall)}</span>` : "";
 
 function checksFor(name) { return DATA.checks.filter((c) => c.box === name); }
 
@@ -245,7 +253,7 @@ function boxButton(b, i) {
     : (META && z && z.sku != null ? `${z.kind === "exact" ? "" : "≥"}${z.sku} SKU` : "✓");
   return `<button class="boxbtn" data-i="${i}" aria-pressed="${i === current}">
       <img src="${DATA.textures[spine.tex]}" alt="">
-      <span class="nm">${esc(b.label)} <span style="color:var(--muted);font-weight:500">${esc(b.brand)}</span></span>
+      <span class="nm">${qBadge(b)} ${esc(b.label)} <span style="color:var(--muted);font-weight:500">${esc(b.brand)}</span>${b.shelf_eligible === false ? ' <span class="pill warn" style="padding:0 7px" title="' + esc(b.shelf_exclude_reason) + '">not for shelf</span>' : ""}</span>
       <span class="sub"><span class="mono">${fmt(m.thickness / 10)} × ${fmt(m.height / 10)} × ${fmt(m.length / 10)} cm</span>
       <span>${tail}</span></span>
     </button>`;
@@ -255,7 +263,7 @@ function visibleIdx() {
   const q = filterText.trim().toLowerCase();
   return DATA.boxes.map((b, i) => i).filter((i) => {
     const b = DATA.boxes[i];
-    if (filterType && b.device_type !== filterType) return false;
+    if (filterType && (filterType === NOT_SHELF ? b.shelf_eligible !== false : (b.shelf_eligible === false || b.device_type !== filterType))) return false;
     return !q || [b.label, b.brand, b.product, b.name, typeLabel(b.device_type)].join(" ").toLowerCase().includes(q);
   });
 }
@@ -265,14 +273,17 @@ function renderStrip() {
     $("strip").innerHTML = DATA.boxes.map(boxButton).join("");
   } else {
     const vis = visibleIdx(), groups = [];
-    vis.forEach((i) => {
-      const t = DATA.boxes[i].device_type || "other";
+    const qs = (i) => DATA.boxes[i].quality ? DATA.boxes[i].quality.mean_overall : -1;
+    if (sortMode) vis.sort((a, c) => sortMode === "score" ? qs(c) - qs(a) : qs(a) - qs(c));
+    if (sortMode) groups.push({ t: "__sorted", items: vis, title: sortMode === "score" ? "By score, best first" : "By score, worst first" });
+    else vis.forEach((i) => {
+      const t = DATA.boxes[i].shelf_eligible === false ? NOT_SHELF : (DATA.boxes[i].device_type || "other");
       let g = groups.find((x) => x.t === t);
       if (!g) groups.push((g = { t, items: [] }));
       g.items.push(i);
     });
     $("fcount").textContent = `${vis.length} of ${DATA.boxes.length} cartons`;
-    $("strip").innerHTML = groups.map((g) => `<div class="grp"><h3>${esc(typeLabel(g.t))}</h3><span class="n">${g.items.length}</span></div>` +
+    $("strip").innerHTML = groups.map((g) => `<div class="grp"><h3>${esc(g.title || typeLabel(g.t))}</h3><span class="n">${g.items.length}</span></div>` +
       g.items.map((i) => boxButton(DATA.boxes[i], i)).join("")).join("") || '<div class="empty">No carton matches the filter.</div>';
   }
   document.querySelectorAll(".boxbtn").forEach((el) => el.addEventListener("click", () => select(+el.dataset.i)));
@@ -281,11 +292,12 @@ function renderStrip() {
 function initFilter() {
   $("stripbar").hidden = false;
   $("strip").classList.add("scroll");
-  const types = [...new Set(DATA.boxes.map((b) => b.device_type || "other"))];
+  const types = [...new Set(DATA.boxes.map((b) => b.shelf_eligible === false ? NOT_SHELF : (b.device_type || "other")))];
   $("ftype").innerHTML = '<option value="">All device types</option>' + types.map((t) => `<option value="${esc(t)}">${esc(typeLabel(t))}</option>`).join("");
   const apply = () => { renderStrip(); if (mode === "all" && group) buildScene(); };
   $("q").addEventListener("input", (e) => { filterText = e.target.value; apply(); });
   $("ftype").addEventListener("change", (e) => { filterType = e.target.value; apply(); });
+  if (DATA.boxes.some((b) => b.quality)) { $("fsort").hidden = false; $("fsort").addEventListener("change", (e) => { sortMode = e.target.value; apply(); }); }
 }
 
 function renderSizes(b) {
@@ -334,6 +346,20 @@ function renderSizes(b) {
     </details></div>`;
 }
 
+function renderQuality(b) {
+  const q = b.quality;
+  if (!q) return "";
+  const cols = ["geometry", "spine", "faces", "metadata", "usd", "overall"];
+  const row = (n, o) => `<tr><td>${n}</td>${cols.map((c) => `<td class="num">${fmt(o[c])}</td>`).join("")}</tr>`;
+  return `<div><h3>Reviewer scores <span class="qb ${esc(q.grade)}">${fmt(q.mean_overall, 2)} / ${esc(q.grade)}</span></h3>
+    <div class="tablewrap"><table class="qgrid"><thead><tr><th></th>${cols.map((c) => `<th class="num">${c}</th>`).join("")}</tr></thead>
+      <tbody>${row("Astra", q.astra)}${row("Gemini", q.gemini)}</tbody></table></div>
+    <p class="cap">Scored ${esc(q.date)}; suggested fix: ${esc((q.fix_type || "none").replace(/_/g, " "))}.</p>
+    ${q.top_issues && q.top_issues.length ? `<ul class="qiss">${q.top_issues.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
+    ${q.post_score_fixes && q.post_score_fixes.length ? `<p class="cap">Changed after the scoring:</p><ul class="qiss">${q.post_score_fixes.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
+  </div>`;
+}
+
 function renderSheet(b) {
   const m = b.measured_mm, u = b.usd_size_mm;
   const rows = [["Height (X)", m.height, u[0]], ["Length (Y)", m.length, u[1]], ["Thickness (Z)", m.thickness, u[2]]];
@@ -343,6 +369,11 @@ function renderSheet(b) {
     <dl class="kv">
       ${b.ref ? `<dt>REF</dt><dd class="mono">${esc(b.ref)}</dd>` : ""}
       ${b.ref_example ? `<dt>Example REF</dt><dd class="mono">${esc(b.ref_example)}</dd>` : ""}
+      ${b.ref_source ? `<dt>REF source</dt><dd>${esc(b.ref_source)}</dd>` : ""}
+      ${b.size_source ? `<dt>Size source</dt><dd>${esc(b.size_source)}${b.spine_text ? ` <span class="src">(spine: ${esc(b.spine_text)})</span>` : ""}</dd>` : ""}
+      ${b.representative_size ? `<dt>Catalogue-wide size</dt><dd>${esc(b.representative_size)}</dd>` : ""}
+      ${b.representative_ref ? `<dt>Catalogue-wide REF</dt><dd class="mono">${esc(b.representative_ref)}</dd>` : ""}
+      ${b.shelf_eligible === false ? `<dt>Shelf</dt><dd><span class="pill warn" style="padding:0 8px">not for shelf</span> ${esc(b.shelf_exclude_reason)}</dd>` : ""}
       ${b.gtin ? `<dt>GTIN</dt><dd class="mono">${esc(b.gtin)}</dd>` : ""}
       <dt>Mass</dt><dd><span class="mono">${fmt(b.mass_kg * 1000, 0)} g</span> ${b.mass_source === "estimate" ? '<span class="pill warn" style="padding:0 8px">estimate</span>' : ""}</dd>
       ${b.dims_confidence ? `<dt>Dims confidence</dt><dd>${esc(b.dims_confidence)}</dd>` : ""}
@@ -352,6 +383,8 @@ function renderSheet(b) {
       <thead><tr><th>Dimension</th><th class="num">${META ? META.dimLabel : "Calipers mm"}</th><th class="num">USD mm</th><th class="num">Δ mm</th></tr></thead>
       <tbody>${rows.map(([k, a, c]) => `<tr><td>${k}</td><td class="num">${fmt(a)}</td><td class="num">${fmt(c, 2)}</td><td class="num">${fmt(c - a, 2)}</td></tr>`).join("")}</tbody>
     </table></div>
+    ${renderQuality(b)}
+    ${b.ocr_targets ? `<dl class="kv"><dt>OCR targets</dt><dd>${["brand", "size", "ref"].map((k) => `${k}: ${b.ocr_targets[k] ? "readable" : "ignore"}`).join(", ")}</dd></dl>` : ""}
     ${b.evidence ? `<div><h3>${META ? META.evidenceLabel : "Cross-check"}</h3><p class="evidence">${esc(b.evidence)}</p></div>` : ""}
     ${renderSizes(b)}
     <div><h3>Face textures</h3><div class="tablewrap"><table>

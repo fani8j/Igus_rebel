@@ -49,12 +49,15 @@ OVERRIDES = {
     'medalliance_selution_slr_dcb': dict(redraw=True, cap='C', note='stack tilted ~10 deg, diagonal printed design; rows overlap in the photo so neighbour print enters the top and bottom edge'),
     'boston_scientific_mustang': dict(quad=[(3005.6, 121.0), (2947.4, 892.0), (2902.5, 892.0), (2957.5, 121.0)], fit=False, note='top box of a stack under the shelf lip; quad re-picked on 4x crops to cover the full spine thickness (red BSC end band, MUSTANG panel, red 035 end band); the stack is tilted ~4 deg'),
     'trireme_tri_wedge': dict(quad=[(308.9, 1084.2), (302.4, 1815.8), (279.9, 1815.8), (246.7, 1076.5)], fit=False),
-    'medtronic_resolute_onyx': dict(rot='cw', quad=[(1049.1, 1752.7), (1035.5, 2251.2), (997.3, 2251.2), (1010.9, 1752.7)], fit=False),
+    'medtronic_resolute_onyx': dict(rot='cw', quad=[(1046.2, 1758.4), (1031.3, 2250.2), (998.8, 2250.2), (1013.2, 1758.4)], fit=False, note='re-fit 2026-12-18 on 4x context crops: tight to the carton (dark neighbour strips above and below excluded), slight tilt'),
     'boston_scientific_synergy_xd': dict(quad=[(1450.0, 3614.2), (1467.9, 4018.9), (1433.7, 4018.9), (1419.0, 3614.2)], fit=False),
     'ivascular_oceanus_35': dict(quad=[(816.0, 1128.9), (842.5, 1821.9), (788.8, 1821.9), (760.5, 1128.9)], fit=False),
     'bsci_wolverine_cutting_balloon': dict(quad=[(318.9, 2740.9), (385.4, 3303.8), (341.2, 3303.8), (273.8, 2740.9)], fit=False),
-    'biotronik_passeo_18': dict(quad=[(1079.3, 1982.7), (1099.5, 2591.3), (1054.9, 2591.3), (1035.6, 1982.7)], fit=False, note='tilted stack, neighbour edges close; corners picked by hand'),
-    'biotronik_orsiro_mission': dict(quad=[(2496.9, 2333.1), (2507.5, 2821.9), (2468.4, 2821.9), (2458.6, 2333.1)], fit=False),
+    'biotronik_passeo_18': dict(quad=[(1074.8, 1981.2), (1107.4, 2593.9), (1069.2, 2593.9), (1033.3, 1981.2)], fit=False, note='tilted stack (about 1.3 deg), neighbour edges close; corners re-picked 2026-12-18 on 4x context crops with the tilt (quad drawn 2.5 px wider than the carton because rectify() cuts a 2 px ring), so the lower neighbour sliver is excluded'),
+    'biotronik_passeo_35_xeo': dict(quad=[(1336.2, 1156.9), (1353.0, 1824.8), (1319.2, 1824.4), (1292.5, 1156.4)], fit=False, note='tilted stack (about 1 deg); corners re-picked 2026-12-18 on 4x context crops, lower neighbour sliver excluded'),
+    'unknown_teal_boston_style': dict(quad=[(2376.1, 2894.4), (2353.9, 3399.9), (2321.9, 3399.0), (2344.1, 2893.5)], fit=False, note='stack leans about 2.5 deg: the earlier vertical quad cut the label band (text clipped); quad re-picked 2026-12-18 on 4x context crops between the shadow lines of the neighbours'),
+    'unknown_blue_des': dict(quad=[(1358.2, 2893.0), (1360.8, 3409.0), (1332.3, 3409.0), (1329.7, 2893.0)], fit=False, note='re-fit 2026-12-18: dark separator lines of the neighbours and the dark carton edge left out'),
+    'biotronik_orsiro_mission': dict(quad=[(2497.0, 2337.1), (2507.1, 2824.0), (2469.6, 2824.0), (2459.5, 2337.1)], fit=False, note='re-fit 2026-12-18: the dark underside strip of the carton and the sheared left end excluded (earlier quad was 39 px thick for a 33 px spine, so the texture was padded with white ends)'),
     'bard_conquest_pta': dict(rot='cw', face=dict(quad=[(2323, 1438), (2472, 1436), (2418, 2745), (2269, 2745)], base='#1F63A8', stretch=0.92), note='large blue FRONT face with hanger hole and label; logo QUEST runs bottom-to-top; the crop is the box front, not a spine'),
     'boston_scientific_v18_control_wire': dict(quad=[(1940.2, 1907.4), (2069.8, 2666.5), (2023.5, 2666.5), (1893.9, 1907.4)], note='second carton of the tilted V-18 stack (300 cm, lot 2027-08-27); the rough corners covered the neighbour box'),
     'biotronik_pk_papyrus': dict(quad=[(549.5, 2380.4), (596.6, 2877.1), (559.6, 2877.1), (510.3, 2380.4)], note='lower carton of two stacked PK Papyrus; tilted'),
@@ -65,7 +68,7 @@ OVERRIDES = {
     'terumo_navicross': dict(rot='none', quad=[(402.4, 2693.9), (1219.5, 2710.1), (1219.5, 2775.9), (402.4, 2750.3)], note='carton lies flat; the crop is its narrow long SIDE (NaviCross, size, barcode, TERUMO), i.e. the labelled spine, not the large front face; confirmed by eye; text reads left to right', cap='B'),
     'ivascular_essential_pro_balloon': dict(redraw=True, quad=[(2452.6, 2345.1), (2463.5, 3780.6), (2349.1, 3780.6), (2352.3, 2345.1)], note='spine of the "4 mm / 30 mm" carton in a fanned stack; spine seen obliquely, edges ambiguous, printed text is skewed', cap='C'),
     'bsci_nc_emerge_monorail': dict(rot='cw'),
-    'bsci_permanent_sled_bag_carton': dict(rot='cw'),
+    'bsci_permanent_sled_bag_carton': dict(rot='cw', quad=[(728.1, 316.8), (715.1, 914.6), (669.4, 916.8), (682.4, 318.9)], fit=False, note='re-fit 2026-12-18: starts at the blue end of the carton (the dark strip of the left neighbour / table is excluded), thickness trimmed to the carton face'),
     'terumo_ryurei_balloon': dict(rot='cw'),
     'medtronic_amphirion_deep': dict(rot='cw', quad=[(2095.1, 3435.8), (2068.7, 4032.0), (2023.9, 4032.0), (2050.3, 3435.8)], fit=False, visible=0.95, cut='bottom', note='bottom (Medtronic) end cut by the photo edge'),
     'medtronic_export_advance_edge': dict(rot='cw'),
@@ -346,6 +349,88 @@ def unsharp(img, sigma=1.2, amount=0.55, thresh=3):
     return np.clip(f + amount * d + 0.5, 0, 255).astype(np.uint8)
 
 
+FIT_TOL = 0.08          # no-stretch rule: a spine source whose aspect differs from the box by more than 8 % is not stretched
+CLEAN_DIR = os.path.join(CAT, "spines_clean_src")
+CLEAN_NOTES = {}
+FIT_LOG = []            # (family, source kind, fit info) of every spine fitted without plain stretch
+
+
+def _smooth_line(line, sigma):
+    """line: [N,3] edge colours, smoothed along its length with a Gaussian (washes out print touching the edge)."""
+    k = max(int(3 * sigma), 1)
+    x = np.arange(-k, k + 1, dtype=np.float32)
+    g = np.exp(-x * x / (2 * sigma * sigma))
+    g /= g.sum()
+    f = np.pad(line.astype(np.float32), ((k, k), (0, 0)), mode="edge")
+    return np.stack([np.convolve(f[:, c], g, mode="valid") for c in range(3)], axis=1)
+
+
+def _plain_run(img, from_left):
+    """Number of plain (vertically uniform) columns at the left or right end of img."""
+    cols = img.astype(np.float32)
+    sd = cols.std(axis=0).max(axis=1)                    # [W]: per column, worst channel
+    sd = sd if from_left else sd[::-1]
+    n = 0
+    while n < len(sd) and sd[n] < 12.0:
+        n += 1
+    return n
+
+
+def _rs(img, w, h):
+    """Resize: Lanczos when enlarging (as the original spine pipeline), area averaging when shrinking by > 1.5x."""
+    return cv2.resize(img, (w, h), interpolation=cv2.INTER_AREA if img.shape[1] > 1.5 * w else cv2.INTER_LANCZOS4)
+
+
+def fit_no_stretch(img, W, H, tol=FIT_TOL):
+    """Fit a rectified spine image into W x H px (spine length x thickness) without distorting it.
+    |aspect change| <= tol: plain resize.  Otherwise a uniform scale:
+      source relatively too short (box longer):  scale to the thickness H, pad both ends with the continued end-band colour;
+      source relatively too long (box thinner):  scale to the thickness H and crop plain end columns when the ends are plain,
+                                                 else scale to the length W and pad top and bottom with the continued edge colour.
+    Returns (img, info); info['mode'] in stretch | pad_ends | crop_ends | pad_thickness."""
+    h0, w0 = img.shape[:2]
+    ar, t = w0 / h0, W / H
+    r = t / ar
+    info = dict(source_px=[int(w0), int(h0)], source_aspect=round(ar, 3), target_aspect=round(t, 3),
+                aspect_change_pct=round(100 * (r - 1), 1))
+    if abs(r - 1) <= tol:
+        info.update(mode="stretch", pad_pct=0.0, crop_pct=0.0)
+        return _rs(img, W, H), info
+    if r > 1:                                             # source too short: fit thickness, pad the ends
+        nw = int(round(H * ar))
+        body = _rs(img, nw, H)
+        padw = W - nw
+        l, rr = padw // 2, padw - padw // 2
+        ll = _smooth_line(np.median(body[:, :4], axis=1), 2.0)
+        rl = _smooth_line(np.median(body[:, -4:], axis=1), 2.0)
+        left = np.repeat(np.clip(ll[:, None], 0, 255).astype(np.uint8), l, axis=1)
+        right = np.repeat(np.clip(rl[:, None], 0, 255).astype(np.uint8), rr, axis=1)
+        info.update(mode="pad_ends", pad_pct=round(100 * padw / W, 1), crop_pct=0.0)
+        return np.hstack([left, body, right]), info
+    nw = int(round(H * ar))                               # source too long: try cropping plain ends
+    body = _rs(img, nw, H)
+    ex = nw - W
+    lp, rp = _plain_run(body, True), _plain_run(body, False)
+    if lp + rp >= ex:
+        cl = min(lp, ex // 2)
+        cr = ex - cl
+        if cr > rp:
+            cr = rp
+            cl = ex - cr
+        info.update(mode="crop_ends", pad_pct=0.0, crop_pct=round(100 * ex / nw, 1))
+        return body[:, cl:nw - cr], info
+    nh = int(round(W / ar))                               # fit the length, pad the thickness
+    body = _rs(img, W, nh)
+    padh = H - nh
+    t0, b0 = padh // 2, padh - padh // 2
+    tl = _smooth_line(np.median(body[:4], axis=0), 4.0)
+    bl = _smooth_line(np.median(body[-4:], axis=0), 4.0)
+    top = np.repeat(np.clip(tl[None], 0, 255).astype(np.uint8), t0, axis=0)
+    bot = np.repeat(np.clip(bl[None], 0, 255).astype(np.uint8), b0, axis=0)
+    info.update(mode="pad_thickness", pad_pct=round(100 * padh / H, 1), crop_pct=0.0)
+    return np.vstack([top, body, bot]), info
+
+
 def process_spine(photo, quad_out, len_mm, th_mm):
     """photo BGR, quad_out photo corners in output order. Returns (final BGR, info dict)."""
     q = np.asarray(quad_out, float)
@@ -357,13 +442,14 @@ def process_spine(photo, quad_out, len_mm, th_mm):
     nat, glare_frac = remove_flat_glare(nat)
     nat = cv2.fastNlMeansDenoisingColored(nat, None, 3, 3, 5, 15)
     W, H = int(round(len_mm * PX_MM)), int(round(th_mm * PX_MM))
-    up = cv2.resize(nat, (W, H), interpolation=cv2.INTER_LANCZOS4)
+    up, fit = fit_no_stretch(nat, W, H)
     up, fold_frac = fold_glare(up)
     up = unsharp(up)
     sharp = float(cv2.Laplacian(luma(nat), cv2.CV_32F).var())
-    info = dict(native_px=[w0, h0], px_per_mm=round(w0 / len_mm, 2), wb=wb,
+    covered = len_mm * (1 - fit["pad_pct"] / 100.0) if fit["mode"] == "pad_ends" else len_mm      # mm of the box the photo really covers
+    info = dict(native_px=[w0, h0], px_per_mm=round(w0 / covered, 2), wb=wb,
                 flat_glare_area=round(glare_frac, 4), fold_glare_frac=round(fold_frac, 3),
-                sharpness=round(sharp, 1))
+                sharpness=round(sharp, 1), fit=fit)
     return up, info
 
 
@@ -602,7 +688,7 @@ def redraw_nexgen(W, H):
     c.rect(0.405 * W, H * 0.08, 0.60 * W, H * 0.92, fill=white, outline=ink, width=1.0, r=H * 0.05)
     c.text("4.00 X 24", 0.412 * W, H * 0.14, 0.595 * W, H * 0.86, "sans", ink, "c")
     c.text("LOT NF22", 0.615 * W, H * 0.10, 0.735 * W, H * 0.34, "sans", (60, 60, 60))
-    c.text("REF NAG40024", 0.615 * W, H * 0.42, 0.735 * W, H * 0.66, "sans", (60, 60, 60))
+    c.text("REF NXG40024", 0.615 * W, H * 0.42, 0.735 * W, H * 0.66, "sans", (60, 60, 60))
     c.text("2025-07-17", 0.755 * W, H * 0.10, 0.82 * W, H * 0.34, "sans", (60, 60, 60))
     c.text("2028-07-16", 0.755 * W, H * 0.40, 0.82 * W, H * 0.64, "sans", (60, 60, 60))
     c.matrix(0.755 * W, H * 0.68, 0.755 * W + H * 0.26, H * 0.68 + H * 0.26, 7, 10, ink)
@@ -622,7 +708,7 @@ def redraw_combo(W, H):
     c.rect(bw + 0.315 * W, H * 0.08, bw + 0.375 * W, H * 0.92, fill=(8, 8, 8))
     c.text("33", bw + 0.320 * W, H * 0.16, bw + 0.370 * W, H * 0.84, "sansb", (255, 255, 255), "c")
     c.bars(bw + 0.40 * W, H * 0.14, bw + 0.64 * W, H * 0.74, 5, (70, 70, 74), unit=1.2)
-    c.text("COMBO Plus PTCA 3.0 x 33", bw + 0.40 * W, H * 0.78, bw + 0.64 * W, H * 0.94, "sans", (70, 70, 74))
+    c.text("COMBO Plus 3.0 x 33", bw + 0.40 * W, H * 0.78, bw + 0.64 * W, H * 0.94, "sans", (70, 70, 74))
     c.text("LOT 2511", bw + 0.675 * W, H * 0.12, bw + 0.79 * W, H * 0.46, "sans", ink)
     c.text("2027-11", bw + 0.675 * W, H * 0.54, bw + 0.79 * W, H * 0.88, "sans", ink)
     c.text("OrbusNeich", W - bw + 0.004 * W, H * 0.34, W - 0.004 * W, H * 0.66, "sansb", (235, 238, 250), "c")
@@ -662,7 +748,7 @@ def redraw_euphora(W, H):
     c.rect(0.325 * W, 0, 0.365 * W, H, fill=(240, 240, 240))
     c.rect(0.332 * W, H * 0.2, 0.358 * W, H * 0.8, outline=(40, 40, 40), width=0.8)
     c.rect(0.365 * W, 0, 0.93 * W, H, fill=mint)
-    c.text("NC Euphora™ Edge", 0.38 * W, H * 0.06, 0.62 * W, H * 0.46, "sansb", (30, 52, 46))
+    c.text("NC Euphora™", 0.38 * W, H * 0.06, 0.62 * W, H * 0.46, "sansb", (30, 52, 46))
     c.text("NONCOMPLIANT BALLOON DILATATION CATHETER", 0.38 * W, H * 0.52, 0.72 * W, H * 0.80, "sans", (30, 52, 46))
     c.rect(0.76 * W, H * 0.10, 0.85 * W, H * 0.90, fill=(255, 255, 255), outline=(30, 52, 46), width=1.0)
     c.text("3.5 x 20", 0.765 * W, H * 0.18, 0.845 * W, H * 0.82, "sansb", (30, 52, 46), "c")
@@ -824,6 +910,10 @@ def main():
     a = ap.parse_args()
     draft = yaml.safe_load(open(os.path.join(CAT, "families_draft.yaml")))
     fams = draft["families"]
+    notes_path = os.path.join(CLEAN_DIR, "notes.json")
+    if os.path.isfile(notes_path):
+        import json
+        CLEAN_NOTES.update(json.load(open(notes_path)))
     dims_path = os.path.join(CAT, "dims.yaml")
     dims_override = {}
     if os.path.isfile(dims_path):
@@ -868,7 +958,25 @@ def main():
         L_full, T, src = resolve_dims(fid, fam, aspect, dims_override)
         vis = float(ov.get("visible", 1.0))
         L_tex = round(L_full * vis, 1)
-        img, info = process_spine(photo, quad, L_tex, T)
+        clean_path = os.path.join(CLEAN_DIR, fid + ".png")
+        cleaned = os.path.isfile(clean_path) and not ov.get("redraw")
+        if cleaned:
+            # hand-cleaned rectified spine (spines_clean_src): used instead of re-cutting the photo, so a re-run keeps it;
+            # it covers the full spine length (hidden ends already continued), fitted by the no-stretch rule
+            vis = 1.0
+            L_tex = round(L_full, 1)
+            cim = cv2.imread(clean_path, cv2.IMREAD_COLOR)
+            img, fit = fit_no_stretch(cim, int(round(L_full * PX_MM)), int(round(T * PX_MM)))
+            cnote = CLEAN_NOTES.get(fid, {})
+            info = dict(native_px=[int(cim.shape[1]), int(cim.shape[0])], px_per_mm=round(cim.shape[1] / L_full, 2),
+                        wb="none (cleaned source)", sharpness=0.0, fit=fit, clean_source=dict(
+                            file="spines_clean_src/%s.png" % fid, aspect=round(cim.shape[1] / cim.shape[0], 3),
+                            method=cnote.get("method"), reconstructed_parts=cnote.get("reconstructed_parts"),
+                            confidence=cnote.get("confidence"), limitations=cnote.get("limitations")))
+        else:
+            img, info = process_spine(photo, quad, L_tex, T)
+        if info["fit"]["mode"] != "stretch" and not ov.get("redraw"):
+            FIT_LOG.append((fid, "cleaned" if cleaned else "photo", info["fit"]))
         if vis < 1.0 and not ov.get("redraw"):
             # the photo hides part of the spine (photo edge, shelf lip): continue the end band on
             # the hidden end so the texture covers the full spine length at the right aspect
@@ -893,13 +1001,17 @@ def main():
             save_png(os.path.join(a.out_root, "textures", fid, "top.png"), img)
         col = band_colors(redrawn if redrawn is not None else img)
         gr, why = grade(info, confs, ov, vis)
+        if cleaned:
+            cf_ = (CLEAN_NOTES.get(fid, {}).get("confidence") or "").lower()
+            gr = "A" if info["px_per_mm"] >= 3.0 and cf_ != "low" else "B"
+            why = "cleaned source (spines_clean_src), %.1f px/mm, image-fix confidence %s" % (info["px_per_mm"], cf_ or "n/a")
         if redrawn is not None:
             col["dominant_hex"] = list(palette)
             gr, why = "A", "clean procedural redraw (photo spine unusable: %s)" % (ov.get("note") or "").split(";")[0]
         pte = photo_top_end(rot, quad)
         entry = dict(
             brand=fam.get("brand"), product=fam.get("product"), device_type=fam.get("device_type"),
-            source="redrawn" if redrawn is not None else "photo",
+            source="redrawn" if redrawn is not None else ("cleaned (spines_clean_src)" if cleaned else "photo"),
             photo=os.path.basename(path), rotation=rot,
             corners_px=rnd_pts(quad),
             corners_order="output top-left, top-right, bottom-right, bottom-left, in photo pixels",
@@ -947,6 +1059,9 @@ def main():
     for fid, e in sorted(result.items()):
         if e["grade"] == "C":
             print("C", fid, e["grade_reason"])
+    for fid, kind, fi in FIT_LOG:
+        print("NO-STRETCH %-34s (%s) %s: source aspect %.2f, box %.2f (%+.1f %%), pad %.1f %%, crop %.1f %%" % (
+            fid, kind, fi["mode"], fi["source_aspect"], fi["target_aspect"], fi["aspect_change_pct"], fi["pad_pct"], fi["crop_pct"]))
 
 
 def make_sheets(outdir, tiles, ctiles):

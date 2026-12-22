@@ -15,6 +15,8 @@ from pxr import Gf, Sdf, Usd, UsdGeom, UsdPhysics, UsdShade, Vt
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import physx_util as px  # noqa: E402
+from shelf_rule import shelf_eligible  # noqa: E402
+import quality as qs  # noqa: E402
 
 GENERATOR_VERSION = "1.0.0"
 MM = 1e-3
@@ -111,6 +113,12 @@ def build_box(name, spec, cfg, out_dir, textures_root):
         "mass_source": spec.get("mass_source", "estimate"),
         "generator_version": GENERATOR_VERSION,
     }
+    qual = spec.get("quality") or qs.lookup(name, sets=("main",))   # boxes.yaml mains: public quality_scores.yaml
+    if qual:
+        info["quality_mean"] = float(qual["mean_overall"])
+        info["quality_band"] = str(qual["grade"])
+    if spec.get("ocr_targets"):          # which spine fields a camera test may expect to read
+        info["ocr_targets"] = {k: bool(v) for k, v in spec["ocr_targets"].items()}
     if "size" in spec:
         info["device_size"] = spec["size"]
     if "ref" in spec:
@@ -210,6 +218,7 @@ def grid_layout(boxes, specs, cols, gap):
 
 
 def build_scene(boxes, specs, out_dir, cfg, grid_cols=0, grid_gap=0.05):
+    """`boxes` = the names placed in the scene (callers drop shelf_eligible: false boxes)."""
     path = os.path.join(out_dir, "medical_boxes_scene.usda")
     stage = Usd.Stage.CreateNew(path)
     UsdGeom.SetStageUpAxis(stage, UsdGeom.Tokens.z)
@@ -289,7 +298,13 @@ def main():
         for face in FACE_ORDER:
             if not os.path.isfile(os.path.join(tex_root, name, face + ".png")):
                 print(f"  warning: missing texture {name}/{face}.png under {tex_root}")
-    print("wrote", build_scene(list(cfg["boxes"]), cfg["boxes"], out_dir, cfg,
+    # The scene is a shelf-like layout: boxes with shelf_eligible: false (taller than any shelf level, see
+    # shelf_rule.py) keep their asset (written above) but are not placed in it.
+    scene_boxes = [n for n in cfg["boxes"] if shelf_eligible(cfg["boxes"][n])]
+    skipped = [n for n in cfg["boxes"] if n not in scene_boxes]
+    if skipped:
+        print("scene: %d box(es) not for shelf, left out of medical_boxes_scene.usda: %s" % (len(skipped), ", ".join(skipped)))
+    print("wrote", build_scene(scene_boxes, cfg["boxes"], out_dir, cfg,
                            a.scene_grid_cols, a.scene_grid_gap))
 
 

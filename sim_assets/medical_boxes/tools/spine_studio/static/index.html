@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spine studio</title>
+<link rel="stylesheet" href="/style.css">
+<link rel="icon" href="data:,">
+</head>
+<body>
+<aside>
+  <h1>Spine studio</h1>
+  <label class="vis-hidden" for="search">Search product lines</label>
+  <input id="search" type="search" placeholder="Search product lines" autocomplete="off">
+  <ul id="lines" aria-label="Product lines"></ul>
+</aside>
+
+<main>
+  <div id="empty" class="panel empty" hidden></div>
+
+  <div id="work" hidden>
+    <header>
+      <h2 id="title"></h2>
+      <span id="subtitle" class="muted"></span>
+    </header>
+    <p id="setProblem" class="error" hidden></p>
+
+    <section class="panel">
+      <div id="previewBox"><img id="preview" alt="Spine preview"></div>
+      <p id="renderError" class="error" role="alert" hidden></p>
+
+      <div class="sizes">
+        <div class="size">
+          <label for="diameter">Diameter (mm)</label>
+          <div class="stepper">
+            <button type="button" data-step="diameter" data-dir="-1" aria-label="Smaller diameter">&minus;</button>
+            <input id="diameter" class="big" inputmode="decimal" autocomplete="off">
+            <button type="button" data-step="diameter" data-dir="1" aria-label="Larger diameter">+</button>
+          </div>
+          <div id="chips-diameter" class="chips" aria-label="Known diameters"></div>
+        </div>
+        <div class="size">
+          <label for="length">Length (mm)</label>
+          <div class="stepper">
+            <button type="button" data-step="length" data-dir="-1" aria-label="Shorter">&minus;</button>
+            <input id="length" class="big" inputmode="decimal" autocomplete="off">
+            <button type="button" data-step="length" data-dir="1" aria-label="Longer">+</button>
+          </div>
+          <div id="chips-length" class="chips" aria-label="Known lengths"></div>
+        </div>
+        <div class="actions">
+          <button type="button" id="add" class="primary">Add to export list</button>
+          <a id="download" class="button">Download spine PNG</a>
+        </div>
+      </div>
+
+      <details id="otherBox">
+        <summary>Other printed text</summary>
+        <div id="other" class="grid"></div>
+      </details>
+
+      <details id="adjustBox">
+        <summary>Adjust lettering</summary>
+        <div class="grid">
+          <label>Printed field <select id="adjField"></select></label>
+          <label class="text-only">Font <select id="adjFont"></select></label>
+          <label class="text-only" id="wghtRow">Weight <input id="adjWght" type="number" step="25"></label>
+          <label class="text-only" id="wdthRow">Font width <input id="adjWdth" type="number" step="1"></label>
+          <label class="text-only">Stretch (1 = normal) <input id="adjXScale" type="number" step="0.02" min="0.3" max="3"></label>
+          <label class="text-only">Align <select id="adjAlign"><option>left</option><option>center</option><option>right</option></select></label>
+          <label>Colour <input id="adjColor" type="color"></label>
+          <div class="group">Position (1 px)
+            <span>
+              <button type="button" data-nudge="-1,0" aria-label="Move left">&larr;</button>
+              <button type="button" data-nudge="1,0" aria-label="Move right">&rarr;</button>
+              <button type="button" data-nudge="0,-1" aria-label="Move up">&uarr;</button>
+              <button type="button" data-nudge="0,1" aria-label="Move down">&darr;</button>
+            </span>
+          </div>
+          <div class="group">Size
+            <span>
+              <button type="button" data-grow="-1">Smaller</button>
+              <button type="button" data-grow="1">Larger</button>
+            </span>
+          </div>
+        </div>
+        <div class="row">
+          <button type="button" id="adjSave" class="primary">Save to template</button>
+          <button type="button" id="adjDiscard">Discard changes</button>
+          <button type="button" id="adjReset">Reset to original</button>
+          <span id="adjStatus" class="muted" role="status"></span>
+        </div>
+        <p id="adjError" class="error" role="alert" hidden></p>
+      </details>
+    </section>
+
+    <div class="lower">
+      <section class="panel">
+        <h3>3D preview</h3>
+        <div id="stage" tabindex="0" aria-label="3D box. Drag or use the arrow keys to turn it.">
+          <div id="cube"></div>
+        </div>
+        <div class="row">
+          <button type="button" data-view="angle">Angle</button>
+          <button type="button" data-view="spine">Spine</button>
+          <button type="button" data-view="front">Front</button>
+          <button type="button" data-view="back">Back</button>
+          <span id="dims" class="muted"></span>
+        </div>
+        <p id="faceError" class="error" role="alert" hidden></p>
+      </section>
+
+      <section class="panel">
+        <h3>Boxes to export <span id="count" class="muted"></span></h3>
+        <ul id="rows"></ul>
+        <details>
+          <summary>Add many sizes</summary>
+          <fieldset><legend>Diameters</legend><div id="manyD" class="chips"></div></fieldset>
+          <fieldset><legend>Lengths</legend><div id="manyL" class="chips"></div></fieldset>
+          <button type="button" id="addMany">Add all combinations</button>
+          <span id="manyStatus" class="muted" role="status"></span>
+        </details>
+        <div class="row">
+          <label for="name">Export name</label>
+          <input id="name" maxlength="40" placeholder="e.g. trial_01" autocomplete="off">
+          <button type="button" id="export" class="primary">Export</button>
+          <button type="button" id="clear">Clear list</button>
+        </div>
+        <p id="exportError" class="error" role="alert" hidden></p>
+        <div id="job" hidden>
+          <progress id="progress" max="1" value="0"></progress>
+          <p id="jobState" role="status"></p>
+          <div class="row"><code id="folder"></code><button type="button" id="copy">Copy path</button></div>
+          <pre id="log"></pre>
+        </div>
+      </section>
+    </div>
+  </div>
+</main>
+<script src="/app.js"></script>
+</body>
+</html>

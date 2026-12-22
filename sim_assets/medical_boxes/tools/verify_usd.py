@@ -21,6 +21,7 @@ from pxr import Gf, Sdf, Usd, UsdGeom, UsdPhysics, UsdShade, UsdUtils
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import physx_util as px  # noqa: E402
+from shelf_rule import shelf_eligible  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FACE_ORDER = ["front", "back", "top", "bottom", "left", "right"]
@@ -355,7 +356,7 @@ def verify_box(name, spec, usd_dir, res, preview_dir):
         R("previews written", False, "textures missing/unreadable")
 
 
-def verify_scene(names, specs, usd_dir, res, cfg):
+def verify_scene(names, specs, usd_dir, res, cfg, not_for_shelf=()):
     path = os.path.join(usd_dir, "medical_boxes_scene.usda")
     R = lambda check, ok, detail="": res.add("scene", check, ok, detail)
     if not os.path.isfile(path):
@@ -393,6 +394,10 @@ def verify_scene(names, specs, usd_dir, res, cfg):
         xs.append((rng.GetMin()[0] + rng.GetMax()[0]) / 2)
         R(f"box {n} resting on ground", ok, f"z range {rng.GetMin()[2]:.4f}..{rng.GetMax()[2]:.4f}, "
           f"rigid body={p.HasAPI(UsdPhysics.RigidBodyAPI)}")
+    if not_for_shelf:
+        present = [n for n in not_for_shelf if stage.GetPrimAtPath(f"/World/{n}")]
+        R("not-for-shelf boxes left out of the scene", not present,
+          f"{len(not_for_shelf)} boxes not for shelf, still in scene: {present[:3]}")
     layout = stage.GetPrimAtPath("/World").GetCustomData().get("scene_layout")
     if layout == "grid":
         # catalogue grid layout (build_usd.py --scene-grid-cols): boxes must not overlap in plan view
@@ -469,7 +474,9 @@ def main():
             lay, assets, _ = UsdUtils.ComputeAllDependencies(Sdf.AssetPath(os.path.join(usd_dir, n + ".usda")))
             bad = [x for x in assets if not os.path.abspath(x).startswith(tr + os.sep)]
             res.add(n, "textures come from --textures-root", not bad, str(bad[:2]))
-    verify_scene(names, cfg["boxes"], usd_dir, res, cfg)
+    # scene members: shelf_eligible: false boxes keep their asset but are not placed in the scene (build_usd.py)
+    scene_names = [n for n in names if shelf_eligible(cfg["boxes"][n])]
+    verify_scene(scene_names, cfg["boxes"], usd_dir, res, cfg, [n for n in names if n not in scene_names])
     print(res.table())
     compliance(usd_dir, names)
     nfail = sum(1 for r in res.rows if not r[2])
