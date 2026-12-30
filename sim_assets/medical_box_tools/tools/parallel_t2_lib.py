@@ -30,7 +30,9 @@ PLANS = HERE.parent / 'data' / 'plans'
 HOME = np.zeros(6)
 BASE_PLAN = 'topdown_T2_v7_single130.json'
 P_PULL = 0.13
+EXTRACT_D = 0.152                      # right extract length (m) of the 130 mm pull; opt-in override by the shelf-section study (pull 150 mm on shelf 6 -> 0.132)
 PRESS_COMP = 0.005
+T_CARTON, CARTON_L = 0.016, 0.250       # target carton thickness / length (m); T2 values, overridden by tools/shelf_sections_lib.set_target only with MEDBOX_GEOM
 VMAX, AMAX = ep.VMAX, ep.AMAX
 RIGHT_TOOL_CARTON_MIN = 0.003
 LEFT_TOOL_CARTON_MIN = 0.015
@@ -154,7 +156,7 @@ class Timeline:
             q = prof[min(k, len(prof) - 1)] if prof and k >= 0 else qa
             if not prof:
                 q = qb
-            q = max(q, pk.finger_q(0.016))                                   # geometry: the fingers stop on the 16 mm carton
+            q = max(q, pk.finger_q(T_CARTON))                                # geometry: the fingers stop on the carton (16 mm = T2)
         return q
 
     def lift_at(self, t, lift0):
@@ -307,8 +309,8 @@ def build(prm, base=None, ctx_info=None):
     t_cart_s = P['vc_aj']
     tl = Timeline()
     info = dict(params=P)
-    q_pre = finger_q_for_gap(0.016 + 2 * P['straddle_m'])
-    t_clamp_q = pk.finger_q(0.016)
+    q_pre = finger_q_for_gap(pk.open_gap(T_CARTON + 2 * P['straddle_m']))
+    t_clamp_q = pk.finger_q(T_CARTON)
     # ---------------- left: L0, L0b, L1, L2, L3
     L0, L0b, L1, L3 = B['L0'], B['L0b'], B['L1'], B['L3']
     t = 0.0
@@ -383,9 +385,9 @@ def build(prm, base=None, ctx_info=None):
     info['t_desc0'] = t_d0
     # clamp
     t_c0 = max(t_pe + P['pull_settle'], t_desc_end + 0.1)
-    q_cl = pk.finger_q(0.016)
+    q_cl = pk.finger_q(T_CARTON)
     if P['close_mid_m'] is not None:                       # two-stage close: fast (40 mm/s) to the gap 16 + 2 * close_mid_m, then push at 10 mm/s
-        q_mid = finger_q_for_gap(0.016 + 2 * P['close_mid_m'])
+        q_mid = finger_q_for_gap(T_CARTON + 2 * P['close_mid_m'])
         tl.fingers.append((t_c0, q_pre, q_mid, False))
         t_f = (q_pre - q_mid) / 0.040
         tl.fingers.append((t_c0 + t_f + 0.02, q_mid, tool_api.GRIP_CLOSE_Q, True))
@@ -437,7 +439,7 @@ def build(prm, base=None, ctx_info=None):
     # ---------------- right extract + lift
     R4 = B['R4']
     nD = len(R4['q'])
-    D = nD * 0.005 if False else 0.152
+    D = nD * 0.005 if False else EXTRACT_D
     tt = tp_speed(R4['q0'], R4['q'], D, P['v_ext'], 1.0, t_cart_s)
     t_x0 = t_ret0 + P['ext_delay']                       # relative to the START of the left retract
     sx = tl.add(Seg('right', 'R4 extract', R4['q0'], R4['q'], tt, t_x0, kind='cart', speed=P['v_ext'], fingers=t_clamp_q, tot=D))
@@ -449,7 +451,9 @@ def build(prm, base=None, ctx_info=None):
     return tl, info
 
 
-def carton_fn_factory(tl, info, c_rest, lift0, extract_D=0.152, lift_step=0.05):
+def carton_fn_factory(tl, info, c_rest, lift0, extract_D=None, lift_step=None):
+    lift_step = td.LIFT_STEP if lift_step is None else lift_step
+    extract_D = EXTRACT_D if extract_D is None else extract_D
     s3 = tl.seg_by('left', 'L3')
     prog = info['prog']
     t3 = s3.t
@@ -555,8 +559,8 @@ def left_home_union(ctx, K, B, pose, q_start, fracs=(0.0, 0.34, 0.67, 1.0), budg
     u.half = ctx.half
     R4 = B['R4']
     qs4 = np.asarray(R4['q'])
-    D = 0.152
-    t_cl = pk.finger_q(0.016)
+    D = EXTRACT_D
+    t_cl = pk.finger_q(T_CARTON)
     st = []
     for f in fracs:
         i = min(len(qs4) - 1, max(0, int(round(f * len(qs4))) - 1)) if f > 0 else None

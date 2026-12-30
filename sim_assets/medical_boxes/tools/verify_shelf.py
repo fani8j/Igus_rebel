@@ -20,6 +20,7 @@ from pxr import Usd, UsdGeom, UsdPhysics, UsdShade, UsdUtils
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import physx_util as px  # noqa: E402
+from shelf_rule import shelf_eligible  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCENE = os.path.join(ROOT, "usd", "medicine_cabinet_filled.usda")
@@ -112,6 +113,9 @@ def main():
     bcfg = yaml.safe_load(open(os.path.join(ROOT, "boxes.yaml")))
     boxes = bcfg["boxes"]
     pl = layout["placement"]
+    used = sorted({g["box"] for gs in layout["shelves"].values() for g in gs})
+    bad = [b for b in used if not shelf_eligible(boxes[b])]
+    res.add("layout", "only shelf-eligible boxes are stocked", not bad, f"not for shelf: {bad}")
 
     # ---- stage / dependencies
     stage = Usd.Stage.Open(SCENE)

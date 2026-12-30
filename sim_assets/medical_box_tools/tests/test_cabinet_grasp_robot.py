@@ -41,6 +41,9 @@ def main():
     ap.add_argument('--scene', default='cabinet_robot_test_scene.usda', help='scene USD in usd/ (default: the committed scene; e.g. cabinet_robot_test_scene_v6.usda)')
     ap.add_argument('--plans-suffix', default='', help='appended to the plan file names data/plans/<mode>_<target><suffix>.json (e.g. _v6)')
     ap.add_argument('--left-only', action='store_true', help='press, vacuum, pull, release + suction arm home only; skip the gripper steps 4a..7 (the right arm stays at home). Default off = unchanged')
+    ap.add_argument('--gg', action='store_true', help='GraspGen front handoff plans (tools/graspgen_front.py): plan file data/plans/graspgen_front_<target>.json, target carton / shelf from the plan, pre-open width from the plan, '
+                    'clamp gate = MEAN of both finger efforts >= 20 N within 3 s (as tests/study_parallel_preseat.py). Default off = unchanged')
+    ap.add_argument('--views', default='3q,side,head', help="recorded views (default unchanged); add 'wrist' = left wrist camera (Gemini 305 on the suction tool, 1280x800); with 'wrist' the tiled video is 3q | head over wrist")
     ap.add_argument('--gui', action='store_true', help='show the run live in the Isaac Sim window (physics unchanged; not with --record)')
     ap.add_argument('--gui-speed', type=float, default=1.0, help='--gui playback speed vs real time (it cannot run faster than the physics)')
     ap.add_argument('--gui-hold', type=float, default=3.0, help='--gui: seconds to show the final pose of each target before the next one')
@@ -111,7 +114,10 @@ def main():
     csub = get_physx_simulation_interface().subscribe_contact_report_events(on_contact)
     vdir = Path(args.video_dir)
     rec_tools = {}
-    VIEWS = ('3q', 'side', 'head')
+    VIEWS = tuple(v.strip() for v in args.views.split(',') if v.strip())
+    VSIZE = {v: (1280, 720) for v in VIEWS}
+    VSIZE['wrist'] = (1280, 800)
+    VIEW_NAMES = {'3q': '3/4 front-left', 'side': 'side close-up', 'head': 'head camera gemini336L_rgb', 'wrist': 'left wrist camera'}
     if args.record:
         import subprocess
         import omni.replicator.core as rep
@@ -121,8 +127,20 @@ def main():
             cm.CreateFocalLengthAttr(fl)
             cm.CreateClippingRangeAttr(Gf.Vec2f(0.01, 100.0))
         HEADCAM = f'{U}/stand/gemini336L_camera_link/gemini336L_rgb'                  # real model camera: 94 deg HFOV (focal 16.785 mm / aperture 36 mm), 0.17 .. 20 m
-        cam_paths = {'3q': '/World/RecCam3Q', 'side': '/World/RecCamSide', 'head': HEADCAM}
-        rec_tools['rp'] = {v: rep.create.render_product(cam_paths[v], (1280, 720)) for v in VIEWS}
+        WRISTCAM = f'{SX_ROOT}/base/render_cam'
+        if 'wrist' in VIEWS:                                                          # exactly as tests/study_parallel_preseat.py: Gemini 305 colour optical frame of the tool, 1280x800, fx = fy = 640
+            import charuco_calib_sim as cs_
+            Mframe_ = Gf.Matrix4d(stage.GetPrimAtPath(f'{SX_ROOT}/wrist_camera_color_optical_frame').GetAttribute('xformOp:transform').Get())
+            Rx180_ = Gf.Matrix4d().SetRotate(Gf.Rotation(Gf.Vec3d(1, 0, 0), 180.0))
+            cm_ = UsdGeom.Camera.Define(stage, WRISTCAM)
+            UsdGeom.Xformable(cm_).AddTransformOp().Set(Rx180_ * Mframe_)
+            Ww_, Hw_ = cs_.WRIST_CAM.size
+            cm_.CreateFocalLengthAttr(10.0)
+            cm_.CreateHorizontalApertureAttr(10.0 * Ww_ / cs_.WRIST_CAM.K[0, 0])
+            cm_.CreateVerticalApertureAttr(10.0 * Hw_ / cs_.WRIST_CAM.K[0, 0])
+            cm_.CreateClippingRangeAttr(Gf.Vec2f(0.07, 2.0))
+        cam_paths = {'3q': '/World/RecCam3Q', 'side': '/World/RecCamSide', 'head': HEADCAM, 'wrist': WRISTCAM}
+        rec_tools['rp'] = {v: rep.create.render_product(cam_paths[v], VSIZE[v]) for v in VIEWS}
         rec_tools['ann'] = {}
         for v, rpd in rec_tools['rp'].items():
             a = rep.AnnotatorRegistry.get_annotator('rgb')
@@ -135,9 +153,13 @@ def main():
     results = {'mode': args.mode, 'runs': [], 'cabinet_clear_mm': {k: cab.clear[k] * 1000 for k in cab.clear}}
 
     def run_target(tname):
-        shelf, box, which = TARGETS[tname]
+        if args.gg:
+            plan = json.load(open(PLANS / f'graspgen_front_{tname}.json'))
+            shelf, box, which = plan['shelf'], plan['box'], plan['carton']
+        else:
+            shelf, box, which = TARGETS[tname]
+            plan = json.load(open(PLANS / f"{args.mode}_{tname}{'_yaw180' if args.yaw180 else ''}{args.plans_suffix}.json"))
         h, l, t = BOX[box]
-        plan = json.load(open(PLANS / f"{args.mode}_{tname}{'_yaw180' if args.yaw180 else ''}{args.plans_suffix}.json"))
         name, tpath, Mc = cab.pick(shelf, box, which)
         assert name == plan['carton'], (name, plan['carton'])
         c = Mc[:3, 3]
@@ -271,21 +293,25 @@ def main():
                 d = ann.get_data()
                 img = Image.fromarray(np.ascontiguousarray(d[..., :3]))
                 dr = ImageDraw.Draw(img, 'RGBA')
-                dr.rectangle([0, 668, 1280, 720], fill=(0, 0, 0, 150))
+                dr.rectangle([0, img.height - 52, 1280, img.height], fill=(0, 0, 0, 150))
                 if args.header:
                     dr.rectangle([0, 0, 1280, 64], fill=(0, 0, 0, 150))
                     lf = lift_now()
                     head = f"{args.mode.upper()}  |  shelf {shelf} (clear {cab.clear[shelf] * 1000:.0f} mm)  |  {box} {t * 1000:.0f} mm  |  vacuum -{M['vacuum_kpa']:.0f} kPa  |  {M['variant']}  |  {tname}"
                     dr.text((12, 8), head, font=rec_tools['font_s'], fill=(255, 255, 255, 255))
-                    dr.text((12, 34), f"t = {step_i[0] / 240.0:5.1f} s  |  parking d = {plan['d'] * 1000:.0f} mm  |  lift = {lf:+.3f} m  |  view: {dict(zip(VIEWS, ('3/4 front-left', 'side close-up', 'head camera gemini336L_rgb')))[v]}",
+                    dr.text((12, 34), f"t = {step_i[0] / 240.0:5.1f} s  |  parking d = {plan['d'] * 1000:.0f} mm  |  lift = {lf:+.3f} m  |  view: {VIEW_NAMES[v]}",
                             font=rec_tools['font_s'], fill=(200, 200, 200, 255))
-                dr.text((12, 676), extra[0] if extra else cap[0], font=rec_tools['font'], fill=(255, 220, 80, 255) if not extra else extra[1])
+                dr.text((12, img.height - 44), extra[0] if extra else cap[0], font=rec_tools['font'], fill=(255, 220, 80, 255) if not extra else extra[1])
                 imgs[v] = img
                 rec['procs'][v].stdin.write(img.tobytes())
             tile = Image.new('RGB', (1920, 720))
             tile.paste(imgs['3q'], (0, 0))
-            tile.paste(imgs['side'].resize((640, 360)), (1280, 0))
-            tile.paste(imgs['head'].resize((640, 360)), (1280, 360))
+            if 'wrist' in imgs:                                    # opt-in (--views ...,wrist): 3q | head over left wrist camera
+                tile.paste(imgs['head'].resize((640, 360)), (1280, 0))
+                tile.paste(imgs['wrist'].resize((640, 400)).crop((0, 20, 640, 380)), (1280, 360))
+            else:
+                tile.paste(imgs['side'].resize((640, 360)), (1280, 0))
+                tile.paste(imgs['head'].resize((640, 360)), (1280, 360))
             rec['procs']['tiled'].stdin.write(tile.tobytes())
             rec['n'] += 1
             if rec['n'] in (1, 400):
@@ -374,9 +400,9 @@ def main():
                 set_matrix(stage.GetPrimAtPath(f'/World/{nm}'), Mm)
             for _ in range(8):
                 rec_tools['rep'].orchestrator.step(rt_subframes=1, delta_time=0.0, pause_timeline=False)
-            base_name = f"{args.mode}_{tname}{'_yaw180' if args.yaw180 else ''}"
+            base_name = f"graspgen_front_{tname}" if args.gg else f"{args.mode}_{tname}{'_yaw180' if args.yaw180 else ''}"
             vids = {}
-            for v, size, suffix in (('3q', '1280x720', '3q'), ('side', '1280x720', 'side'), ('head', '1280x720', 'head'), ('tiled', '1920x720', 'tiled')):
+            for v, size, suffix in [(v_, '%dx%d' % VSIZE[v_], v_) for v_ in VIEWS] + [('tiled', '1920x720', 'tiled')]:
                 out_mp4 = vdir / f'{base_name}_{suffix}.mp4'
                 vids[v] = str(out_mp4)
                 rec['procs'][v] = subprocess.Popen(['/usr/bin/ffmpeg', '-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', size, '-r', '30', '-i', '-',
@@ -483,6 +509,8 @@ def main():
             # ---- right arm
             trk['phase'] = '4_gripper_approach_clamp'
             t_pre = (t + 0.004 - 0.008) / 2.0
+            if args.gg:                                        # pre-open width of the plan (grasp not centred on the carton: tools/graspgen_front.pre_open_extra_gap)
+                t_pre = (plan['graspgen']['pre_open']['gap_mm'] / 1000.0 - 0.008) / 2.0
             say('gripper arm moves in front of the cabinet')
             for sg in plan['arms']['right']:
                 if sg['name'].startswith(('R0', 'R1')) and 'descend' not in sg['name'] and 'down' not in sg['name']:
@@ -501,6 +529,21 @@ def main():
             say('clamp (24.3 N per finger)')
             c_before_clamp = carton_pose()[0]
             close_profile(t_pre, tool_api.GRIP_CLOSE_Q, True)
+            gate = dict(ok=None, waited=0.0)
+            if args.gg:                                        # clamp gate: MEAN of both fingers >= 20 N within 3 s after the close profile (same as tests/study_parallel_preseat.py)
+                series = []
+                for k_ in range(int(3.0 / DT)):
+                    ef_ = art.get_measured_joint_efforts()[0]
+                    f_mean = 0.5 * (float(abs(ef_[il])) + float(abs(ef_[ir])))
+                    if k_ % 12 == 0:
+                        series.append([round(k_ * DT, 3), round(float((0.008 + art.get_joint_positions()[0][il] + art.get_joint_positions()[0][ir]) * 1000), 3), round(f_mean, 2)])
+                    if f_mean >= 20.0 and k_ * DT >= 0.0:
+                        gate.update(ok=True, waited=k_ * DT)
+                        break
+                    step(1)
+                else:
+                    gate.update(ok=False, waited=3.0)
+                gate['series_t_gap_mm_force_N'] = series
             step(int(0.5 / DT))
             qq_ = art.get_joint_positions()[0]
             gap = 0.008 + qq_[il] + qq_[ir]
@@ -508,6 +551,9 @@ def main():
             c_clamped = carton_pose()[0]
             S['4b_clamp'] = dict(gap_mm=float(gap * 1000), gap_error_mm=float((gap - t) * 1000), carton_shift_during_close_mm=float(np.linalg.norm(c_clamped - c_before_clamp) * 1000),
                                  finger_effort_N=float(abs(e[il])), ok=abs(gap - t) <= 0.001 and gap > 0.0085)
+            if args.gg:
+                S['4b_clamp'].update(finger_effort_N=0.5 * (float(abs(e[il])) + float(abs(e[ir]))), finger_effort_mean_of_both=True, finger_effort_left_N=float(abs(e[il])), finger_effort_right_N=float(abs(e[ir])),
+                                     force_gate_wait_s=gate['waited'], force_gate=gate, ok=abs(gap - t) <= 0.001 and gap > 0.0085 and gate['ok'] is True)
             rel_ref = rel_to_gripper()
             trk['phase'] = '6_extract_7_lift'
             say('gripper pulls the carton straight out')
@@ -614,7 +660,7 @@ def main():
 
     names = list(TARGETS) if args.targets == 'all' else args.targets.split(',')
     for tn in names:
-        if not (PLANS / f"{args.mode}_{tn}{'_yaw180' if args.yaw180 else ''}{args.plans_suffix}.json").exists():
+        if not (PLANS / (f'graspgen_front_{tn}.json' if args.gg else f"{args.mode}_{tn}{'_yaw180' if args.yaw180 else ''}{args.plans_suffix}.json")).exists():
             results['runs'].append(dict(target=tn, skipped='no feasible parking pose / plan'))
             continue
         try:

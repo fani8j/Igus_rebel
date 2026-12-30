@@ -171,9 +171,9 @@ def to_plan(cx, name, prm, tl, info, viol, slack):
     plan['events'] = events_for(info, prm)
     plan['times'] = {k: float(v) for k, v in info.items() if k.startswith('t_') or k == 'up_mm'}
     plan['t_end'] = float(max(info['t_left_home'], info['t_lift_end']) + 0.6)
-    plan['q_straddle_finger'] = L.finger_q_for_gap(0.016 + 2 * prm.get('straddle_m', L.STRADDLE_M))
+    plan['q_straddle_finger'] = L.finger_q_for_gap(L.pk.open_gap(L.T_CARTON + 2 * prm.get('straddle_m', L.STRADDLE_M)))
     plan['timeline_table'] = timeline_table(tl, info)
-    plan['spine_c'] = [float(cx.chk.c_rest[0]), float(cx.chk.c_rest[1] - 0.125), 0.0]
+    plan['spine_c'] = [float(cx.chk.c_rest[0]), float(cx.chk.c_rest[1] - L.CARTON_L / 2), 0.0]
     plan['recheck'] = dict(n_violations=len(viol), violations=viol[:12], dt_s=0.01, margins_m=cx.chk.margin,
                            min_slack_mm_by_rule={k: dict(slack_mm=round(v[0], 1), t=round(v[1], 2), left=v[2], right=v[3]) for k, v in sorted(slack.items())})
     plan['concept'] = dict(note='A1 pre-seat above (parallel arms); joint paths of topdown_T2_v7_single130.json re-timed; left retract = 30 mm + 120 mm aside (cabinet -X) + joint transit home valid for every right-extract state',

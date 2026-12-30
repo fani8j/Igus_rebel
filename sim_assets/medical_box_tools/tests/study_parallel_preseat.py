@@ -11,6 +11,7 @@ import argparse
 import json
 import os
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -75,10 +76,18 @@ def main():
     ap.add_argument('--scene', default='cabinet_robot_test_scene_v7.usda', help='scene USD in usd/ (default: the suction-tool-v7 scene)')
     ap.add_argument('--plans-suffix', default='', help='unused (kept for symmetry)')
     ap.add_argument('--left-only', action='store_true', help='press, vacuum, pull, release + suction arm home only; skip the gripper steps 4a..7 (the right arm stays at home). Default off = unchanged')
+    ap.add_argument('--views', default='3q,side,head', help="comma list of recorded views (opt-in; default 3q,side,head = unchanged output): 3q, side, head, wrist (left wrist Gemini 305 render camera as in tests/vision_sim_isaac.py: 1280x800, fx=fy=640)")
+    ap.add_argument('--head-real-k', action='store_true', help="head view: set the real Gemini 336 colour intrinsics (fx=fy=1037.817 at 1920x1080 -> 85 deg HFOV, clip 0.1..6 m, as vision_sim_isaac.py) on the camera prim for this session (default: the model's 94 deg HFOV camera)")
+    ap.add_argument('--clean', action='store_true', help='recorded views without the caption bar (for composed videos)')
+    ap.add_argument('--no-tiled', action='store_true', help='do not write the tiled video')
+    ap.add_argument('--save-frames-dir', default='', help="save a PNG of the wrist + head view at every plan event of kind 'scan_capture' (needs --record and the wrist / head views) into this directory")
+    ap.add_argument('--clamp-diag', action='store_true', help="opt-in diagnostics (default off = output unchanged): log in the result JSON ('clamp_diag') both finger efforts + positions, pad buffer efforts, the carton centre in the gripper frame (lateral offset along the finger axis) at gripper-in-place / clamped, the finger contact impulses, the first finger to touch the carton and the right-arm joint tracking error during the clamp window")
+    ap.add_argument('--vent-at-clamp', action='store_true', help='DIAGNOSTIC ONLY (default off): open the suction at the start of the gripper push instead of after the clamp is confirmed (tests whether the held suction pads steal clamp force)')
     ap.add_argument('--gui', action='store_true', help='show the run live in the Isaac Sim window (physics unchanged; not with --record)')
     ap.add_argument('--gui-speed', type=float, default=1.0, help='--gui playback speed vs real time (it cannot run faster than the physics)')
     ap.add_argument('--gui-hold', type=float, default=3.0, help='--gui: seconds to show the final pose of each target before the next one')
     ap.add_argument('--gui-close', action='store_true', help='--gui: exit after the last target instead of waiting for the window to be closed')
+    ap.add_argument('--realism', default='', help="opt-in (random-shelf benchmark): json with 'mass_factor' {carton name: factor} applied to mass + inertia and optional 'mu_cc' (carton dynamic friction, static + 0.05, combine mode unchanged) of the target-shelf cartons before physics starts; stored in the result")
     args = ap.parse_args()
     ARGS = args
     if args.gui and args.record:
@@ -139,16 +148,33 @@ def main():
             PhysxSchema.PhysxContactReportAPI.Apply(p).CreateThresholdAttr(0.0)
     print('robot rigid bodies', len(robot_bodies), 'arm collision bodies', len(arm_verts), flush=True)
     contacts = {}
+    DIAG = dict(step=0, imp={'left': np.zeros(3), 'right': np.zeros(3)}, impabs={'left': 0.0, 'right': 0.0}, first={}, tpath='')       # --clamp-diag only
 
     def on_contact(headers, data):
         for h in headers:
             a0, a1 = str(PhysicsSchemaTools.intToSdfPath(h.actor0)), str(PhysicsSchemaTools.intToSdfPath(h.actor1))
             contacts[(a0, a1)] = contacts.get((a0, a1), 0) + 1
+            if ARGS.clamp_diag and DIAG['tpath']:
+                for fa, ot in ((a0, a1), (a1, a0)):
+                    for side in ('left', 'right'):
+                        if fa.startswith(f'{GR_ROOT}/finger_{side}') and ot.startswith(DIAG['tpath']):
+                            DIAG['first'].setdefault(side, DIAG['step'])
+                            try:
+                                v = np.zeros(3)
+                                for j_ in range(h.contact_data_offset, h.contact_data_offset + h.num_contact_data):
+                                    im = data[j_].impulse
+                                    v += np.array([im[0], im[1], im[2]], float)
+                                    DIAG['impabs'][side] += float(np.linalg.norm([im[0], im[1], im[2]]))
+                                DIAG['imp'][side] += v
+                            except Exception:
+                                pass
     from omni.physx import get_physx_simulation_interface
     csub = get_physx_simulation_interface().subscribe_contact_report_events(on_contact)
     vdir = Path(args.video_dir)
     rec_tools = {}
-    VIEWS = ('3q', 'side', 'head')
+    VIEWS = tuple(v.strip() for v in args.views.split(',') if v.strip())
+    VSIZE = {v: (1280, 720) for v in VIEWS}
+    VSIZE['wrist'] = (1280, 800)
     if args.record:
         import subprocess
         import omni.replicator.core as rep
@@ -158,8 +184,28 @@ def main():
             cm.CreateFocalLengthAttr(fl)
             cm.CreateClippingRangeAttr(Gf.Vec2f(0.01, 100.0))
         HEADCAM = f'{U}/stand/gemini336L_camera_link/gemini336L_rgb'                  # real model camera: 94 deg HFOV (focal 16.785 mm / aperture 36 mm), 0.17 .. 20 m
-        cam_paths = {'3q': '/World/RecCam3Q', 'side': '/World/RecCamSide', 'head': HEADCAM}
-        rec_tools['rp'] = {v: rep.create.render_product(cam_paths[v], (1280, 720)) for v in VIEWS}
+        WRISTCAM = f'{SX_ROOT}/base/render_cam'
+        if args.head_real_k:                                                          # as tests/vision_sim_isaac.py (session only, nothing saved)
+            import charuco_calib_sim as cs_
+            hc_ = stage.GetPrimAtPath(HEADCAM)
+            Wh_, Hh_ = cs_.HEAD_CAM.size
+            hc_.GetAttribute('focalLength').Set(float(cs_.HEAD_CAM.K[0, 0] / Wh_ * 36.0))
+            hc_.GetAttribute('horizontalAperture').Set(36.0)
+            hc_.GetAttribute('verticalAperture').Set(float(36.0 * Hh_ / Wh_))
+            hc_.GetAttribute('clippingRange').Set(Gf.Vec2f(0.1, 6.0))
+        if 'wrist' in VIEWS:                                                          # exactly as tests/vision_sim_isaac.py: Gemini 305 colour optical frame of the tool, 1280x800, fx = fy = 640
+            import charuco_calib_sim as cs_
+            Mframe_ = Gf.Matrix4d(stage.GetPrimAtPath(f'{SX_ROOT}/wrist_camera_color_optical_frame').GetAttribute('xformOp:transform').Get())
+            Rx180_ = Gf.Matrix4d().SetRotate(Gf.Rotation(Gf.Vec3d(1, 0, 0), 180.0))
+            cm_ = UsdGeom.Camera.Define(stage, WRISTCAM)
+            UsdGeom.Xformable(cm_).AddTransformOp().Set(Rx180_ * Mframe_)
+            Ww_, Hw_ = cs_.WRIST_CAM.size
+            cm_.CreateFocalLengthAttr(10.0)
+            cm_.CreateHorizontalApertureAttr(10.0 * Ww_ / cs_.WRIST_CAM.K[0, 0])
+            cm_.CreateVerticalApertureAttr(10.0 * Hw_ / cs_.WRIST_CAM.K[0, 0])
+            cm_.CreateClippingRangeAttr(Gf.Vec2f(0.07, 2.0))
+        cam_paths = {'3q': '/World/RecCam3Q', 'side': '/World/RecCamSide', 'head': HEADCAM, 'wrist': WRISTCAM}
+        rec_tools['rp'] = {v: rep.create.render_product(cam_paths[v], VSIZE[v]) for v in VIEWS}
         rec_tools['ann'] = {}
         for v, rpd in rec_tools['rp'].items():
             a = rep.AnnotatorRegistry.get_annotator('rgb')
@@ -173,8 +219,11 @@ def main():
 
     def run_target(tname):
         shelf, box, which = TARGETS[tname]
-        h, l, t = BOX[box]
+        t_wall0 = time.time()
         plan = load_plan()
+        if plan.get('shelf_sections'):                                   # opt-in (shelf sections study): the plan names its own target carton (any shelf level)
+            shelf, box, which = plan['shelf'], plan['box'], plan['carton']
+        h, l, t = BOX[box]
         SEQ = plan['sequence']
         name, tpath, Mc = cab.pick(shelf, box, which)
         assert name == plan['carton'], (name, plan['carton'])
@@ -198,6 +247,21 @@ def main():
             jp = stage.GetPrimAtPath(f'{U}/Joints/{jn}')
             jp.GetAttribute('state:linear:physics:position').Set(float(v))
             jp.GetAttribute('drive:linear:physics:targetPosition').Set(float(v))
+        realism = None
+        if args.realism:
+            realism = json.load(open(args.realism))
+            for nm_, pth_, _M in cab.cartons[shelf]:
+                fac_ = float(realism['mass_factor'].get(nm_, 1.0))
+                pr_ = stage.GetPrimAtPath(pth_)
+                for an_ in ('physics:mass', 'physics:diagonalInertia'):
+                    at_ = pr_.GetAttribute(an_)
+                    at_.Set(at_.Get() * fac_)
+                if realism.get('mu_cc'):                                    # combine mode stays 'average': carton-carton = mu, the shelf ('min') rule is kept
+                    mp_ = stage.GetPrimAtPath(pth_ + '/Physics/cardboard')
+                    mp_.GetAttribute('physics:dynamicFriction').Set(float(realism['mu_cc']))
+                    mp_.GetAttribute('physics:staticFriction').Set(float(realism['mu_cc']) + 0.05)
+                if nm_ == name:
+                    realism['target_mass_kg'] = float(pr_.GetAttribute('physics:mass').Get())
         tool_api.set_vacuum_level(stage, SG, 50.0)
         co_phys, _ = tool_api.physical_limits(stage, SG)
         contacts.clear()
@@ -323,23 +387,30 @@ def main():
             for v, ann in rec_tools['ann'].items():
                 d = ann.get_data()
                 img = Image.fromarray(np.ascontiguousarray(d[..., :3]))
-                dr = ImageDraw.Draw(img, 'RGBA')
-                dr.rectangle([0, 668, 1280, 720], fill=(0, 0, 0, 150))
-                if args.header:
-                    dr.rectangle([0, 0, 1280, 64], fill=(0, 0, 0, 150))
-                    lf = lift_now()
-                    head = f"{args.mode.upper()}  |  shelf {shelf} (clear {cab.clear[shelf] * 1000:.0f} mm)  |  {box} {t * 1000:.0f} mm  |  vacuum -{M['vacuum_kpa']:.0f} kPa  |  {M['variant']}  |  {tname}"
-                    dr.text((12, 8), head, font=rec_tools['font_s'], fill=(255, 255, 255, 255))
-                    dr.text((12, 34), f"t = {step_i[0] / 240.0:5.1f} s  |  parking d = {plan['d'] * 1000:.0f} mm  |  lift = {lf:+.3f} m  |  view: {dict(zip(VIEWS, ('3/4 front-left', 'side close-up', 'head camera gemini336L_rgb')))[v]}",
-                            font=rec_tools['font_s'], fill=(200, 200, 200, 255))
-                dr.text((12, 676), extra[0] if extra else cap[0], font=rec_tools['font'], fill=(255, 220, 80, 255) if not extra else extra[1])
+                if args.save_frames_dir and extra is None and rec.get('save_tag') and v in ('wrist', 'head'):
+                    Path(args.save_frames_dir).mkdir(parents=True, exist_ok=True)
+                    img.save(Path(args.save_frames_dir) / f"{rec['save_tag']}_{v}.png")
+                if not args.clean:
+                    Wv, Hv = VSIZE[v]
+                    dr = ImageDraw.Draw(img, 'RGBA')
+                    dr.rectangle([0, Hv - 52, Wv, Hv], fill=(0, 0, 0, 150))
+                    if args.header:
+                        dr.rectangle([0, 0, 1280, 64], fill=(0, 0, 0, 150))
+                        lf = lift_now()
+                        head = f"{args.mode.upper()}  |  shelf {shelf} (clear {cab.clear[shelf] * 1000:.0f} mm)  |  {box} {t * 1000:.0f} mm  |  vacuum -{M['vacuum_kpa']:.0f} kPa  |  {M['variant']}  |  {tname}"
+                        dr.text((12, 8), head, font=rec_tools['font_s'], fill=(255, 255, 255, 255))
+                        dr.text((12, 34), f"t = {step_i[0] / 240.0:5.1f} s  |  parking d = {plan['d'] * 1000:.0f} mm  |  lift = {lf:+.3f} m  |  view: {dict(zip(('3q', 'side', 'head', 'wrist'), ('3/4 front-left', 'side close-up', 'head camera gemini336L_rgb', 'left wrist camera')))[v]}",
+                                font=rec_tools['font_s'], fill=(200, 200, 200, 255))
+                    dr.text((12, Hv - 44), extra[0] if extra else cap[0], font=rec_tools['font'], fill=(255, 220, 80, 255) if not extra else extra[1])
                 imgs[v] = img
                 rec['procs'][v].stdin.write(img.tobytes())
-            tile = Image.new('RGB', (1920, 720))
-            tile.paste(imgs['3q'], (0, 0))
-            tile.paste(imgs['side'].resize((640, 360)), (1280, 0))
-            tile.paste(imgs['head'].resize((640, 360)), (1280, 360))
-            rec['procs']['tiled'].stdin.write(tile.tobytes())
+            rec['save_tag'] = None
+            if 'tiled' in rec['procs']:
+                tile = Image.new('RGB', (1920, 720))
+                tile.paste(imgs['3q'], (0, 0))
+                tile.paste(imgs['side'].resize((640, 360)), (1280, 0))
+                tile.paste(imgs['head'].resize((640, 360)), (1280, 360))
+                rec['procs']['tiled'].stdin.write(tile.tobytes())
             rec['n'] += 1
             if rec['n'] in (1, 400):
                 pass
@@ -350,8 +421,14 @@ def main():
         def step(n=1):
             for _ in range(n):
                 art.set_joint_position_targets(tgt.reshape(1, -1))
+                DIAG['step'] = step_i[0] + 1
+                for sd_ in ('left', 'right'):
+                    DIAG['imp'][sd_] = np.zeros(3)
+                    DIAG['impabs'][sd_] = 0.0
                 sim.step(render=False)
                 step_i[0] += 1
+                if ARGS.clamp_diag and dg['on'] and step_i[0] % 2 == 0:
+                    diag_sample()
                 if step_i[0] % 3 == 0:                             # tracking error / effort bookkeeping (80 Hz)
                     qm = np.array(art.get_joint_positions()[0], float)
                     ef = np.array(art.get_measured_joint_efforts()[0], float)
@@ -365,6 +442,7 @@ def main():
                             fr = abs(ef[arm_idx[s][k]]) / efforts_lim[n_]
                             trk['eff'][n_] = max(trk['eff'].get(n_, 0.0), float(abs(ef[arm_idx[s][k]])))
                             trk['eff_seg'][kk_] = max(trk['eff_seg'].get(kk_, 0.0), float(fr))
+                    trk['lift_err'] = max(trk.get('lift_err', 0.0), float(abs(qm[lift_i] - tgt[lift_i])))
                 if step_i[0] % 6 == 0:
                     sample()
                 if rec['on'] and step_i[0] % 8 == 0:
@@ -420,6 +498,52 @@ def main():
         def rel_to_gripper():
             pw, Rg_ = gripper_frame()
             return Rg_.T @ (carton_pose()[0] - pw)
+        dg = dict(on=False, t0=None, rows=[], snaps={}, base0=None)
+
+        def finger_frame_x():
+            """x (finger closing axis, gripper base frame) of the two finger bodies and of the carton centre, metres"""
+            pw, Rg_ = gripper_frame()
+            out = {}
+            for sd_ in ('left', 'right'):
+                try:
+                    fp_ = link_pose(GR_ROOT + f'/finger_{sd_}')[0]
+                    out[sd_] = float((Rg_.T @ (fp_ - pw))[0])
+                except Exception:
+                    out[sd_] = None
+            rel = Rg_.T @ (carton_pose()[0] - pw)
+            return out, rel
+
+        def diag_snapshot(label):
+            if not args.clamp_diag:
+                return
+            fx, rel = finger_frame_x()
+            qq_ = art.get_joint_positions()[0]
+            mid = None if None in fx.values() else 0.5 * (fx['left'] + fx['right'])
+            dg['snaps'][label] = dict(t_sim=step_i[0] / 240.0 - 1.5, carton_in_gripper_frame_mm=(rel * 1000).tolist(), finger_body_x_mm={k_: (None if v is None else v * 1000) for k_, v in fx.items()},
+                                      pad_midpoint_x_mm=None if mid is None else mid * 1000, lateral_offset_nominal_centre_mm=float(rel[0] * 1000),
+                                      lateral_offset_vs_pad_midpoint_mm=None if mid is None else float((rel[0] - mid) * 1000),
+                                      finger_q_mm=dict(left=float(qq_[il] * 1000), right=float(qq_[ir] * 1000)), finger_tgt_mm=dict(left=float(tgt[il] * 1000), right=float(tgt[ir] * 1000)),
+                                      suction=tool_api.suction_status(iface, SG), carton_pos_m=carton_pose()[0].tolist())
+
+        def diag_sample():
+            tcl = step_i[0] / 240.0 - 1.5 - dg['t0']
+            if tcl > 3.6:
+                dg['on'] = False
+                return
+            ef = np.array(art.get_measured_joint_efforts()[0], float)
+            qm = np.array(art.get_joint_positions()[0], float)
+            fx, rel = finger_frame_x()
+            pw, Rg_ = gripper_frame()
+            if dg['base0'] is None:
+                dg['base0'] = pw.copy()
+            fl = (Rg_.T @ (DIAG['imp']['left'] / DT))[0]
+            fr = (Rg_.T @ (DIAG['imp']['right'] / DT))[0]
+            dg['rows'].append(dict(t=round(tcl, 4), q_l_mm=round(float(qm[il] * 1000), 4), q_r_mm=round(float(qm[ir] * 1000), 4), eff_l_N=round(float(ef[il]), 3), eff_r_N=round(float(ef[ir]), 3),
+                                   pad_eff_N=[round(float(ef[d_]), 3) for d_ in pad_dofs], carton_rel_mm=[round(float(x * 1000), 3) for x in rel],
+                                   finger_x_mm=[None if fx[k_] is None else round(fx[k_] * 1000, 3) for k_ in ('left', 'right')],
+                                   contact_Fx_N=dict(left=round(float(fl), 3), right=round(float(fr), 3)), contact_Fabs_N=dict(left=round(DIAG['impabs']['left'] / DT, 3), right=round(DIAG['impabs']['right'] / DT, 3)),
+                                   right_arm_jerr_rad=[round(float(qm[j_] - tgt[j_]), 6) for j_ in arm_idx['right']], gripper_base_shift_mm=[round(float(x * 1000), 3) for x in (pw - dg['base0'])],
+                                   suction=tool_api.suction_status(iface, SG)))
         S = M['steps']
         if args.record:
             import subprocess
@@ -432,7 +556,8 @@ def main():
                 rec_tools['rep'].orchestrator.step(rt_subframes=1, delta_time=0.0, pause_timeline=False)
             base_name = f"parallel_{tname}_{plan['variant']}{args.tag}"
             vids = {}
-            for v, size, suffix in (('3q', '1280x720', '3q'), ('side', '1280x720', 'side'), ('head', '1280x720', 'head'), ('tiled', '1920x720', 'tiled')):
+            tiled_ok = all(v in VIEWS for v in ('3q', 'side', 'head')) and not args.no_tiled
+            for v, size, suffix in [(v_, '%dx%d' % VSIZE[v_], v_) for v_ in VIEWS] + ([('tiled', '1920x720', 'tiled')] if tiled_ok else []):
                 out_mp4 = vdir / f'{base_name}_{suffix}.mp4'
                 vids[v] = str(out_mp4)
                 rec['procs'][v] = subprocess.Popen(['/usr/bin/ffmpeg', '-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', size, '-r', '30', '-i', '-',
@@ -491,13 +616,33 @@ def main():
                     n_ += cnt
             return n_
 
+        def finger_forces():
+            ef_ = art.get_measured_joint_efforts()[0]
+            return float(abs(ef_[il])), float(abs(ef_[ir]))
+
         def finger_force():
-            return float(abs(art.get_measured_joint_efforts()[0][il]))
+            # clamp force = MEAN of both fingers (operator 2026-12-15). One drive + mimic: left + right = 2 x 24.3 N; while the suction still
+            # holds the carton it takes a side load, which splits the force unevenly (L4 left: 19.1 / 29.5 N), so one finger alone is not the grip force.
+            # The real LEHF20 also reports one pushing force for the gripper, not per finger.
+            fl_, fr_ = finger_forces()
+            return 0.5 * (fl_ + fr_)
 
         def handle(e):
             kd = e['kind']
             sim_ev_t[f"{kd}@{e['t']:.2f}"] = step_i[0] / 240.0 - 1.5
-            if kd == 'label':
+            if kd == 'scan_capture':                                    # scan plans only: save the wrist + head frame of the next recorded frame
+                if rec['on'] and args.save_frames_dir:
+                    rec['save_tag'] = e['tag']
+                    from pxr import Usd as _Usd
+                    xf_ = lambda pth: np.array(UsdGeom.Xformable(stage.GetPrimAtPath(pth)).ComputeLocalToWorldTransform(_Usd.TimeCode.Default())).T
+                    T_iw_robot = xf_('/World/D200')
+                    Dflip = np.diag([1.0, -1.0, -1.0, 1.0])
+                    qm_ = np.array(art.get_joint_positions()[0], float)
+                    rec.setdefault('scan_log', []).append(dict(tag=e['tag'], t_plan=e['t'], t_sim=step_i[0] / 240.0 - 1.5, lift_m=lift_now(), q_left_meas=qm_[arm_idx['left']].tolist(), q_left_cmd=tgt[arm_idx['left']].tolist(),
+                                                               T_robot_cam_wrist=(np.linalg.inv(T_iw_robot) @ xf_(f'{SX_ROOT}/base/render_cam') @ Dflip).tolist(),
+                                                               T_robot_cam_head=(np.linalg.inv(T_iw_robot) @ xf_(f'{U}/stand/gemini336L_camera_link/gemini336L_rgb') @ Dflip).tolist(), T_iw_robot=T_iw_robot.tolist()))
+                    meas.setdefault('scan', []).append(rec['scan_log'][-1])
+            elif kd == 'label':
                 say(e['text'])
                 trk['phase'] = f"{len(trk['clr_phase']) + 2}_{e['text'][:22]}"
             elif kd == 'check_press':
@@ -530,6 +675,7 @@ def main():
                 S['4a_approach'] = dict(carton_shift_mm=float(np.linalg.norm(c_app - meas['c_pull']) * 1000), neighbour_disp_mm=trk['nb_disp'] * 1000, gripper_carton_contacts_before_clamp=contacts_gr_target(),
                                         ok=np.linalg.norm(c_app - meas['c_pull']) < 0.002 and contacts_gr_target() == 0)
                 tl_states.append(carton_state('gripper in place (before clamp)'))
+                diag_snapshot('gripper_in_place')
                 meas['c_before_clamp'] = c_app
             elif kd == 'gate_clamp':
                 gate.update(active=True, since=step_i[0] / 240.0)
@@ -538,8 +684,10 @@ def main():
                 gap = 0.008 + qq_[il] + qq_[ir]
                 c_clamped = carton_pose()[0]
                 S['4b_clamp'] = dict(gap_mm=float(gap * 1000), gap_error_mm=float((gap - t) * 1000), carton_shift_during_close_mm=float(np.linalg.norm(c_clamped - meas['c_before_clamp']) * 1000),
-                                     finger_effort_N=finger_force(), force_gate_wait_s=gate['waited'], ok=abs(gap - t) <= 0.001 and gap > 0.0085 and gate['ok'] is True)
+                                     finger_effort_N=finger_force(), finger_effort_mean_of_both=True,
+                                     finger_effort_left_N=finger_forces()[0], finger_effort_right_N=finger_forces()[1], force_gate_wait_s=gate['waited'], ok=abs(gap - t) <= 0.001 and gap > 0.0085 and gate['ok'] is True)
                 tl_states.append(carton_state('clamped'))
+                diag_snapshot('clamped')
                 trk['phase'] = '5_vent'
             elif kd == 'suction_open':
                 say('vent: suction off after the clamp is confirmed')
@@ -567,9 +715,10 @@ def main():
             elif kd == 'check_lift':
                 cz2 = float(carton_pose()[0][2])
                 rel2 = rel_to_gripper()
-                S['7_lift50'] = dict(carton_rise_mm=float((cz2 - meas['cz0']) * 1000), slip_mm_total=float(np.linalg.norm(rel2 - meas['rel_ref']) * 1000), carton_rotation_deg=trk['tgt_tilt'],
+                lift_mm = (plan['lift_events'][-1]['lift_to'] - plan['lift_events'][-1]['lift_from']) * 1000          # 50, or the plan's own lift (MEDBOX_LIFT_MM); same +-2 mm
+                S['7_lift50'] = dict(lift_planned_mm=float(lift_mm), carton_rise_mm=float((cz2 - meas['cz0']) * 1000), slip_mm_total=float(np.linalg.norm(rel2 - meas['rel_ref']) * 1000), carton_rotation_deg=trk['tgt_tilt'],
                                      carton_rotation_final_deg=angle_between(cq0, carton_pose()[1]),
-                                     ok=abs((cz2 - meas['cz0']) * 1000 - 50.0) <= 2.0 and np.linalg.norm(rel2 - meas['rel_ref']) < 0.002 and trk['tgt_tilt'] < 5.0 and angle_between(cq0, carton_pose()[1]) < 5.0)
+                                     ok=abs((cz2 - meas['cz0']) * 1000 - lift_mm) <= 2.0 and np.linalg.norm(rel2 - meas['rel_ref']) < 0.002 and trk['tgt_tilt'] < 5.0 and angle_between(cq0, carton_pose()[1]) < 5.0)
                 tl_states.append(carton_state('lifted 50 mm'))
                 meas['t_lift_sim'] = step_i[0] / 240.0 - 1.5
             elif kd == 'check_left_home':
@@ -603,9 +752,19 @@ def main():
                     fin['k'] = 0
                     if push:
                         meas['t_clamp_start_sim'] = step_i[0] / 240.0 - 1.5
+                        if args.clamp_diag:
+                            dg.update(on=True, t0=meas['t_clamp_start_sim'])
+                            DIAG['tpath'] = tpath
+                            diag_snapshot('clamp_start')
+                        if args.vent_at_clamp:
+                            tool_api.suction_open(iface, SG)
+                            meas['vent_early_sim'] = step_i[0] / 240.0 - 1.5
             if fin['k'] < len(fin['prof']):
                 tgt[il] = tgt[ir] = fin['prof'][fin['k']]
                 fin['k'] += 1
+            for ss_ in plan.get('slider_segments', []):                 # opt-in (frontal scan plans): left slider trajectory, piecewise linear (t relative to the segment start)
+                if tp >= ss_['start']:
+                    tgt[sl_i] = float(np.interp(tp - ss_['start'], ss_['t'], ss_['s']))
             for le in plan['lift_events']:
                 if tp >= le['t0']:
                     x_ = min((tp - le['t0']) / le['T'], 1.0)
@@ -634,10 +793,26 @@ def main():
         M['timeline_meas'] = dict(meas={k_: v for k_, v in meas.items() if k_.startswith('t_')}, gate_clamp_wait_s=gate['waited'], plan_times=plan['times'], plan_t_end=t_end, sim_event_times=sim_ev_t,
                                   cycle_plan_s=plan['times']['t_lift_end'], cycle_sim_s=(plan['times']['t_lift_end'] + gate['waited']), left_home_sim_s=meas.get('t_left_home_sim'))
         M['plan_variant'] = plan['variant']
+        if plan.get('scan'):
+            M['lift_tracking_error_max_m'] = trk.get('lift_err')
+        if rec.get('scan_log'):
+            M['scan_captures'] = rec['scan_log']
         M['plan_params'] = plan['params']
         if plan.get('perturb'):
             M['perturb'] = plan['perturb']
+        if args.clamp_diag:
+            rows = dg['rows']
+            tail = [r_ for r_ in rows if r_['t'] >= 1.2 and r_['t'] <= 2.4]
+            mean = lambda xs: float(np.mean(xs)) if xs else None
+            M['clamp_diag'] = dict(snapshots=dg['snaps'], first_finger_to_touch_step={k_: (v / 240.0 - 1.5) for k_, v in DIAG['first'].items()},
+                                   first_finger_to_touch=(min(DIAG['first'], key=DIAG['first'].get) if DIAG['first'] else None),
+                                   plateau_1p2_2p4s=dict(eff_l_N=mean([r_['eff_l_N'] for r_ in tail]), eff_r_N=mean([r_['eff_r_N'] for r_ in tail]), pad_eff_N=[mean([r_['pad_eff_N'][i_] for r_ in tail]) for i_ in range(3)] if tail else None,
+                                                         contact_Fx_left_N=mean([r_['contact_Fx_N']['left'] for r_ in tail]), contact_Fx_right_N=mean([r_['contact_Fx_N']['right'] for r_ in tail]),
+                                                         carton_rel_x_mm=mean([r_['carton_rel_mm'][0] for r_ in tail])),
+                                   vent_at_clamp=bool(args.vent_at_clamp), rows=rows)
         M['side_force_N'] = args.side_force
+        if args.vent_at_clamp:
+            M['vent_at_clamp'] = True
         M['mu_cc'] = args.mu_cc or None
         M['carton_states'] = tl_states
 
@@ -702,6 +877,10 @@ def main():
         M['carton_tilt_x_min_deg'] = trk['tilt_x_min']
         M['plan_recheck'] = plan.get('recheck', {}).get('n_violations')
         M['success'] = all(v.get('ok', True) for v in S.values()) and not unexpected
+        if os.environ.get('MEDBOX_GEOM'):                                    # opt-in (random-shelf benchmark): older results keep their keys
+            M['wall_s'] = round(time.time() - t_wall0, 1)
+        if realism:
+            M['realism'] = {k_: v_ for k_, v_ in realism.items()}
         if rec['on']:
             failed = [k for k, v in S.items() if not v.get('ok', True)] + (['contacts'] if unexpected else [])
             card = (('RESULT: SUCCESS  (' + ('suction steps only, ' if args.left_only else 'all steps OK, ') + 'no unexpected contact)'), (120, 255, 120, 255)) if M['success'] else ('RESULT: FAIL  ' + ', '.join(failed), (255, 110, 110, 255))

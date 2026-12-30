@@ -126,7 +126,7 @@ def build_keys(W, cfg):
     y_rear0 = cy + l / 2 - P
     y_stop = min(W.cab.boxes[f'Shelf_0{W.shelf}'][0][1], cy - l / 2) - D_MARGIN              # rear end 12 mm in front of the shelf front edge (shelf front 0.05, neighbours' spines 0.07)
     D = max(0.0, y_rear0 - y_stop)
-    return dict(Rc=Rc, fin=fin, pre=pre, ext=fin + np.array([0.0, -D, 0.0]), D=D, top=top, spine_p=spine_p, t_pre=pk.finger_q(t + 0.004), t_cl=pk.finger_q(t))
+    return dict(Rc=Rc, fin=fin, pre=pre, ext=fin + np.array([0.0, -D, 0.0]), D=D, top=top, spine_p=spine_p, t_pre=pk.finger_q(pk.open_gap(t + 0.004)), t_cl=pk.finger_q(t))
 
 
 def obb_cab(P_c, c, half):

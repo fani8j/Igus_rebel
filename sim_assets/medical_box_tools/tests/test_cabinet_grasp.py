@@ -24,6 +24,8 @@ SHOTS = Path('/media/farhan/My Passport/igus_nvidia/sim_assets_ext/cabinet_grasp
 SHOTS.mkdir(parents=True, exist_ok=True)
 BOX = {'agent_monorail': (0.230, 0.250, 0.015), 'angiolite': (0.240, 0.250, 0.016), 'accuforce': (0.220, 0.250, 0.016),
        'ultimaster_nagomi': (0.250, 0.295, 0.016), 'conqueror_nc_pro': (0.230, 0.250, 0.012)}          # height, length, thickness (m), boxes.yaml
+if os.environ.get('MEDBOX_GEOM'):                    # opt-in (random-shelf benchmark): carton dims of a generated layout
+    BOX.update({k: tuple(v) for k, v in json.load(open(os.environ['MEDBOX_GEOM']))['carton_dims_m_h_l_t'].items()})
 TARGETS = {   # name: (shelf, box, which in group)
     'T1': (1, 'ultimaster_nagomi', 'mid'), 'T2': (2, 'accuforce', 'mid'), 'T3': (3, 'agent_monorail', 'mid'), 'T4': (3, 'conqueror_nc_pro', 'mid'),
     'T5': (4, 'angiolite', 'mid'), 'T6': (5, 'agent_monorail', 'mid'), 'T7': (6, 'accuforce', 'mid'), 'T8': (6, 'conqueror_nc_pro', 'mid'),
@@ -93,6 +95,8 @@ class Cabinet:
 
     def pick(self, shelf, box, which):
         items = self.cartons[shelf]
+        if which not in ('mid', 'first', 'last'):                       # opt-in (shelf sections study): `which` = the name of one carton
+            return next(it for it in items if it[0] == which)
         idx = [i for i, it in enumerate(items) if it[0].rsplit('_', 1)[0] == box]
         # group = consecutive in x order
         order = sorted(idx, key=lambda i: items[i][2][0, 3])

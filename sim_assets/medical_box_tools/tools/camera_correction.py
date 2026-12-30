@@ -53,7 +53,32 @@ def right_E(W, ev, cal_right):
     return E
 
 
-def correct(ctx, K, B, pose, est, spine_c, cal_right=None, pad_shift=0.0, log=print):
+def stage_pose(ctx):
+    """world TCP pose of the capture stage (end of L0 = start of L0b) of the nominal plan"""
+    seqL = pk.build_all(ctx.W, 'front', L.P_PULL)[1]['left']
+    return next(s for s in seqL if s.name.split()[0] == 'L0b').T0.copy()
+
+
+def waiting_pose(ctx, K, B):
+    """world TCP pose of the right arm waiting pose S of the nominal plan"""
+    up = int(round(B_up(B)))
+    return ctx.W.T_world(K['Rc'], K['pre'] + np.array([0, 0, up / 1000.0]))
+
+
+def stage_for_estimate(ctx, pose, est, spine_c, q_stage):
+    """joint solution of the capture stage moved by a scan estimate (refinement stop placed at the estimate): returns (q, reason); fail closed on a gate / IK problem"""
+    if abs(est['lateral']) > GATE['lat'] or abs(est['depth']) > GATE['depth'] or abs(est['height']) > GATE['height'] or abs(est['yaw']) > GATE['yaw'] or not all(np.isfinite([est['lateral'], est['depth'], est['height'], est['yaw']])):
+        return None, 'estimate outside the gate (fail closed)'
+    ev = ctx.ev(pose['lift'], pose['sl'], pose['sr'], None)
+    T0 = stage_pose(ctx)
+    T1 = world_G(ctx.W, est, spine_c) @ T0
+    qq, ok, why, mj = ev.ik_path('left', T0, T1, np.asarray(q_stage, float))
+    if not ok:
+        return None, why
+    return np.array(qq[-1]), ''
+
+
+def correct(ctx, K, B, pose, est, spine_c, cal_right=None, pad_shift=0.0, log=print, T_stage=None, T_S=None):
     t0 = time.time()
     W, R = ctx.W, ctx.R
     ev = ctx.ev(pose['lift'], pose['sl'], pose['sr'], None)
@@ -89,7 +114,7 @@ def correct(ctx, K, B, pose, est, spine_c, cal_right=None, pad_shift=0.0, log=pr
         return d
     # ---------------- left (after the capture at the end of L0)
     q = B['L0']['q'][-1]
-    T_stage = by['L0b'].T0
+    T_stage = by['L0b'].T0 if T_stage is None else T_stage          # opt-in: the arm waits at a stage moved by the scan estimate
     seq = [('L0b', by['L0b'].T0, G @ by['L0b'].T1, np.eye(4)), ('L1', None, G @ by['L1'].T1, shift_pad), ('L3', None, G @ by['L3'].T1, shift_pad)]
     Tcur = T_stage
     for nm, _, T1, sh in seq:
@@ -116,7 +141,7 @@ def correct(ctx, K, B, pose, est, spine_c, cal_right=None, pad_shift=0.0, log=pr
     up = int(round(B_up(B)))
     qup = np.asarray(B['UP'][up]['qs'])
     qS = np.vstack([B['R0']['q'][-1:], qup])[-1]
-    T_S = Tw(K['pre'] + np.array([0, 0, up / 1000.0]))
+    T_S = Tw(K['pre'] + np.array([0, 0, up / 1000.0])) if T_S is None else T_S      # opt-in: the right arm waits at a waiting pose moved by the scan estimate
     Tpre = E @ G @ Tw(K['pre'])
     Tfin = E @ G @ Tw(K['fin'])
     Text = E @ G @ Tw(K['ext'])

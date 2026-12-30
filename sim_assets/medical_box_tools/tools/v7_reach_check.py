@@ -32,6 +32,7 @@ sys.path.insert(0, str(HERE))
 import parking as pk  # noqa: E402
 import parking_study as ps  # noqa: E402
 import robot_kin as rk  # noqa: E402
+import suction_variant  # noqa: E402
 import angled_suction_study as asu  # noqa: E402
 import regress_tool_variant as rtv  # noqa: E402
 
@@ -39,7 +40,7 @@ OUT = HERE.parent / 'tests' / 'results'
 JSON = OUT / 'v7_reach_check.json'
 SCRATCH = Path('/home/farhan/.cache_medicine_scratch')
 BASE_URDF = SCRATCH / 'medicine.urdf'
-V7_URDF = SCRATCH / 'medicine_v7.urdf'
+V7_URDF = suction_variant.URDF                          # medicine_v7.urdf; opt-in MEDBOX_SUCTION=v8
 V7_DIR = Path('/home/farhan/orca/workspaces/igus_rebel_ros2/box-3d/cad/medical_box_tooling_v1/suction_tool_v7')
 XACRO = V7_DIR / 'urdf' / 'left_suction_tool.urdf.xacro'
 REGRESSION = ['T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'E1']
@@ -62,6 +63,7 @@ def make_urdf():
     end_marker = '<child link="arm_left_pad_3_suction_frame"/>'
     b = txt.index('</joint>', txt.index(end_marker)) + len('</joint>')
     new = txt[:a] + body.rstrip() + txt[b:]
+    assert suction_variant.NAME == 'v7', 'make_urdf builds the v7 model only'
     V7_URDF.write_text(new)
     r = subprocess.run(['check_urdf', str(V7_URDF)], capture_output=True, text=True, env=env)
     return r.returncode == 0, (r.stdout + r.stderr)[-600:]

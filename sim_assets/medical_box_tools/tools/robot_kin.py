@@ -8,6 +8,7 @@ Frames: cabinet frame C (X across, Y into the cabinet, front at y = 0, Z up) -> 
 """
 import json
 import math
+import os
 from pathlib import Path
 
 import numpy as np
@@ -27,6 +28,9 @@ LEFT_TCP, RIGHT_TCP = 'arm_left_suction_tcp_compressed', 'arm_right_gripper_tcp'
 GRIP_TCP, GRIP_STOP, G_NOM = 0.1932, 0.1675, 0.004
 BOX_DIMS = {'agent_monorail': (0.230, 0.250, 0.015), 'angiolite': (0.240, 0.250, 0.016), 'accuforce': (0.220, 0.250, 0.016),
             'ultimaster_nagomi': (0.250, 0.295, 0.016), 'conqueror_nc_pro': (0.230, 0.250, 0.012)}
+GEOM_ENV = os.environ.get('MEDBOX_GEOM')   # opt-in (random-shelf benchmark): a cabinet_geometry.json that replaces the default cabinet and adds its carton dims; unset = unchanged
+if GEOM_ENV:
+    BOX_DIMS.update({k: tuple(v) for k, v in json.load(open(GEOM_ENV))['carton_dims_m_h_l_t'].items()})
 
 
 def rpy_R(r, p, y):
@@ -57,6 +61,9 @@ def rot_err(R1, R2):
     """angle (rad) of R1^T R2"""
     c = (np.trace(R1.T @ R2) - 1) / 2
     return math.acos(max(-1.0, min(1.0, c)))
+
+
+FULL_TOOL_LINKS = ('arm_left_suction_tool', 'arm_right_gripper_base', 'arm_right_finger_left', 'arm_right_finger_right')
 
 
 class Robot:
@@ -221,6 +228,31 @@ class Robot:
             P = np.vstack([np.asarray(hull.vertices), hull.sample(max(60, int(hull.area / 0.0004)))])
         return P @ T[:3, :3].T + T[:3, 3]
 
+    def _outline(self, link):
+        """all hull corners + points every 1.5 mm on the hull edges of the link's collision meshes (link frame)"""
+        out = [np.zeros((0, 3))]
+        for c in self.link[link].collisions:
+            if type(c.geometry).__name__ in ('Box', 'Cylinder'):
+                continue                                                         # _geom_points already covers these on a fixed grid
+            fn = c.geometry.filename
+            if fn.startswith('file://'):
+                fn = fn[len('file://'):]
+            else:
+                pk, rel = fn[len('package://'):].split('/', 1)
+                fn = str(PKG[pk] / rel)
+            m = trimesh.load(fn, force='mesh')
+            sc = getattr(c.geometry, 'scale', None)
+            V = np.asarray(m.vertices, float) * (np.asarray(sc, float) if sc is not None else 1.0)
+            h = trimesh.Trimesh(V, m.faces).convex_hull
+            P = [np.asarray(h.vertices)]
+            for a, b in h.vertices[h.edges_unique]:
+                n = int(np.linalg.norm(b - a) / 0.0015)
+                if n > 1:
+                    P.append(a + (b - a) * np.linspace(0, 1, n + 1)[1:-1, None])
+            T = Tmat(rpy_R(*c.origin.rpy), c.origin.xyz) if c.origin is not None else np.eye(4)
+            out.append(np.vstack(P) @ T[:3, :3].T + T[:3, 3])
+        return np.vstack(out)
+
     def col_points(self, link):
         """sample points of the link's collision geometry in the link frame (cached; thinned to <= 1500)"""
         if link in self._col:
@@ -230,6 +262,10 @@ class Robot:
             T = Tmat(rpy_R(*c.origin.rpy), c.origin.xyz) if c.origin is not None else np.eye(4)
             pts.append(self._geom_points(c.geometry, T))
         P = np.vstack(pts) if pts else np.zeros((0, 3))
+        if os.environ.get('MEDBOX_FULL_TOOL') and link in FULL_TOOL_LINKS:      # opt-in: full outline of the tool (random, thinned points can miss the closest corner by a few mm)
+            P = np.vstack([P, self._outline(link)])
+            self._col[link] = P = P[np.unique(np.floor(P / 0.002).astype(int), axis=0, return_index=True)[1]]
+            return P
         if len(P) > 1500:
             P = P[np.random.default_rng(0).choice(len(P), 1500, replace=False)]
         self._col[link] = P
@@ -265,8 +301,8 @@ class Robot:
 
 # -------------------------------------------------------------------- cabinet / obstacles
 class Cabinet:
-    def __init__(self, path=HERE.parent / 'data' / 'cabinet_geometry.json'):
-        d = json.load(open(path))
+    def __init__(self, path=None):
+        d = json.load(open(path or GEOM_ENV or HERE.parent / 'data' / 'cabinet_geometry.json'))
         self.boxes = {k: (np.array(v[0]), np.array(v[1])) for k, v in d['boxes'].items()}
         self.cartons = d['cartons']
         self.shelf_top = {k: self.boxes[f'Shelf_0{k}'][1][2] for k in range(1, 8)}
@@ -274,6 +310,8 @@ class Cabinet:
 
     def pick(self, shelf, box, which):
         items = [it for it in self.cartons[f'Shelf_0{shelf}']]
+        if which not in ('mid', 'first', 'last'):                       # opt-in (shelf sections study): `which` = the name of one carton
+            return next(it for it in items if it['name'] == which)
         order = sorted([i for i, it in enumerate(items) if it['box'] == box], key=lambda i: items[i]['c'][0])
         i = {'mid': order[len(order) // 2], 'first': order[0], 'last': order[-1]}[which]
         return items[i]
@@ -341,11 +379,52 @@ class World:
         """min distance of world points P to each static obstacle group: dict name -> min dist"""
         Pc = (P - self.t) @ self.R               # world -> cabinet frame
         res = {}
+        if GEOM_ENV and len(self.static) > 40:
+            return self._static_dist_culled(Pc, skip)
         for name, (c, half) in self.static.items():
             if name in skip:
                 continue
             res[name] = float(obb_dist_pts(Pc, c, np.eye(3), half).min())
         return res
+
+    def _static_dist_culled(self, Pc, skip=(), chunk=48):
+        """hundreds of single-carton blocks (GEOM_ENV only).  The points are cut into consecutive (spatially compact) chunks; a (chunk, block) pair is only evaluated when its bounding-box lower bound is below the
+        best distance of the block's group ('cab:' / 'carton:').  The group minimum (all that the callers read) is exact; a block that was not fully evaluated reports a value >= that minimum (checked against the plain loop)."""
+        if not hasattr(self, '_blo'):
+            self._names = list(self.static)
+            self._bc = np.array([self.static[k][0] for k in self._names])
+            self._bh = np.array([self.static[k][1] for k in self._names])
+            self._blo, self._bhi = self._bc - self._bh, self._bc + self._bh
+            self._cab = np.array([k.startswith('cab:') for k in self._names])
+        starts = np.arange(0, len(Pc), chunk)
+        lo, hi = np.minimum.reduceat(Pc, starts, axis=0), np.maximum.reduceat(Pc, starts, axis=0)
+        gap = np.maximum(np.maximum(self._blo[None] - hi[:, None], lo[:, None] - self._bhi[None]), 0.0)
+        lbm = np.sqrt(np.einsum('ijk,ijk->ij', gap, gap))                           # chunks x blocks
+        lb = lbm.min(axis=0)
+        val = lb.copy()
+        idx = np.minimum(starts[:, None] + np.arange(chunk)[None], len(Pc) - 1)     # chunks x chunk (the last chunk repeats the last point)
+        use = np.array([k not in skip for k in self._names]) if skip else np.ones(len(lb), bool)
+        for group in (self._cab & use, ~self._cab & use):
+            if not group.any():
+                continue
+            ids = np.flatnonzero(group)
+            i0 = ids[np.argmin(lb[ids])]
+            best = float(obb_dist_pts(Pc, self._bc[i0], np.eye(3), self._bh[i0]).min())
+            val[i0] = best
+            done = np.zeros((len(starts), len(ids)), bool)
+            for limit in (min(best, float(lb[i0]) + 0.02), None):                   # first the nearest pairs (tightens `best`), then every pair still below it
+                ci, k = np.nonzero((lbm[:, ids] < (best if limit is None else limit)) & ~done)
+                if not len(ci):
+                    continue
+                done[ci, k] = True
+                bi = ids[k]
+                d = np.maximum(np.abs(Pc[idx[ci]] - self._bc[bi][:, None]) - self._bh[bi][:, None], 0.0)
+                d = np.sqrt(np.einsum('ijk,ijk->ij', d, d)).min(axis=1)
+                first = bi[val[bi] == lb[bi]]                                       # a block's lower bound is replaced by what is evaluated
+                val[first] = np.inf
+                np.minimum.at(val, bi, d)
+                best = min(best, float(d.min()))
+        return {k: float(val[i]) for i, k in enumerate(self._names) if use[i]}
 
     def carton_dist(self, P, pull):
         """distance of world points to the (pulled) target carton: box in cabinet frame, centre shifted by -pull in y"""

@@ -325,6 +325,17 @@ Each target's final pose is shown for `--gui-hold` s (default 3); the last one s
 Physics is unchanged: the window is redrawn with `SimulationContext.render()` between `sim.step(render=False)` calls (`GuiViewer` in `tests/isaac_common.py`); T5 front and T1 closest
 gave results identical to the headless runs (2026-10-20). Results go to `*_gui.json` so the headless files are not overwritten. Not combinable with `--record`. Details: `REPRODUCE.md`.
 
+## MoveIt check of the S60 sample pick (`tools/moveit_sample_pick.py`, `launch/medicine_grasp_v7.launch.py`)
+
+Plan-only MoveIt (Humble, mock hardware, isolated ROS domain) check of the operating plan `data/plans/topdown_T2_v7_single130_parallel_safe_S60.json`: the stocked cabinet, the cartons next to the target and the target
+are put into the planning scene (15 `cabinet_<part>`, 68 individual `neighbour_<carton>`, 14 `stock_*` lumps, `target_carton`), the first sample pick is planned segment by segment (OMPL for transits and the finger / lift
+motions, `/compute_cartesian_path` with `avoid_collisions`, fraction 1.0 for the straight moves) with scoped allowances (suction tool <-> target for press / pull, finger links <-> target while clamped, the target attached
+to the tool for the pull and to the gripper for clamp / extract / lift), and the timeline of both arms + lift + fingers (dt 0.04 s) is run through `/check_state_validity`. The launch file loads the plan's robot model
+`.cache_medicine_scratch/medicine_v7.urdf` with the installed config package. Results: `tests/results/moveit_sample_pick_T2.{json,md}`; how to run it: `REPRODUCE.md` section 5b.
+
+## Planner comparison for the T2 sample pick: MoveIt improved (C) vs cuMotion / cuRobo (D), previous planner (A) as reference
+`tests/results/planner_compare_T2.{md,json}`: same S60 re-timing and shared straight contact segments, only the free-space transits L0 / R0 / L6 differ. C = Pilz PTP (always collides) then OMPL with link padding + other-arm validation, best of 10; D = cuRobo `MotionGen` direct route (the MoveIt cumotion plugin was judged unsuitable, see the md); both pass the own checker, MoveIt validity and the Isaac nominal run. Video / stills: `/media/farhan/My Passport/igus_nvidia/scratch_usd/videos/moveit_compare_20261203/planner_compare_T2.*`. The first MoveIt contender B (OMPL, padding 0) was archived there (`archive_B_moveit_ompl/`, ARCHIVE.md): it failed in Isaac (tool hit the shelf) and made random detours.
+
 ## Legacy: stand-only rig `usd/dual_arm_rig_medical.usda` (superseded by the D200 rig)
 References the operator's `dual_arm_rig_v2.usda` (`/media/farhan/My Passport/igus_nvidia/scratch_usd/dual_arm_stand_20261006/dual_arm_stand_isaac_usd/`, copy of `rebel_dual_arm_stand_description/isaac/`, **read only**; override with env `DUAL_ARM_RIG_USD` and rebuild)
 and overrides it (15 KB layer in the repo, the 13 MB stays on the drive; the reference path is absolute, so the file only opens where that path exists):

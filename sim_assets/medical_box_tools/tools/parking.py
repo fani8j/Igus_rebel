@@ -1,5 +1,6 @@
 """Pick sequences (front / top-down) of both arms as Cartesian waypoint lists, with IK, branch-flip and collision evaluation, for a given parking pose.
 Uses tools/robot_kin.py (same URDF as MoveIt, world = d200_base_footprint).  See tests/results/amr_parking.md for the study built on it."""
+import os
 import math
 from dataclasses import dataclass
 
@@ -10,6 +11,7 @@ import robot_kin as rk
 
 CLR_ARM, CLR_TOOL_CAB, CLR_TOOL_NB, CLR_TOOL_TOOL = 0.015, 0.015, 0.003, 0.010     # m (CAD rule for tool vs the neighbouring cartons is 3 mm; 15 mm is impossible there)
 STEP = 0.005
+BACKOFF = float(os.environ.get('MEDBOX_BACKOFF_MM') or 100.0) / 1000.0     # straight back-off of the left arm in the base plan ('L4 retract 100 mm'); opt-in 30 = what the executed parallel plan does (L4a 30 mm, then L4c aside)
 SPEEDS = dict(approach=0.020, press=0.020, pull=0.050, retract=0.050, descend=0.020, extract=0.050, lift=0.025, high=0.050)
 R_SUCTION = np.column_stack([[0, 0, 1], [1, 0, 0], [0, 1, 0]]).astype(float)           # cabinet frame: tool x = +Z, y = +X, z = +Y (into the shelf)
 R_GRIP_TD = np.column_stack([[1, 0, 0], [0, -1, 0], [0, 0, -1]]).astype(float)          # tool z down, y = -Y
@@ -19,6 +21,12 @@ SEEDS = [np.zeros(6)] + [np.array([0.0, a, b, 0.0, c, 0.0]) for a in (0.4, 0.9, 
 
 def finger_q(gap):
     return (gap - 0.008) / 2.0
+
+
+def open_gap(default):
+    """finger opening (pad gap, m) while the gripper moves to the carton; opt-in MEDBOX_OPEN_MM = one fixed opening for every carton (unset = the caller's own value)"""
+    v = os.environ.get('MEDBOX_OPEN_MM')
+    return float(v) / 1000.0 if v else default
 
 
 @dataclass
@@ -57,7 +65,7 @@ def build_sequences(world, mode, pull=None, suction_R=None, stage_y=-0.20, stage
          Seg('L3 pull', 'cart', press, pulled, SPEEDS['pull'], carton=(0.0, pull), pull_from=0.005)]
     side = -1.0 if cx > 0 else 1.0
     if mode == 'front' or left_home:
-        ret = TW(R_S, Ps - (pull + 0.005 + 0.100) * zt)
+        ret = TW(R_S, Ps - (pull + 0.005 + BACKOFF) * zt)
         L += [Seg('L4 retract 100 mm', 'cart', pulled, ret, SPEEDS['retract'], carton=(pull, pull)),
               Seg('L4b retract to stage', 'cart', ret, stage, SPEEDS['high'], carton=(pull, pull)),
               Seg('L5 ->home', 'joint', q_end=np.zeros(6), carton=(pull, pull))]
@@ -68,7 +76,7 @@ def build_sequences(world, mode, pull=None, suction_R=None, stage_y=-0.20, stage
         L += [Seg('L4 retract 30 mm', 'cart', pulled, r1, SPEEDS['retract'], carton=(pull, pull)),
               Seg('L5 aside 120 mm', 'cart', r1, aside, SPEEDS['retract'], carton=(pull, pull))]
         left_final = 'aside'
-    t_pre, t_cl = finger_q(t + 0.004), finger_q(t)
+    t_pre, t_cl = finger_q(open_gap(t + 0.004)), finger_q(t)
     y_rear = cy + l / 2 - pull
     D = y_rear + 0.02
     if mode == 'front':

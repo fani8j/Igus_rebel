@@ -52,7 +52,7 @@ JM_MIN_DEG = 3.0                 # task: >= 3 deg joint margin (the repository h
 JM_ISAAC_MIN_DEG = 2.0
 AMR_SPEED = 0.05                 # m/s straight back-up
 HOME = np.zeros(6)
-LIFT_STEP = 0.05
+LIFT_STEP = float(os.environ.get('MEDBOX_LIFT_MM') or 50.0) / 1000.0        # final lift by the lift joint; shelf_sections_lib.set_target sets it per level (35 mm on level 6), MEDBOX_LIFT_MM overrides
 LIM = tx.LIM
 
 

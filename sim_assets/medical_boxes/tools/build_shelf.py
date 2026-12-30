@@ -25,6 +25,7 @@ from pxr import Gf, Sdf, Usd, UsdGeom, UsdLux, UsdPhysics, UsdShade
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import physx_util as px  # noqa: E402
+from shelf_rule import shelf_eligible  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "usd", "medicine_cabinet_filled.usda")
@@ -91,6 +92,8 @@ def plan_shelf(name, groups, info, x_lo, x_hi, boxes, pl):
     placed, stats = [], []
     x = x_lo
     for gi, g in enumerate(groups):
+        if not shelf_eligible(boxes[g["box"]]):
+            raise FitError(f"{name}/{g['box']}: shelf_eligible is false (carton too tall for any shelf level)")
         d = boxes[g["box"]]["dims_mm"]
         h, ln, t = d["height"] / 1000, d["length"] / 1000, d["thickness"] / 1000
         gw = width * g["fill"] / total_fill
