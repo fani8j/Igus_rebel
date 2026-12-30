@@ -1,0 +1,501 @@
+{
+ "1_solid_and_mass": {
+  "body_solids": 1,
+  "body_brep_valid": true,
+  "stl_watertight": true,
+  "stl_mesh_bodies": 1,
+  "body_volume_cm3": 77.1,
+  "body_mass_g": 83.3,
+  "mass_table_g": {
+   "tool_body": 83.27,
+   "pad_L": 12.0,
+   "nut_front_L": 2.5,
+   "washer_L": 1.0,
+   "nut_rear_L": 2.5,
+   "pad_M": 12.0,
+   "nut_front_M": 2.5,
+   "washer_M": 1.0,
+   "nut_rear_M": 2.5,
+   "pad_R": 12.0,
+   "nut_front_R": 2.5,
+   "washer_R": 1.0,
+   "nut_rear_R": 2.5,
+   "elbow_L": 3.0,
+   "fit_L": 4.0,
+   "tube_L": 1.0,
+   "elbow_R": 3.0,
+   "fit_R": 4.0,
+   "tube_R": 1.0,
+   "spigot": 0.9,
+   "collector": 6.83,
+   "trunk_tube": 1.0,
+   "scanner_se4710": 4.8,
+   "decoder_pl3307": 5.7,
+   "camera_gemini305": 68.0
+  },
+  "mass_without_screws_kg": 0.2405,
+  "mass_with_screws_kg": 0.2469,
+  "collector_volume_cm3": 3.43,
+  "collector_mass_POM_with_cartridge_g": 6.8,
+  "collector_mass_if_aluminium_g": 11.3,
+  "com_mm": [
+   23.8,
+   -21.1,
+   94.6
+  ],
+  "hub_disc_volume_mm3": 11179.3,
+  "hub_disc_expected_mm3": 11179.7,
+  "material_inside_flange_countersinks_mm3": {},
+  "pass": true
+ },
+ "2_interference": {
+  "tool_pairs_overlapping_mm3": [],
+  "tool_vs_module_overlapping_mm3": [],
+  "link6": {
+   "camera_gemini305": {
+    "points_inside_housing_cylinder": 0,
+    "min_distance_to_link6_mm": 18.69
+   },
+   "collector": {
+    "points_inside_housing_cylinder": 0,
+    "min_distance_to_link6_mm": null
+   },
+   "decoder_pl3307": {
+    "points_inside_housing_cylinder": 0,
+    "min_distance_to_link6_mm": 4.26
+   },
+   "elbow_L": {
+    "points_inside_housing_cylinder": 0,
+    "min_distance_to_link6_mm": null
+   },
+   "elbow_R": {
+    "points_inside_housing_cylinder": 0,
+    "min_distance_to_link6_mm": null
+   },
+   "fit_L": {
+    "points_inside_housing_cylinder": 0,
+    "min_distance_to_link6_mm": null
+   },
+   "fit_R": {
+    "points_inside_housing_cylinder": 0,
+    "min_distance_to_link6_mm": 21.92
+   },
+   "nut_front_L": {
+    "points_inside_housing_cylinder": 0,
+    "min_distance_to_link6_mm": null
+   },
+   "nut_front_M": {
+    "points_inside_housing_cylinder": 0,
+    "min_distance_to_link6_mm": null
+   },
+   "nut_front_R": {
+    "points_inside_housing_cylinder": 0,
+    "min_distance_to_link6_mm": null
+   },
+   "nut_rear_L": {
+    "points_inside_housing_cylinder": 0,
+    "min_distance_to_link6_mm": null
+   },
+   "nut_rear_M": {
+    "points_inside_housing_cylinder": 0,
+    "min_distance_to_link6_mm": null
+   },
+   "nut_rear_R": {
+    "points_inside_housing_cylinder": 0,
+    "min_distance_to_link6_mm": null
+   },
+   "pad_L": {
+    "points_inside_housing_cylinder": 0,
+    "min_distance_to_link6_mm": null
+   },
+   "pad_M": {
+    "points_inside_housing_cylinder": 0,
+    "min_distance_to_link6_mm": null
+   },
+   "pad_R": {
+    "points_inside_housing_cylinder": 0,
+    "min_distance_to_link6_mm": null
+   },
+   "scanner_se4710": {
+    "points_inside_housing_cylinder": 0,
+    "min_distance_to_link6_mm": null
+   },
+   "spigot": {
+    "points_inside_housing_cylinder": 0,
+    "min_distance_to_link6_mm": null
+   },
+   "tool_body": {
+    "points_inside_housing_cylinder": 0,
+    "min_distance_to_link6_mm": 5.56
+   },
+   "trunk_tube": {
+    "points_inside_housing_cylinder": 0,
+    "min_distance_to_link6_mm": 8.46
+   },
+   "tube_L": {
+    "points_inside_housing_cylinder": 0,
+    "min_distance_to_link6_mm": null
+   },
+   "tube_R": {
+    "points_inside_housing_cylinder": 0,
+    "min_distance_to_link6_mm": 20.23
+   },
+   "washer_L": {
+    "points_inside_housing_cylinder": 0,
+    "min_distance_to_link6_mm": null
+   },
+   "washer_M": {
+    "points_inside_housing_cylinder": 0,
+    "min_distance_to_link6_mm": null
+   },
+   "washer_R": {
+    "points_inside_housing_cylinder": 0,
+    "min_distance_to_link6_mm": null
+   }
+  },
+  "link6_offenders": {},
+  "module_clearance_outside_seat_mm": 3.05,
+  "module_screws_excluded_from_clearance": true,
+  "module_clearance_closest_point_P": [
+   -25.6,
+   -5.4,
+   61.0
+  ],
+  "seat_face_points_touching_module_pct": 92.5,
+  "seat_note": "seat = body within 3 mm of the receiver contact plane (n 7..10, u = P.SEAT_U, |y| <= 11.6); the module STEP is read unchanged, so the receiver face lies on the body seat face",
+  "pass": true
+ },
+ "3_keepout": {
+  "rule": "nothing outside |y| 12 at z > 119; nothing with |y| > 12 at z > 69",
+  "tool_offenders": {},
+  "bag_cup_module_offenders": {},
+  "pass": true
+ },
+ "4_wall": {
+  "tool_per_part": {
+   "camera_gemini305": {
+    "L": -Infinity,
+    "R": -Infinity
+   },
+   "collector": {
+    "L": 35.3,
+    "R": 33.0
+   },
+   "decoder_pl3307": {
+    "L": -Infinity,
+    "R": -Infinity
+   },
+   "elbow_L": {
+    "L": 31.5,
+    "R": 31.5
+   },
+   "elbow_R": {
+    "L": 31.5,
+    "R": 31.5
+   },
+   "fit_L": {
+    "L": 31.0,
+    "R": 31.0
+   },
+   "fit_R": {
+    "L": 31.0,
+    "R": 31.0
+   },
+   "nut_front_L": {
+    "L": 16.0,
+    "R": 16.0
+   },
+   "nut_front_M": {
+    "L": 16.0,
+    "R": 16.0
+   },
+   "nut_front_R": {
+    "L": 16.0,
+    "R": 16.0
+   },
+   "nut_rear_L": {
+    "L": 16.0,
+    "R": 16.0
+   },
+   "nut_rear_M": {
+    "L": 17.1,
+    "R": 17.1
+   },
+   "nut_rear_R": {
+    "L": 16.0,
+    "R": 16.0
+   },
+   "pad_L": {
+    "L": 30.9,
+    "R": 30.9
+   },
+   "pad_M": {
+    "L": 30.9,
+    "R": 30.9
+   },
+   "pad_R": {
+    "L": 30.9,
+    "R": 30.9
+   },
+   "scanner_se4710": {
+    "L": -Infinity,
+    "R": -Infinity
+   },
+   "spigot": {
+    "L": 31.0,
+    "R": 31.0
+   },
+   "tool_body": {
+    "L": 38.6,
+    "R": 38.6
+   },
+   "trunk_tube": {
+    "L": 29.9,
+    "R": 29.9
+   },
+   "tube_L": {
+    "L": 28.9,
+    "R": 28.9
+   },
+   "tube_R": {
+    "L": 28.9,
+    "R": 28.9
+   },
+   "washer_L": {
+    "L": 19.0,
+    "R": 19.0
+   },
+   "washer_M": {
+    "L": 19.0,
+    "R": 19.0
+   },
+   "washer_R": {
+    "L": 19.0,
+    "R": 19.0
+   }
+  },
+  "tool_max": {
+   "L": 38.6,
+   "R": 38.6
+  },
+  "tool_who": {
+   "L": "tool_body",
+   "R": "tool_body"
+  },
+  "bag_cup_module_max": {
+   "L": 37.9,
+   "R": 37.9
+  },
+  "wrist_link6": {
+   "L": -Infinity,
+   "R": -Infinity
+  },
+  "rule": "smallest box side to side-wall distance (mm) keeping 15 mm (box 12 mm thick); <= 48 needed, about 39 target",
+  "pass": true
+ },
+ "5_min_wall": {
+  "samples": 200000,
+  "valid": 180616,
+  "min_mm": 2.99,
+  "p01_mm": 3.0,
+  "p1_mm": 3.0,
+  "thin_samples": 0,
+  "thin_pct": 0.0,
+  "thin_samples_below_2mm": 0,
+  "thin_regions_thickness_P_count": [],
+  "n_regions": 0,
+  "pass": true
+ },
+ "6_insertion_sweeps": {
+  "collector_in_through_window_+y": {},
+  "collector_screw_drivers_from_-y": {
+   "x=-6 z=81.5": {},
+   "x=6 z=91.5": {}
+  },
+  "pad_M_with_spigot_in_from_front": {},
+  "pad_L_in_from_front": {},
+  "pad_R_in_from_front": {},
+  "engine_in_along_scan_axis": {},
+  "engine_screw_drivers_from_+w": {
+   "u=9.25 a=-4.5": {
+    "everything_fitted": {
+     "trunk_tube": 45.79
+    },
+    "camera_and_trunk_not_yet_fitted": {}
+   },
+   "u=-4.05 a=-3.3": {
+    "everything_fitted": {},
+    "camera_and_trunk_not_yet_fitted": {}
+   }
+  },
+  "decoder_in_from_-y": {},
+  "camera_screw_drivers_from_+y": {
+   "x=-18 z=54": {
+    "tool": {},
+    "with_bag_cup_module": {},
+    "screw_head_phi5p5": {}
+   },
+   "x=-38 z=54": {
+    "tool": {},
+    "with_bag_cup_module": {},
+    "screw_head_phi5p5": {}
+   }
+  },
+  "flange_screw_drivers_phi6x60": {
+   "screw_0 (15.2, 15.2)": {
+    "camera_scanner_decoder_removed": {},
+    "camera_fitted": {},
+    "bag_cup_module": {}
+   },
+   "screw_1 (-5.6, 20.8)": {
+    "camera_scanner_decoder_removed": {},
+    "camera_fitted": {},
+    "bag_cup_module": {}
+   },
+   "screw_2 (-20.8, 5.6)": {
+    "camera_scanner_decoder_removed": {},
+    "camera_fitted": {},
+    "bag_cup_module": {
+     "bag:cup_cartridge": 112.15,
+     "bag:receiver_left": 335.07,
+     "bag:thumb_screw_m4": 6.79
+    }
+   },
+   "screw_3 (-15.2, -15.2)": {
+    "camera_scanner_decoder_removed": {},
+    "camera_fitted": {},
+    "bag_cup_module": {
+     "bag:receiver_left": 232.29
+    }
+   },
+   "screw_4 (5.6, -20.8)": {
+    "camera_scanner_decoder_removed": {},
+    "camera_fitted": {},
+    "bag_cup_module": {}
+   },
+   "screw_5 (20.8, -5.6)": {
+    "camera_scanner_decoder_removed": {
+     "collector": 77.29,
+     "fit_L": 28.47,
+     "trunk_tube": 84.98
+    },
+    "camera_fitted": {},
+    "bag_cup_module": {}
+   }
+  },
+  "rear_nut_M_spanner_from_+y": {},
+  "rear_nut_L_socket_from_behind": {},
+  "rear_nut_R_socket_from_behind": {},
+  "usb_plug_and_30mm_free": {},
+  "pass": false
+ },
+ "6b_trunk": {
+  "bend_radius_mm": 15.0,
+  "bend_angles_deg": [
+   83.1,
+   79.3
+  ],
+  "straights_mm": [
+   9.7,
+   24.1,
+   6.5
+  ],
+  "length_mm": 82.8,
+  "port_clearance_mm": 1.07,
+  "distance_to_camera_scanner_decoder_body_mm": {
+   "camera_gemini305": 13.58,
+   "scanner_se4710": 17.66,
+   "decoder_pl3307": 14.84,
+   "tool_body": 1.12
+  },
+  "distance_to_link6_mm": 8.39,
+  "max_z_of_tube_surface_where_abs_y_gt_12": 63.6,
+  "end_point_L": [
+   15.5,
+   -49.0,
+   42.7
+  ],
+  "pass": true
+ },
+ "8_views": {
+  "camera_depth_fov_blocked_pct": 5.226,
+  "camera_depth_blocked_by_rays": {
+   "tool_body": 463,
+   "pad_R": 93,
+   "pad_L": 175,
+   "pad_M": 176
+  },
+  "camera_color_fov_blocked_pct": 7.139,
+  "camera_color_blocked_by_rays": {
+   "tool_body": 894,
+   "pad_L": 121,
+   "pad_R": 100,
+   "pad_M": 124
+  },
+  "camera_spine_seen_by_all_3_origins_pct": 100.0,
+  "camera_front_to_spine_mm": 143.0,
+  "scanner_pupil_nominal_42x28_clipped_pct": 8.89,
+  "scanner_pupil_nominal_42x28_clipped_by_rays": {
+   "pad_M": 8,
+   "tool_body": 11,
+   "pad_R": 1
+  },
+  "scanner_pupil_tolerance_44x32_clipped_pct": 12.44,
+  "scanner_pupil_tolerance_44x32_clipped_by_rays": {
+   "tool_body": 22,
+   "pad_M": 5,
+   "pad_R": 1
+  },
+  "scanner_face_points_42x28_clipped_pct": 18.59,
+  "scanner_face_points_42x28_clipped_by_rays": {
+   "tool_body": 69,
+   "pad_R": 3,
+   "pad_M": 8,
+   "pad_L": 2
+  },
+  "scanner_needed_points_blocked": 0,
+  "scanner_needed_points": 63,
+  "scanner_needed_points_inside_fov": 63,
+  "pass": false
+ },
+ "9_urdf": {
+  "returncode": 0,
+  "stdout": [
+   "robot name is: t",
+   "---------- Successfully Parsed XML ---------------",
+   "root Link: link6 has 1 child(ren)",
+   "    child(1):  left_suction_tool",
+   "        child(1):  left_pad_1_suction_frame",
+   "        child(2):  left_pad_2_suction_frame",
+   "        child(3):  left_pad_3_suction_frame",
+   "        child(4):  left_scanner_optical_frame",
+   "        child(5):  left_suction_tcp_compressed",
+   "        child(6):  left_suction_tcp",
+   "        child(7):  left_wrist_camera_color_optical_frame",
+   "        child(8):  left_wrist_camera_mount"
+  ],
+  "stderr": [],
+  "missing_meshes": [],
+  "pass": true
+ },
+ "7_fe": {
+  "sideways_23N_mm": 0.317,
+  "vertical_23N_mm": 0.176,
+  "voxel_mm": 1.5,
+  "stl_md5": "49a4c35bd3bfeab18198b22ce1bb7997",
+  "stdout": [
+   "/home/farhan/orca/workspaces/igus_rebel_ros2/box-3d/cad/medical_box_tooling_v1/suction_tool_v8/stl/tool_body.stl 1.5 cells vol cm3 75.5 mesh 77.1",
+   "/home/farhan/orca/workspaces/igus_rebel_ros2/box-3d/cad/medical_box_tooling_v1/suction_tool_v8/stl/tool_body.stl 1.5 sideways 23 N lip 0.317 mm stress p99.5 2.3 p99.95 3.1 max 3.3 MPa at [17.0, 9.0, 94.0] cg 0 54s",
+   "/home/farhan/orca/workspaces/igus_rebel_ros2/box-3d/cad/medical_box_tooling_v1/suction_tool_v8/stl/tool_body.stl 1.5 vertical 23 N lip 0.176 mm stress p99.5 1.8 p99.95 2.4 max 3.2 MPa at [-16.0, 9.0, 86.0] cg 0 46s"
+  ],
+  "v7_same_method_mm": {
+   "sideways": 0.301,
+   "vertical": 0.221
+  },
+  "limit_mm": 0.4,
+  "target_sideways_mm": 0.33,
+  "note": "replaces the earlier 2 mm score2 voxel result (0.21 mm), which was biased low: surface voxelisation + fill thickens the 3 mm walls. 1.0 mm grid: run by the lead, not here.",
+  "pass": true,
+  "meets_target": true
+ }
+}
